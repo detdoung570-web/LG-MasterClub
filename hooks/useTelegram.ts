@@ -133,12 +133,14 @@ export function useTelegram() {
 
   const openNativeQrScanner = useCallback(
     (promptText: string, onScanned: (value: string) => void): boolean => {
-      if (isInTelegram && webApp?.showScanQrPopup) {
+      const tg =
+        typeof window !== 'undefined' ? window.Telegram?.WebApp : webApp;
+      if (tg?.initData && tg.showScanQrPopup) {
         try {
-          webApp.showScanQrPopup({ text: promptText }, (scannedText) => {
+          tg.showScanQrPopup({ text: promptText }, (scannedText) => {
             if (scannedText) {
               onScanned(scannedText);
-              webApp.closeScanQrPopup?.();
+              tg.closeScanQrPopup?.();
               return true;
             }
             return false;
@@ -150,7 +152,7 @@ export function useTelegram() {
       }
       return false;
     },
-    [isInTelegram, webApp]
+    [webApp]
   );
 
   return {

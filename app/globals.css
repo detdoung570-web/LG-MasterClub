@@ -62,3 +62,26 @@
     animation: none;
   }
 }
+
+/* Keep html5-qrcode live video stream crisp and full-bleed inside viewfinder */
+#lg-qr-reader {
+  border: 0 !important;
+}
+
+#lg-qr-reader video {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  border-radius: 0.75rem;
+}
+
+#lg-qr-reader__scan_region {
+  min-height: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+#lg-qr-reader__dashboard {
+  display: none !important;
+}

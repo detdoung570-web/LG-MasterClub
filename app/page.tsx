@@ -1,5 +1,5 @@
-import ClubApp from '@/components/ClubApp';
+import ClientAppLoader from '@/components/ClientAppLoader';
 
 export default function HomePage() {
-  return <ClubApp />;
+  return <ClientAppLoader />;
 }
