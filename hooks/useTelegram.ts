@@ -75,9 +75,9 @@ export function useTelegram() {
     getServerWebApp
   );
 
-  const isInTelegram = Boolean(
-    webApp && (webApp.initData || webApp.initDataUnsafe?.user)
-  );
+  // Detect authentic Telegram WebView session with initDataUnsafe.user
+  const hasTelegramUser = Boolean(webApp?.initDataUnsafe?.user?.id);
+  const isInTelegram = Boolean(webApp && (webApp.initData || hasTelegramUser));
 
   useEffect(() => {
     if (!webApp) return;
@@ -93,9 +93,13 @@ export function useTelegram() {
     }
   }, [webApp, isInTelegram]);
 
-  const user: TelegramUser = useMemo(() => {
-    return webApp?.initDataUnsafe?.user ?? FALLBACK_TELEGRAM_USER;
+  const telegramUser: TelegramUser | null = useMemo(() => {
+    return webApp?.initDataUnsafe?.user ?? null;
   }, [webApp]);
+
+  const user: TelegramUser = useMemo(() => {
+    return telegramUser ?? FALLBACK_TELEGRAM_USER;
+  }, [telegramUser]);
 
   const hapticImpact = useCallback(
     (style: 'light' | 'medium' | 'heavy' = 'light') => {
@@ -152,6 +156,8 @@ export function useTelegram() {
   return {
     webApp,
     user,
+    telegramUser,
+    hasTelegramUser,
     isInTelegram,
     hapticImpact,
     hapticNotification,

@@ -1,0 +1,1589 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import {
+  AirVent,
+  AlertCircle,
+  Award,
+  CheckCircle2,
+  ClipboardCheck,
+  Clock,
+  Edit3,
+  Gift,
+  LayoutDashboard,
+  LogOut,
+  Plus,
+  Save,
+  Search,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Trash2,
+  Users,
+  Video,
+  XCircle,
+} from 'lucide-react';
+import { parseSafeVideoUrl } from '@/lib/videoUtils';
+import type {
+  AdminTabId,
+  AuthSession,
+  ChecklistItem,
+  ClubState,
+  InstallationStatus,
+  PromoBannerConfig,
+  RacModel,
+  RedemptionStatus,
+  RewardItem,
+  TechnicianTier,
+  TrainingVideo,
+} from '@/types/club';
+
+interface AdminDashboardProps {
+  session: AuthSession;
+  state: ClubState;
+  onUpdatePromoBanner: (banner: PromoBannerConfig) => void;
+  onUpsertRacModel: (model: RacModel) => void;
+  onDeleteRacModel: (modelId: string) => void;
+  onUpdateInstallationStatus: (
+    installationId: string,
+    status: InstallationStatus
+  ) => void;
+  onUpsertReward: (reward: RewardItem) => void;
+  onDeleteReward: (rewardId: string) => void;
+  onUpdateRedemptionStatus: (
+    redemptionId: string,
+    status: RedemptionStatus
+  ) => void;
+  onUpsertChecklistItem: (item: ChecklistItem) => void;
+  onDeleteChecklistItem: (itemId: string) => void;
+  onUpsertTrainingVideo: (video: TrainingVideo) => void;
+  onDeleteTrainingVideo: (videoId: string) => void;
+  onUpdateTechnician: (
+    technicianId: string,
+    updates: { points?: number; tierName?: TechnicianTier }
+  ) => void;
+  onSwitchToTechnicianView: () => void;
+  onLogout: () => void;
+}
+
+const ADMIN_TABS: {
+  id: AdminTabId;
+  labelKm: string;
+  labelEn: string;
+  icon: typeof LayoutDashboard;
+}[] = [
+  {
+    id: 'promo',
+    labelKm: 'ទំព័រដើម & ប្រូម៉ូសិន',
+    labelEn: 'Home & Promo CMS',
+    icon: LayoutDashboard,
+  },
+  {
+    id: 'models',
+    labelKm: 'ម៉ូដែល & លេខស៊េរី',
+    labelEn: 'RAC Models & Serials',
+    icon: AirVent,
+  },
+  {
+    id: 'rewards',
+    labelKm: 'រង្វាន់ & សំណើដោះដូរ',
+    labelEn: 'Rewards & Redemptions',
+    icon: Gift,
+  },
+  {
+    id: 'tech',
+    labelKm: 'បច្ចេកទេស & វីដេអូ',
+    labelEn: 'Checklist & Video CMS',
+    icon: Video,
+  },
+  {
+    id: 'technicians',
+    labelKm: 'គណនីជាងបច្ចេកទេស',
+    labelEn: 'Technicians',
+    icon: Users,
+  },
+];
+
+export default function AdminDashboard({
+  session,
+  state,
+  onUpdatePromoBanner,
+  onUpsertRacModel,
+  onDeleteRacModel,
+  onUpdateInstallationStatus,
+  onUpsertReward,
+  onDeleteReward,
+  onUpdateRedemptionStatus,
+  onUpsertChecklistItem,
+  onDeleteChecklistItem,
+  onUpsertTrainingVideo,
+  onDeleteTrainingVideo,
+  onUpdateTechnician,
+  onSwitchToTechnicianView,
+  onLogout,
+}: AdminDashboardProps) {
+  const [activeTab, setActiveTab] = useState<AdminTabId>('promo');
+
+  // --- Tab 1: Promo Banner Form State ---
+  const [promoForm, setPromoForm] = useState<PromoBannerConfig>(
+    state.promoBanner
+  );
+
+  // --- Tab 2: RAC Models & Serials State ---
+  const [editingModelId, setEditingModelId] = useState<string | null>(null);
+  const [modelCode, setModelCode] = useState('');
+  const [modelName, setModelName] = useState('');
+  const [modelSeries, setModelSeries] = useState('VM Series');
+  const [modelCapacity, setModelCapacity] = useState('1.0 HP');
+  const [modelBasePts, setModelBasePts] = useState('150');
+  const [modelBonusPts, setModelBonusPts] = useState('150');
+  const [modelPrefix, setModelPrefix] = useState('LG-VM');
+  const [serialQuery, setSerialQuery] = useState('');
+
+  // --- Tab 3: Rewards & Redemptions State ---
+  const [editingRewardId, setEditingRewardId] = useState<string | null>(null);
+  const [rewTitleKm, setRewTitleKm] = useState('');
+  const [rewDescKm, setRewDescKm] = useState('');
+  const [rewPoints, setRewPoints] = useState('300');
+  const [rewStock, setRewStock] = useState('25');
+  const [rewCategory, setRewCategory] = useState<'apparel' | 'voucher' | 'gear'>('gear');
+
+  // --- Tab 4: Checklist & Video CMS State ---
+  const [editingCheckId, setEditingCheckId] = useState<string | null>(null);
+  const [checkTextKm, setCheckTextKm] = useState('');
+  const [checkSpecNote, setCheckSpecNote] = useState('');
+
+  const [editingVideoId, setEditingVideoId] = useState<string | null>(null);
+  const [vidEpisode, setVidEpisode] = useState('6');
+  const [vidTitleKm, setVidTitleKm] = useState('');
+  const [vidDuration, setVidDuration] = useState('15 Min');
+  const [vidCategory, setVidCategory] = useState('Technical Video');
+  const [vidSummaryKm, setVidSummaryKm] = useState('');
+  const [vidUrl, setVidUrl] = useState('');
+  const [vidUrlError, setVidUrlError] = useState<string | null>(null);
+
+  // --- Tab 5: Technicians Management State ---
+  const [techSearch, setTechSearch] = useState('');
+  const [pointsDrafts, setPointsDrafts] = useState<Record<string, string>>({});
+
+  // KPI metrics
+  const pendingRedemptionsCount = useMemo(
+    () => state.redemptions.filter((r) => r.status === 'pending').length,
+    [state.redemptions]
+  );
+  const verifiedInstallsCount = useMemo(
+    () => state.installations.filter((i) => i.status === 'verified').length,
+    [state.installations]
+  );
+
+  const filteredSerials = useMemo(() => {
+    const q = serialQuery.trim().toLowerCase();
+    if (!q) return state.installations;
+    return state.installations.filter(
+      (i) =>
+        i.serialNumber.toLowerCase().includes(q) ||
+        i.modelCode.toLowerCase().includes(q) ||
+        i.technicianName.toLowerCase().includes(q)
+    );
+  }, [state.installations, serialQuery]);
+
+  const filteredTechnicians = useMemo(() => {
+    const q = techSearch.trim().toLowerCase();
+    if (!q) return state.technicians;
+    return state.technicians.filter(
+      (t) =>
+        t.displayName.toLowerCase().includes(q) ||
+        t.phone.toLowerCase().includes(q) ||
+        t.tierName.toLowerCase().includes(q)
+    );
+  }, [state.technicians, techSearch]);
+
+  // --- Handlers: Tab 1 ---
+  const handleSavePromo = (e: React.FormEvent) => {
+    e.preventDefault();
+    onUpdatePromoBanner({
+      badgeKm: promoForm.badgeKm.trim() || state.promoBanner.badgeKm,
+      titleKm: promoForm.titleKm.trim() || state.promoBanner.titleKm,
+      subtitleKm: promoForm.subtitleKm.trim() || state.promoBanner.subtitleKm,
+      dateRangeKm: promoForm.dateRangeKm.trim() || state.promoBanner.dateRangeKm,
+      multiplierBadgeKm:
+        promoForm.multiplierBadgeKm.trim() || state.promoBanner.multiplierBadgeKm,
+    });
+  };
+
+  // --- Handlers: Tab 2 ---
+  const resetModelForm = () => {
+    setEditingModelId(null);
+    setModelCode('');
+    setModelName('');
+    setModelSeries('VM Series');
+    setModelCapacity('1.0 HP');
+    setModelBasePts('150');
+    setModelBonusPts('150');
+    setModelPrefix('LG-VM');
+  };
+
+  const handleEditModel = (model: RacModel) => {
+    setEditingModelId(model.id);
+    setModelCode(model.code);
+    setModelName(model.name);
+    setModelSeries(model.series);
+    setModelCapacity(model.capacity);
+    setModelBasePts(String(model.basePoints));
+    setModelBonusPts(String(model.bonusPoints));
+    setModelPrefix(model.serialPrefix);
+  };
+
+  const handleSaveModel = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanCode = modelCode.trim().toUpperCase();
+    const cleanName = modelName.trim();
+    if (!cleanCode || !cleanName) return;
+
+    const basePoints = Math.max(0, Math.min(10000, Number(modelBasePts) || 0));
+    const bonusPoints = Math.max(0, Math.min(10000, Number(modelBonusPts) || 0));
+
+    onUpsertRacModel({
+      id: editingModelId ?? `mdl-${Date.now()}`,
+      code: cleanCode,
+      name: cleanName,
+      series: modelSeries.trim() || 'VM Series',
+      capacity: modelCapacity.trim() || '1.0 HP',
+      basePoints,
+      bonusPoints,
+      serialPrefix: modelPrefix.trim().toUpperCase() || `LG-${cleanCode.slice(0, 6)}`,
+      isDoublePromo: bonusPoints > 0,
+    });
+    resetModelForm();
+  };
+
+  // --- Handlers: Tab 3 ---
+  const resetRewardForm = () => {
+    setEditingRewardId(null);
+    setRewTitleKm('');
+    setRewDescKm('');
+    setRewPoints('300');
+    setRewStock('25');
+    setRewCategory('gear');
+  };
+
+  const handleEditReward = (reward: RewardItem) => {
+    setEditingRewardId(reward.id);
+    setRewTitleKm(reward.titleKm);
+    setRewDescKm(reward.descriptionKm);
+    setRewPoints(String(reward.pointsCost));
+    setRewStock(String(reward.stock));
+    setRewCategory(reward.category);
+  };
+
+  const handleSaveReward = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rewTitleKm.trim()) return;
+    const existing = editingRewardId
+      ? state.rewards.find((r) => r.id === editingRewardId)
+      : undefined;
+
+    onUpsertReward({
+      id: editingRewardId ?? `rew-${Date.now()}`,
+      titleKm: rewTitleKm.trim(),
+      titleEn: existing?.titleEn ?? rewTitleKm.trim(),
+      descriptionKm: rewDescKm.trim() || 'រង្វាន់ផ្លូវការ LG Master Installation Club',
+      pointsCost: Math.max(10, Math.min(100000, Number(rewPoints) || 100)),
+      stock: Math.max(0, Math.min(10000, Number(rewStock) || 0)),
+      category: rewCategory,
+      imageKey: existing?.imageKey,
+      image: existing?.image,
+      requiresDetail: existing?.requiresDetail,
+      detailLabelKm: existing?.detailLabelKm,
+      detailPlaceholder: existing?.detailPlaceholder,
+    });
+    resetRewardForm();
+  };
+
+  // --- Handlers: Tab 4 ---
+  const resetChecklistForm = () => {
+    setEditingCheckId(null);
+    setCheckTextKm('');
+    setCheckSpecNote('');
+  };
+
+  const handleEditChecklist = (item: ChecklistItem) => {
+    setEditingCheckId(item.id);
+    setCheckTextKm(item.textKm);
+    setCheckSpecNote(item.specNote);
+  };
+
+  const handleSaveChecklist = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!checkTextKm.trim()) return;
+    onUpsertChecklistItem({
+      id: editingCheckId ?? `chk-${Date.now()}`,
+      textKm: checkTextKm.trim(),
+      specNote: checkSpecNote.trim() || 'LG R32 Installation Standard',
+    });
+    resetChecklistForm();
+  };
+
+  const resetVideoForm = () => {
+    setEditingVideoId(null);
+    setVidEpisode(String(state.trainingVideos.length + 3));
+    setVidTitleKm('');
+    setVidDuration('15 Min');
+    setVidCategory('Technical Video');
+    setVidSummaryKm('');
+    setVidUrl('');
+    setVidUrlError(null);
+  };
+
+  const handleEditVideo = (video: TrainingVideo) => {
+    setEditingVideoId(video.id);
+    setVidEpisode(String(video.episodeNumber));
+    setVidTitleKm(video.titleKm);
+    setVidDuration(video.durationLabel);
+    setVidCategory(video.categoryLabel);
+    setVidSummaryKm(video.summaryKm);
+    setVidUrl(video.videoUrl);
+    setVidUrlError(null);
+  };
+
+  const handleSaveVideo = (e: React.FormEvent) => {
+    e.preventDefault();
+    setVidUrlError(null);
+    if (!vidTitleKm.trim()) return;
+
+    const validated = parseSafeVideoUrl(vidUrl);
+    if (validated.kind === 'invalid') {
+      setVidUrlError(validated.reason);
+      return;
+    }
+
+    onUpsertTrainingVideo({
+      id: editingVideoId ?? `vid-${Date.now()}`,
+      season: 1,
+      episodeNumber: Math.max(1, Number(vidEpisode) || 1),
+      titleKm: vidTitleKm.trim(),
+      durationLabel: vidDuration.trim() || '15 Min',
+      categoryLabel: vidCategory.trim() || 'Technical Video',
+      summaryKm: vidSummaryKm.trim(),
+      videoUrl: vidUrl.trim(),
+    });
+    resetVideoForm();
+  };
+
+  return (
+    <div className="min-h-screen bg-[#0B1120] text-slate-100">
+      {/* Top Admin Bar */}
+      <header className="sticky top-0 z-30 bg-[#0B1120]/95 backdrop-blur-md border-b border-[#1E293B]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#A50034] to-[#E11D48] flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-5 h-5 text-white" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-base font-bold text-white truncate">
+                LG Master Club · Admin CMS
+              </h1>
+              <p className="text-[11px] text-slate-400 truncate">
+                Signed in as {session.displayName}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onSwitchToTechnicianView}
+              className="min-h-[40px] px-3 py-2 rounded-xl bg-[#151E32] hover:bg-[#1C2842] border border-[#1E293B] text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            >
+              <Smartphone className="w-4 h-4 text-[#FBBF24] shrink-0" />
+              <span className="hidden sm:inline">មើលកម្មវិធីជាង (Technician View)</span>
+              <span className="sm:hidden">App View</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onLogout}
+              className="min-h-[40px] px-3 py-2 rounded-xl bg-[#2B121B] hover:bg-[#3A1724] border border-[#E11D48]/40 text-xs font-semibold text-rose-200 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            >
+              <LogOut className="w-4 h-4 text-[#E11D48] shrink-0" />
+              <span>ចាកចេញ</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        {/* Summary KPI Strip */}
+        <section
+          aria-label="Platform summary KPIs"
+          className="grid grid-cols-2 lg:grid-cols-4 gap-3"
+        >
+          <div className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-4">
+            <p className="text-xs text-slate-400">ជាងបច្ចេកទេសសរុប (Technicians)</p>
+            <p className="mt-2 text-2xl font-bold text-white font-mono tabular-nums">
+              {state.technicians.length}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-4">
+            <p className="text-xs text-slate-400">ដំឡើងផ្ទៀងផ្ទាត់រួច (Verified)</p>
+            <p className="mt-2 text-2xl font-bold text-[#10B981] font-mono tabular-nums">
+              {verifiedInstallsCount}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-4">
+            <p className="text-xs text-slate-400">សំណើរង្វាន់រង់ចាំ (Pending)</p>
+            <p className="mt-2 text-2xl font-bold text-[#FBBF24] font-mono tabular-nums">
+              {pendingRedemptionsCount}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-4">
+            <p className="text-xs text-slate-400">វីដេអូបង្រៀន (Videos)</p>
+            <p className="mt-2 text-2xl font-bold text-white font-mono tabular-nums">
+              {state.trainingVideos.length}
+            </p>
+          </div>
+        </section>
+
+        {/* Mobile / Tablet Horizontal Tab Bar */}
+        <nav
+          aria-label="Admin sections"
+          className="lg:hidden flex gap-2 overflow-x-auto pb-1"
+        >
+          {ADMIN_TABS.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 border transition-colors ${
+                  active
+                    ? 'bg-[#E11D48] border-[#E11D48] text-white'
+                    : 'bg-[#151E32] border-[#1E293B] text-slate-300 hover:text-white'
+                }`}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                <span>{tab.labelKm}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Main Workspace: Desktop Left Sidebar + Content Area */}
+        <div className="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-6 items-start">
+          {/* Desktop Sidebar */}
+          <aside className="hidden lg:block sticky top-24 rounded-2xl bg-[#151E32] border border-[#1E293B] p-2.5 space-y-1">
+            {ADMIN_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`w-full text-left min-h-[46px] px-3 py-2.5 rounded-xl flex items-center gap-3 transition-colors ${
+                    active
+                      ? 'bg-[#A50034]/25 border border-[#E11D48]/50 text-white'
+                      : 'border border-transparent text-slate-300 hover:bg-[#0B1120]/70 hover:text-white'
+                  }`}
+                >
+                  <Icon
+                    className={`w-4 h-4 shrink-0 ${
+                      active ? 'text-[#E11D48]' : 'text-slate-400'
+                    }`}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold leading-tight truncate">
+                      {tab.labelKm}
+                    </p>
+                    <p className="text-[10.5px] text-slate-400 truncate mt-0.5">
+                      {tab.labelEn}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </aside>
+
+          {/* Active Management Panel */}
+          <main className="min-w-0 space-y-6">
+            {/* =============================================================== */}
+            {/* TAB 1: HOME & PROMO BANNER CMS                                  */}
+            {/* =============================================================== */}
+            {activeTab === 'promo' && (
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+                <form
+                  onSubmit={handleSavePromo}
+                  className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-5 space-y-4"
+                >
+                  <div>
+                    <h2 className="text-base font-bold text-white">
+                      គ្រប់គ្រងទំព័រដើម (Home &amp; Promo Banner CMS)
+                    </h2>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      ការកែប្រែនឹងបង្ហាញភ្លាមៗនៅលើទំព័រដើមរបស់កម្មវិធីជាង
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-slate-300">
+                      អក្សរស្លាកប្រូម៉ូសិន (Badge Text)
+                    </label>
+                    <input
+                      type="text"
+                      value={promoForm.badgeKm}
+                      onChange={(e) =>
+                        setPromoForm({ ...promoForm, badgeKm: e.target.value })
+                      }
+                      className="w-full min-h-[44px] rounded-xl bg-[#0B1120] border border-[#1E293B] focus:border-[#E11D48] focus:outline-none px-3.5 text-sm text-white"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-slate-300">
+                      ចំណងជើងធំ (Promo Banner Title)
+                    </label>
+                    <input
+                      type="text"
+                      value={promoForm.titleKm}
+                      onChange={(e) =>
+                        setPromoForm({ ...promoForm, titleKm: e.target.value })
+                      }
+                      className="w-full min-h-[44px] rounded-xl bg-[#0B1120] border border-[#1E293B] focus:border-[#E11D48] focus:outline-none px-3.5 text-sm text-white"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-slate-300">
+                      ការពិពណ៌នា (Subtitle)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={promoForm.subtitleKm}
+                      onChange={(e) =>
+                        setPromoForm({ ...promoForm, subtitleKm: e.target.value })
+                      }
+                      className="w-full rounded-xl bg-[#0B1120] border border-[#1E293B] focus:border-[#E11D48] focus:outline-none p-3.5 text-sm text-white"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-slate-300">
+                        កាលបរិច្ឆេទ (Date Range)
+                      </label>
+                      <input
+                        type="text"
+                        value={promoForm.dateRangeKm}
+                        onChange={(e) =>
+                          setPromoForm({
+                            ...promoForm,
+                            dateRangeKm: e.target.value,
+                          })
+                        }
+                        className="w-full min-h-[44px] rounded-xl bg-[#0B1120] border border-[#1E293B] focus:border-[#E11D48] focus:outline-none px-3.5 text-sm text-white"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-slate-300">
+                        អត្រាពិន្ទុគុណ (Points Multiplier Text)
+                      </label>
+                      <input
+                        type="text"
+                        value={promoForm.multiplierBadgeKm}
+                        onChange={(e) =>
+                          setPromoForm({
+                            ...promoForm,
+                            multiplierBadgeKm: e.target.value,
+                          })
+                        }
+                        className="w-full min-h-[44px] rounded-xl bg-[#0B1120] border border-[#1E293B] focus:border-[#E11D48] focus:outline-none px-3.5 text-sm text-white"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full min-h-[46px] rounded-xl bg-gradient-to-r from-[#A50034] to-[#E11D48] hover:brightness-110 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-all"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>រក្សាទុកការផ្លាស់ប្តូរ (Save Promo Banner)</span>
+                  </button>
+                </form>
+
+                {/* Live Mobile Banner Preview */}
+                <div className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-5 space-y-3">
+                  <p className="text-xs font-semibold text-slate-400">
+                    មើលជាមុនលើទូរស័ព្ទ (Live Technician App Preview)
+                  </p>
+                  <div className="rounded-2xl border border-[#F59E0B]/45 bg-gradient-to-br from-[#1C253D] via-[#151E32] to-[#261B12] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#FBBF24]">
+                        <Sparkles className="w-3.5 h-3.5 text-[#FBBF24]" />
+                        <span>{promoForm.badgeKm}</span>
+                      </span>
+                      <span className="text-[11.5px] font-bold text-[#FBBF24] font-mono">
+                        {promoForm.multiplierBadgeKm}
+                      </span>
+                    </div>
+                    <h3 className="text-lg font-bold text-white leading-snug">
+                      {promoForm.titleKm}
+                    </h3>
+                    <p className="text-[13px] text-slate-300 leading-relaxed">
+                      {promoForm.subtitleKm}
+                    </p>
+                    <div className="pt-2 border-t border-amber-500/20 text-[11.5px] text-slate-300">
+                      {promoForm.dateRangeKm}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* =============================================================== */}
+            {/* TAB 2: RAC MODELS & SERIALS                                     */}
+            {/* =============================================================== */}
+            {activeTab === 'models' && (
+              <div className="space-y-6">
+                {/* Add / Edit RAC Model Form */}
+                <form
+                  onSubmit={handleSaveModel}
+                  className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-5 space-y-4"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-base font-bold text-white">
+                        {editingModelId
+                          ? 'កែសម្រួលម៉ូដែលម៉ាស៊ីនត្រជាក់ (Edit RAC Model)'
+                          : 'បន្ថែមម៉ូដែលម៉ាស៊ីនត្រជាក់ថ្មី (Add LG RAC Model)'}
+                      </h2>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        កំណត់ពិន្ទុគោល និង ពិន្ទុបន្ថែមសម្រាប់ទំព័រស្កេនបាកូដ
+                      </p>
+                    </div>
+                    {editingModelId && (
+                      <button
+                        type="button"
+                        onClick={resetModelForm}
+                        className="text-xs text-slate-400 hover:text-white px-2.5 py-1.5 rounded-lg bg-[#0B1120]"
+                      >
+                        បោះបង់ការកែ
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-xs text-slate-300 font-medium">
+                        កូដម៉ូដែល (Model Code) *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={modelCode}
+                        onChange={(e) => setModelCode(e.target.value)}
+                        placeholder="VM092C8.J0"
+                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs font-mono text-white"
+                      />
+                    </div>
+                    <div className="space-y-1 sm:col-span-2">
+                      <label className="text-xs text-slate-300 font-medium">
+                        ឈ្មោះបង្ហាញ (Display Name) *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={modelName}
+                        onChange={(e) => setModelName(e.target.value)}
+                        placeholder="LG Inverter VM Series 1HP (VM092C8.J0)"
+                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs text-white"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs text-slate-300 font-medium">
+                        ស៊េរី (Series)
+                      </label>
+                      <input
+                        type="text"
+                        value={modelSeries}
+                        onChange={(e) => setModelSeries(e.target.value)}
+                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs text-white"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs text-slate-300 font-medium">
+                        ពិន្ទុគោល (Base Pts)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={modelBasePts}
+                        onChange={(e) => setModelBasePts(e.target.value)}
+                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs font-mono text-white"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs text-slate-300 font-medium">
+                        ពិន្ទុបន្ថែម (Bonus Pts)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={modelBonusPts}
+                        onChange={(e) => setModelBonusPts(e.target.value)}
+                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs font-mono text-white"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] hover:brightness-110 text-white text-xs font-bold inline-flex items-center gap-2 transition-all"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>
+                      {editingModelId
+                        ? 'រក្សាទុកម៉ូដែល (Update Model)'
+                        : 'បន្ថែមម៉ូដែល (Add Model)'}
+                    </span>
+                  </button>
+                </form>
+
+                {/* RAC Models List */}
+                <section className="rounded-2xl bg-[#151E32] border border-[#1E293B] overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-[#1E293B] flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-white">
+                      បញ្ជីម៉ូដែល LG RAC ({state.racModels.length})
+                    </h3>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-[#1E293B] text-slate-400">
+                          <th className="py-3 px-4 font-semibold">Code</th>
+                          <th className="py-3 px-4 font-semibold">Model Name</th>
+                          <th className="py-3 px-4 font-semibold text-right">Base</th>
+                          <th className="py-3 px-4 font-semibold text-right">Bonus</th>
+                          <th className="py-3 px-4 font-semibold text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#1E293B]">
+                        {state.racModels.map((model) => (
+                          <tr
+                            key={model.id}
+                            className="hover:bg-[#0B1120]/50 transition-colors"
+                          >
+                            <td className="py-3 px-4 font-mono font-bold text-white whitespace-nowrap">
+                              {model.code}
+                            </td>
+                            <td className="py-3 px-4 text-slate-200">{model.name}</td>
+                            <td className="py-3 px-4 font-mono text-right text-slate-200 tabular-nums">
+                              +{model.basePoints}
+                            </td>
+                            <td className="py-3 px-4 font-mono text-right text-[#FBBF24] tabular-nums">
+                              +{model.bonusPoints}
+                            </td>
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleEditModel(model)}
+                                  aria-label={`Edit ${model.code}`}
+                                  className="p-2 rounded-lg bg-[#0B1120] border border-[#1E293B] text-slate-300 hover:text-white"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onDeleteRacModel(model.id)}
+                                  aria-label={`Delete ${model.code}`}
+                                  className="p-2 rounded-lg bg-[#2B121B] border border-[#E11D48]/30 text-rose-300 hover:text-white"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+
+                {/* Scanned Serial History Table */}
+                <section className="rounded-2xl bg-[#151E32] border border-[#1E293B] overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-[#1E293B] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <h3 className="text-sm font-bold text-white">
+                      ប្រវត្តិស្កេនលេខស៊េរីទាំងអស់ (Scanned Serials)
+                    </h3>
+                    <div className="relative w-full sm:w-64">
+                      <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
+                      <input
+                        type="text"
+                        value={serialQuery}
+                        onChange={(e) => setSerialQuery(e.target.value)}
+                        placeholder="ស្វែងរកលេខស៊េរី ឬ ឈ្មោះជាង..."
+                        className="w-full min-h-[36px] rounded-xl bg-[#0B1120] border border-[#1E293B] pl-8 pr-3 text-xs text-white placeholder:text-slate-500"
+                      />
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-[#1E293B] text-slate-400">
+                          <th className="py-3 px-4 font-semibold">Serial</th>
+                          <th className="py-3 px-4 font-semibold">Technician</th>
+                          <th className="py-3 px-4 font-semibold">Model</th>
+                          <th className="py-3 px-4 font-semibold text-right">Pts</th>
+                          <th className="py-3 px-4 font-semibold">Status</th>
+                          <th className="py-3 px-4 font-semibold text-right">Review</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#1E293B]">
+                        {filteredSerials.map((inst) => (
+                          <tr
+                            key={inst.id}
+                            className="hover:bg-[#0B1120]/50 transition-colors"
+                          >
+                            <td className="py-3 px-4 font-mono text-white whitespace-nowrap">
+                              {inst.serialNumber}
+                              <span className="block text-[10.5px] text-slate-400">
+                                {inst.installedAt}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-slate-200 whitespace-nowrap">
+                              {inst.technicianName}
+                            </td>
+                            <td className="py-3 px-4 font-mono text-slate-300 whitespace-nowrap">
+                              {inst.modelCode}
+                            </td>
+                            <td className="py-3 px-4 font-mono text-right text-[#FBBF24] font-bold tabular-nums">
+                              +{inst.totalPoints}
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              {inst.status === 'verified' ? (
+                                <span className="inline-flex items-center gap-1 text-[#10B981] font-semibold">
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <span>Verified</span>
+                                </span>
+                              ) : inst.status === 'pending' ? (
+                                <span className="inline-flex items-center gap-1 text-amber-400 font-semibold">
+                                  <Clock className="w-3.5 h-3.5" />
+                                  <span>Pending</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-rose-400 font-semibold">
+                                  <XCircle className="w-3.5 h-3.5" />
+                                  <span>Rejected</span>
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                {inst.status !== 'verified' && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onUpdateInstallationStatus(inst.id, 'verified')
+                                    }
+                                    className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25 font-semibold"
+                                  >
+                                    Approve
+                                  </button>
+                                )}
+                                {inst.status !== 'rejected' && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onUpdateInstallationStatus(inst.id, 'rejected')
+                                    }
+                                    className="px-2.5 py-1.5 rounded-lg bg-[#2B121B] border border-[#E11D48]/40 text-rose-300 hover:bg-[#3A1724] font-semibold"
+                                  >
+                                    Reject
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </div>
+            )}
+
+            {/* =============================================================== */}
+            {/* TAB 3: REWARDS & REDEMPTIONS                                    */}
+            {/* =============================================================== */}
+            {activeTab === 'rewards' && (
+              <div className="space-y-6">
+                {/* Redemption Requests Approval Queue */}
+                <section className="rounded-2xl bg-[#151E32] border border-[#1E293B] overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-[#1E293B] flex items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-base font-bold text-white">
+                        សំណើដោះដូររង្វាន់របស់ជាង (Redemption Requests)
+                      </h2>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        អនុម័ត (Approved / Paid) ឬ បដិសេធសំណើដោះដូរ (សងពិន្ទុវិញដោយស្វ័យប្រវត្តិ)
+                      </p>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-[#1E293B] text-slate-400">
+                          <th className="py-3 px-4 font-semibold">Ref / Date</th>
+                          <th className="py-3 px-4 font-semibold">Technician</th>
+                          <th className="py-3 px-4 font-semibold">Reward &amp; Note</th>
+                          <th className="py-3 px-4 font-semibold text-right">Points</th>
+                          <th className="py-3 px-4 font-semibold">Status</th>
+                          <th className="py-3 px-4 font-semibold text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#1E293B]">
+                        {state.redemptions.map((req) => (
+                          <tr
+                            key={req.id}
+                            className="hover:bg-[#0B1120]/50 transition-colors"
+                          >
+                            <td className="py-3 px-4 font-mono text-white whitespace-nowrap">
+                              {req.referenceCode}
+                              <span className="block text-[10.5px] text-slate-400">
+                                {req.redeemedAt}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-slate-200 whitespace-nowrap font-medium">
+                              {req.technicianName}
+                            </td>
+                            <td className="py-3 px-4 text-slate-200">
+                              <span className="font-semibold block">{req.rewardTitle}</span>
+                              {req.fulfillmentNote && (
+                                <span className="text-[11px] text-slate-400">
+                                  {req.fulfillmentNote}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 font-mono text-right text-[#FBBF24] font-bold tabular-nums whitespace-nowrap">
+                              {req.pointsCost.toLocaleString('en-US')} Pts
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              {req.status === 'approved' ? (
+                                <span className="inline-flex items-center gap-1 text-[#10B981] font-semibold">
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <span>Approved / Paid</span>
+                                </span>
+                              ) : req.status === 'rejected' ? (
+                                <span className="inline-flex items-center gap-1 text-rose-400 font-semibold">
+                                  <XCircle className="w-3.5 h-3.5" />
+                                  <span>Rejected</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-amber-400 font-semibold">
+                                  <Clock className="w-3.5 h-3.5" />
+                                  <span>Pending</span>
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                {req.status !== 'approved' && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onUpdateRedemptionStatus(req.id, 'approved')
+                                    }
+                                    className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25 font-semibold"
+                                  >
+                                    Approve / Paid
+                                  </button>
+                                )}
+                                {req.status !== 'rejected' && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onUpdateRedemptionStatus(req.id, 'rejected')
+                                    }
+                                    className="px-2.5 py-1.5 rounded-lg bg-[#2B121B] border border-[#E11D48]/40 text-rose-300 hover:bg-[#3A1724] font-semibold"
+                                  >
+                                    Reject
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+
+                {/* Add / Edit Reward Form */}
+                <form
+                  onSubmit={handleSaveReward}
+                  className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-5 space-y-4"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-white">
+                      {editingRewardId
+                        ? 'កែសម្រួលរង្វាន់ (Edit Reward)'
+                        : 'បន្ថែមរង្វាន់ថ្មី (Add Reward to Catalog)'}
+                    </h3>
+                    {editingRewardId && (
+                      <button
+                        type="button"
+                        onClick={resetRewardForm}
+                        className="text-xs text-slate-400 hover:text-white px-2.5 py-1 rounded-lg bg-[#0B1120]"
+                      >
+                        បោះបង់
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div className="space-y-1 sm:col-span-2">
+                      <label className="text-xs text-slate-300 font-medium">
+                        ឈ្មោះរង្វាន់ (Reward Title) *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={rewTitleKm}
+                        onChange={(e) => setRewTitleKm(e.target.value)}
+                        placeholder="ឧ. កាស Bluetooth LG Tone Free"
+                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs text-white"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs text-slate-300 font-medium">
+                        ពិន្ទុត្រូវការ (Points)
+                      </label>
+                      <input
+                        type="number"
+                        min={10}
+                        value={rewPoints}
+                        onChange={(e) => setRewPoints(e.target.value)}
+                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs font-mono text-white"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs text-slate-300 font-medium">
+                        ចំនួនស្តុក (Stock)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={rewStock}
+                        onChange={(e) => setRewStock(e.target.value)}
+                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs font-mono text-white"
+                      />
+                    </div>
+                    <div className="space-y-1 sm:col-span-3">
+                      <label className="text-xs text-slate-300 font-medium">
+                        ការពិពណ៌នា (Description)
+                      </label>
+                      <input
+                        type="text"
+                        value={rewDescKm}
+                        onChange={(e) => setRewDescKm(e.target.value)}
+                        placeholder="ផ្ទេរតាមគណនី ABA ឬ មកទទួលនៅសាខា GGear"
+                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs text-white"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs text-slate-300 font-medium">
+                        ប្រភេទ (Category)
+                      </label>
+                      <select
+                        value={rewCategory}
+                        onChange={(e) =>
+                          setRewCategory(
+                            e.target.value as 'apparel' | 'voucher' | 'gear'
+                          )
+                        }
+                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs text-white"
+                      >
+                        <option value="apparel">Apparel</option>
+                        <option value="voucher">Cash Voucher</option>
+                        <option value="gear">Tool / Gear</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] hover:brightness-110 text-white text-xs font-bold inline-flex items-center gap-2"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>
+                      {editingRewardId
+                        ? 'រក្សាទុករង្វាន់ (Update Reward)'
+                        : 'បន្ថែមរង្វាន់ (Add Reward)'}
+                    </span>
+                  </button>
+                </form>
+
+                {/* Rewards Catalog List */}
+                <section className="rounded-2xl bg-[#151E32] border border-[#1E293B] divide-y divide-[#1E293B]">
+                  {state.rewards.map((reward) => (
+                    <div
+                      key={reward.id}
+                      className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-white">{reward.titleKm}</p>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          {reward.descriptionKm}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-4 shrink-0">
+                        <div className="text-right font-mono tabular-nums">
+                          <p className="text-sm font-bold text-[#FBBF24]">
+                            {reward.pointsCost.toLocaleString('en-US')} Pts
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            Stock: {reward.stock}
+                          </p>
+                        </div>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleEditReward(reward)}
+                            aria-label={`Edit ${reward.titleKm}`}
+                            className="p-2 rounded-lg bg-[#0B1120] border border-[#1E293B] text-slate-300 hover:text-white"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteReward(reward.id)}
+                            aria-label={`Delete ${reward.titleKm}`}
+                            className="p-2 rounded-lg bg-[#2B121B] border border-[#E11D48]/30 text-rose-300 hover:text-white"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </section>
+              </div>
+            )}
+
+            {/* =============================================================== */}
+            {/* TAB 4: CHECKLIST & VIDEO TRAINING CMS                           */}
+            {/* =============================================================== */}
+            {activeTab === 'tech' && (
+              <div className="space-y-6">
+                {/* Training Videos CMS */}
+                <div className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-5 space-y-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Video className="w-5 h-5 text-[#E11D48]" />
+                      <div>
+                        <h2 className="text-base font-bold text-white">
+                          គ្រប់គ្រងវីដេអូបង្រៀន (LG RAC Video Training CMS)
+                        </h2>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          បន្ថែម ឬ កែប្រែតំណភ្ជាប់ YouTube, Vimeo ឬ ឯកសារ HTTPS .mp4
+                        </p>
+                      </div>
+                    </div>
+                    {editingVideoId && (
+                      <button
+                        type="button"
+                        onClick={resetVideoForm}
+                        className="text-xs text-slate-400 hover:text-white px-2.5 py-1 rounded-lg bg-[#0B1120]"
+                      >
+                        បោះបង់
+                      </button>
+                    )}
+                  </div>
+
+                  <form onSubmit={handleSaveVideo} className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div className="space-y-1">
+                        <label className="text-xs text-slate-300 font-medium">
+                          ភាគទី (Episode #)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={vidEpisode}
+                          onChange={(e) => setVidEpisode(e.target.value)}
+                          className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs font-mono text-white"
+                        />
+                      </div>
+                      <div className="space-y-1 sm:col-span-2">
+                        <label className="text-xs text-slate-300 font-medium">
+                          ចំណងជើងវីដេអូ (Khmer Title) *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={vidTitleKm}
+                          onChange={(e) => setVidTitleKm(e.target.value)}
+                          placeholder="Ep. 6 — ការសម្អាតម៉ាស៊ីនត្រជាក់ Inverter"
+                          className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs text-white"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs text-slate-300 font-medium">
+                          រយៈពេល (Duration)
+                        </label>
+                        <input
+                          type="text"
+                          value={vidDuration}
+                          onChange={(e) => setVidDuration(e.target.value)}
+                          placeholder="22 Min"
+                          className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs text-white"
+                        />
+                      </div>
+                      <div className="space-y-1 sm:col-span-3">
+                        <label className="text-xs text-slate-300 font-medium">
+                          តំណភ្ជាប់វីដេអូ (YouTube / Vimeo / HTTPS MP4 URL) *
+                        </label>
+                        <input
+                          type="url"
+                          required
+                          value={vidUrl}
+                          onChange={(e) => {
+                            setVidUrl(e.target.value);
+                            setVidUrlError(null);
+                          }}
+                          placeholder="https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+                          className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs font-mono text-white"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs text-slate-300 font-medium">
+                          ប្រភេទ (Category)
+                        </label>
+                        <input
+                          type="text"
+                          value={vidCategory}
+                          onChange={(e) => setVidCategory(e.target.value)}
+                          className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs text-white"
+                        />
+                      </div>
+                      <div className="space-y-1 sm:col-span-2 lg:col-span-4">
+                        <label className="text-xs text-slate-300 font-medium">
+                          សេចក្តីសង្ខេបបច្ចេកទេស (Technical Summary)
+                        </label>
+                        <input
+                          type="text"
+                          value={vidSummaryKm}
+                          onChange={(e) => setVidSummaryKm(e.target.value)}
+                          placeholder="ការណែនាំអំពីជំហានសុវត្ថិភាព និង ឧបករណ៍ស្តង់ដារ LG"
+                          className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs text-white"
+                        />
+                      </div>
+                    </div>
+
+                    {vidUrlError && (
+                      <div
+                        role="alert"
+                        className="flex items-center gap-2 rounded-xl bg-[#2B121B] border border-[#E11D48]/50 px-3 py-2 text-xs text-rose-200"
+                      >
+                        <AlertCircle className="w-4 h-4 text-[#E11D48] shrink-0" />
+                        <span>{vidUrlError}</span>
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] hover:brightness-110 text-white text-xs font-bold inline-flex items-center gap-2"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>
+                        {editingVideoId
+                          ? 'រក្សាទុកវីដេអូ (Update Video)'
+                          : 'បន្ថែមវីដេអូបង្រៀន (Add Video)'}
+                      </span>
+                    </button>
+                  </form>
+
+                  <div className="divide-y divide-[#1E293B] border-t border-[#1E293B] pt-2">
+                    {state.trainingVideos.map((vid) => (
+                      <div
+                        key={vid.id}
+                        className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-white">{vid.titleKm}</p>
+                          <p className="text-[11px] text-slate-400 mt-0.5">
+                            Ep. {vid.episodeNumber} · {vid.durationLabel} ·{' '}
+                            {vid.categoryLabel}
+                          </p>
+                          <p className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
+                            {vid.videoUrl}
+                          </p>
+                        </div>
+                        <div className="inline-flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleEditVideo(vid)}
+                            aria-label={`Edit ${vid.titleKm}`}
+                            className="p-2 rounded-lg bg-[#0B1120] border border-[#1E293B] text-slate-300 hover:text-white"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteTrainingVideo(vid.id)}
+                            aria-label={`Delete ${vid.titleKm}`}
+                            className="p-2 rounded-lg bg-[#2B121B] border border-[#E11D48]/30 text-rose-300 hover:text-white"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* R32 Installation Checklist CMS */}
+                <div className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <ClipboardCheck className="w-5 h-5 text-[#10B981]" />
+                      <h3 className="text-sm font-bold text-white">
+                        គ្រប់គ្រងបញ្ជីត្រួតពិនិត្យស្តង់ដារដំឡើង R32 (Checklist CMS)
+                      </h3>
+                    </div>
+                    {editingCheckId && (
+                      <button
+                        type="button"
+                        onClick={resetChecklistForm}
+                        className="text-xs text-slate-400 hover:text-white px-2.5 py-1 rounded-lg bg-[#0B1120]"
+                      >
+                        បោះបង់
+                      </button>
+                    )}
+                  </div>
+
+                  <form
+                    onSubmit={handleSaveChecklist}
+                    className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
+                  >
+                    <div className="space-y-1 sm:col-span-2">
+                      <label className="text-xs text-slate-300 font-medium">
+                        ចំណុចត្រួតពិនិត្យ (Checklist Text) *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={checkTextKm}
+                        onChange={(e) => setCheckTextKm(e.target.value)}
+                        placeholder="៤. ត្រួតពិនិត្យការលេចធ្លាយទុយោបង្ហូរទឹក (Drainage Test)"
+                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs text-white"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs text-slate-300 font-medium">
+                        កំណត់សម្គាល់បច្ចេកទេស (Spec Note)
+                      </label>
+                      <input
+                        type="text"
+                        value={checkSpecNote}
+                        onChange={(e) => setCheckSpecNote(e.target.value)}
+                        placeholder="Gravity slope >= 1/100"
+                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs font-mono text-white"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <button
+                        type="submit"
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-[#10B981] text-[#051812] text-xs font-bold inline-flex items-center gap-1.5 hover:brightness-110"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>
+                          {editingCheckId
+                            ? 'រក្សាទុកចំណុចត្រួតពិនិត្យ'
+                            : 'បន្ថែមចំណុចត្រួតពិនិត្យ'}
+                        </span>
+                      </button>
+                    </div>
+                  </form>
+
+                  <div className="divide-y divide-[#1E293B] border-t border-[#1E293B] pt-2">
+                    {state.checklistItems.map((item) => (
+                      <div
+                        key={item.id}
+                        className="py-3 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-white">
+                            {item.textKm}
+                          </p>
+                          <p className="text-[11px] font-mono text-slate-400 mt-0.5">
+                            {item.specNote}
+                          </p>
+                        </div>
+                        <div className="inline-flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleEditChecklist(item)}
+                            aria-label={`Edit ${item.textKm}`}
+                            className="p-2 rounded-lg bg-[#0B1120] border border-[#1E293B] text-slate-300 hover:text-white"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteChecklistItem(item.id)}
+                            aria-label={`Delete ${item.textKm}`}
+                            className="p-2 rounded-lg bg-[#2B121B] border border-[#E11D48]/30 text-rose-300 hover:text-white"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* =============================================================== */}
+            {/* TAB 5: TECHNICIANS MANAGEMENT                                   */}
+            {/* =============================================================== */}
+            {activeTab === 'technicians' && (
+              <section className="rounded-2xl bg-[#151E32] border border-[#1E293B] overflow-hidden">
+                <div className="px-5 py-4 border-b border-[#1E293B] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-bold text-white">
+                      គ្រប់គ្រងគណនីជាង (Technicians Management)
+                    </h2>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      កែសម្រួលពិន្ទុ និង តំឡើង/បន្ថយកម្រិតសមាជិក (Silver / Gold / VIP)
+                    </p>
+                  </div>
+                  <div className="relative w-full sm:w-64">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
+                    <input
+                      type="text"
+                      value={techSearch}
+                      onChange={(e) => setTechSearch(e.target.value)}
+                      placeholder="ស្វែងរកឈ្មោះ ឬ លេខទូរស័ព្ទ..."
+                      className="w-full min-h-[38px] rounded-xl bg-[#0B1120] border border-[#1E293B] pl-8 pr-3 text-xs text-white placeholder:text-slate-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="divide-y divide-[#1E293B]">
+                  {filteredTechnicians.map((tech) => {
+                    const draftValue = pointsDrafts[tech.id] ?? String(tech.points);
+
+                    return (
+                      <div
+                        key={tech.id}
+                        className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm font-bold text-white">
+                              {tech.displayName}
+                            </p>
+                            <span className="text-[11px] font-mono text-amber-300 inline-flex items-center gap-1">
+                              <Award className="w-3.5 h-3.5 text-[#FBBF24]" />
+                              {tech.tierName}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-400 font-mono mt-0.5">
+                            {tech.phone} · @{tech.username || 'technician'} ·{' '}
+                            {tech.totalInstallations} installs · {tech.totalRedeemed}{' '}
+                            redeemed
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          {/* Tier Selector */}
+                          <select
+                            aria-label={`Tier for ${tech.displayName}`}
+                            value={tech.tierName}
+                            onChange={(e) =>
+                              onUpdateTechnician(tech.id, {
+                                tierName: e.target.value as TechnicianTier,
+                              })
+                            }
+                            className="min-h-[38px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-2.5 text-xs font-semibold text-amber-300"
+                          >
+                            <option value="Silver">Silver</option>
+                            <option value="Gold">Gold</option>
+                            <option value="VIP">VIP</option>
+                          </select>
+
+                          {/* Quick Adjust & Exact Points Input */}
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = Math.max(0, tech.points - 100);
+                                setPointsDrafts((prev) => ({
+                                  ...prev,
+                                  [tech.id]: String(next),
+                                }));
+                                onUpdateTechnician(tech.id, { points: next });
+                              }}
+                              className="min-h-[38px] px-2.5 rounded-xl bg-[#0B1120] border border-[#1E293B] text-xs font-mono text-rose-300 hover:border-rose-500/50"
+                            >
+                              -100
+                            </button>
+
+                            <input
+                              type="number"
+                              min={0}
+                              aria-label={`Points for ${tech.displayName}`}
+                              value={draftValue}
+                              onChange={(e) =>
+                                setPointsDrafts((prev) => ({
+                                  ...prev,
+                                  [tech.id]: e.target.value,
+                                }))
+                              }
+                              className="w-24 min-h-[38px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-2.5 text-xs font-mono font-bold text-[#FBBF24] text-right tabular-nums"
+                            />
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = tech.points + 100;
+                                setPointsDrafts((prev) => ({
+                                  ...prev,
+                                  [tech.id]: String(next),
+                                }));
+                                onUpdateTechnician(tech.id, { points: next });
+                              }}
+                              className="min-h-[38px] px-2.5 rounded-xl bg-[#0B1120] border border-[#1E293B] text-xs font-mono text-emerald-300 hover:border-emerald-500/50"
+                            >
+                              +100
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateTechnician(tech.id, {
+                                  points: Math.max(0, Number(draftValue) || 0),
+                                })
+                              }
+                              className="min-h-[38px] px-3 rounded-xl bg-[#E11D48] text-white text-xs font-bold hover:brightness-110"
+                            >
+                              Save
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+          </main>
+        </div>
+      </div>
+    </div>
+  );
+}

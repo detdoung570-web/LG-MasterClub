@@ -2,24 +2,53 @@ import type { StaticImageData } from 'next/image';
 
 export type TabId = 'home' | 'scan' | 'rewards' | 'tech';
 
+export type AdminTabId =
+  | 'promo'
+  | 'models'
+  | 'rewards'
+  | 'tech'
+  | 'technicians';
+
+export type AuthRole = 'technician' | 'admin';
+
+export type TechnicianTier = 'Silver' | 'Gold' | 'VIP';
+
+export interface AuthSession {
+  role: AuthRole;
+  technicianId?: string;
+  email?: string;
+  displayName: string;
+  isTelegramAuto?: boolean;
+}
+
+export interface PromoBannerConfig {
+  badgeKm: string;
+  titleKm: string;
+  subtitleKm: string;
+  dateRangeKm: string;
+  multiplierBadgeKm: string;
+}
+
 export interface TechnicianProfile {
   id: string;
   telegramId: number;
+  phone: string;
   displayName: string;
   username?: string;
   photoUrl?: string;
   roleBadgeKm: string;
+  tierName: TechnicianTier;
   tierLabelKm: string;
-  tierName: 'Gold Tier' | 'Platinum Tier' | 'Silver Tier';
   points: number;
   totalInstallations: number;
   totalRedeemed: number;
 }
 
 export interface RacModel {
+  id: string;
   code: string;
   name: string;
-  series: 'VM Series' | 'S3 Series' | 'Artcool Series';
+  series: string;
   capacity: string;
   basePoints: number;
   bonusPoints: number;
@@ -27,8 +56,12 @@ export interface RacModel {
   isDoublePromo: boolean;
 }
 
+export type InstallationStatus = 'verified' | 'pending' | 'rejected';
+
 export interface InstallationRecord {
   id: string;
+  technicianId: string;
+  technicianName: string;
   modelCode: string;
   modelName: string;
   serialNumber: string;
@@ -36,7 +69,7 @@ export interface InstallationRecord {
   basePoints: number;
   bonusPoints: number;
   totalPoints: number;
-  status: 'verified' | 'pending';
+  status: InstallationStatus;
 }
 
 export interface RewardItem {
@@ -45,40 +78,58 @@ export interface RewardItem {
   titleEn: string;
   descriptionKm: string;
   pointsCost: number;
+  stock: number;
   category: 'apparel' | 'voucher' | 'gear';
-  image: StaticImageData;
+  imageKey?: 'polo' | 'voucher' | 'toolbag';
+  image?: StaticImageData;
   requiresDetail?: 'phone' | 'size';
   detailLabelKm?: string;
   detailPlaceholder?: string;
 }
 
+export type RedemptionStatus = 'pending' | 'approved' | 'rejected';
+
 export interface RedemptionRecord {
   id: string;
+  technicianId: string;
+  technicianName: string;
   rewardId: string;
   rewardTitle: string;
   pointsCost: number;
   redeemedAt: string;
   referenceCode: string;
   fulfillmentNote?: string;
+  status: RedemptionStatus;
 }
 
 export interface ChecklistItem {
   id: string;
-  stepNumberKm: string;
   textKm: string;
   specNote: string;
 }
 
-export interface PodcastEpisode {
+export interface TrainingVideo {
   id: string;
   season: number;
   episodeNumber: number;
   titleKm: string;
   durationLabel: string;
-  durationSeconds: number;
   categoryLabel: string;
   summaryKm: string;
-  coverImage: StaticImageData;
+  videoUrl: string;
+  coverImage?: StaticImageData;
+}
+
+export interface ClubState {
+  promoBanner: PromoBannerConfig;
+  racModels: RacModel[];
+  installations: InstallationRecord[];
+  rewards: RewardItem[];
+  redemptions: RedemptionRecord[];
+  checklistItems: ChecklistItem[];
+  checkedChecklistByTech: Record<string, string[]>;
+  trainingVideos: TrainingVideo[];
+  technicians: TechnicianProfile[];
 }
 
 export interface ToastMessage {

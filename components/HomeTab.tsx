@@ -5,15 +5,22 @@ import {
   Calendar,
   CheckCircle2,
   ChevronRight,
+  Clock,
   Gift,
   QrCode,
   Sparkles,
   Wrench,
+  XCircle,
 } from 'lucide-react';
-import type { InstallationRecord, TechnicianProfile } from '@/types/club';
+import type {
+  InstallationRecord,
+  PromoBannerConfig,
+  TechnicianProfile,
+} from '@/types/club';
 
 interface HomeTabProps {
   profile: TechnicianProfile;
+  promoBanner: PromoBannerConfig;
   installations: InstallationRecord[];
   onNavigateToScan: () => void;
   onNavigateToRewards: () => void;
@@ -21,18 +28,18 @@ interface HomeTabProps {
 
 export default function HomeTab({
   profile,
+  promoBanner,
   installations,
   onNavigateToScan,
   onNavigateToRewards,
 }: HomeTabProps) {
   return (
     <div className="space-y-5">
-      {/* Q1-Q2 2027 Double Points Promo Banner */}
+      {/* Dynamic Admin-Managed Double Points Promo Banner */}
       <section
         aria-label="Double Points Promotion"
         className="relative overflow-hidden rounded-2xl border border-[#F59E0B]/45 bg-gradient-to-br from-[#1C253D] via-[#151E32] to-[#261B12] p-4 shadow-lg shadow-black/25"
       >
-        {/* Subtle warm ambient corner glow */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -top-12 -right-12 w-36 h-36 rounded-full bg-[#F59E0B]/15 blur-2xl"
@@ -42,26 +49,26 @@ export default function HomeTab({
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#FBBF24] tracking-wide">
               <Sparkles className="w-3.5 h-3.5 text-[#FBBF24] shrink-0" />
-              <span>ឱកាសពិសេស Q1-Q2 2027</span>
+              <span>{promoBanner.badgeKm}</span>
             </span>
             <span className="text-[11.5px] font-bold text-[#FBBF24] font-mono tabular-nums whitespace-nowrap">
-              រហូតដល់ 300 Pts/គ្រឿង
+              {promoBanner.multiplierBadgeKm}
             </span>
           </div>
 
           <div>
             <h2 className="text-lg font-bold text-white leading-snug text-balance">
-              ពិន្ទុគុណនឹង ២ (Double Points!)
+              {promoBanner.titleKm}
             </h2>
             <p className="mt-1 text-[13px] text-slate-300 leading-relaxed">
-              រាល់ការដំឡើង VM Series &amp; S3 Series ទទួលបានពិន្ទុបន្ថែមទ្វេដង!
+              {promoBanner.subtitleKm}
             </p>
           </div>
 
           <div className="pt-2 border-t border-amber-500/20 flex items-center justify-between gap-2 text-[11.5px] text-slate-300">
             <span className="inline-flex items-center gap-1.5">
               <Calendar className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span>01 មករា - 31 មេសា 2027</span>
+              <span>{promoBanner.dateRangeKm}</span>
             </span>
             <button
               type="button"
@@ -179,10 +186,22 @@ export default function HomeTab({
                   <p className="text-sm font-bold text-[#FBBF24] font-mono tabular-nums">
                     +{item.totalPoints} Pts
                   </p>
-                  <p className="inline-flex items-center justify-end gap-1 text-[11px] font-medium text-[#10B981] mt-0.5 whitespace-nowrap">
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                    <span>ផ្ទៀងផ្ទាត់រួច</span>
-                  </p>
+                  {item.status === 'verified' ? (
+                    <p className="inline-flex items-center justify-end gap-1 text-[11px] font-medium text-[#10B981] mt-0.5 whitespace-nowrap">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>ផ្ទៀងផ្ទាត់រួច</span>
+                    </p>
+                  ) : item.status === 'pending' ? (
+                    <p className="inline-flex items-center justify-end gap-1 text-[11px] font-medium text-amber-400 mt-0.5 whitespace-nowrap">
+                      <Clock className="w-3.5 h-3.5 shrink-0" />
+                      <span>កំពុងពិនិត្យ</span>
+                    </p>
+                  ) : (
+                    <p className="inline-flex items-center justify-end gap-1 text-[11px] font-medium text-rose-400 mt-0.5 whitespace-nowrap">
+                      <XCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>បដិសេធ</span>
+                    </p>
+                  )}
                 </div>
               </article>
             ))}

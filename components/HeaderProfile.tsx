@@ -1,14 +1,18 @@
 'use client';
 
-import { Award, Send, ShieldCheck, Star, Wrench } from 'lucide-react';
+import { Award, LogOut, Send, ShieldCheck, Star, Wrench } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { TechnicianProfile } from '@/types/club';
 
 interface HeaderProfileProps {
   profile: TechnicianProfile;
+  onLogout: () => void;
 }
 
-export default function HeaderProfile({ profile }: HeaderProfileProps) {
+export default function HeaderProfile({
+  profile,
+  onLogout,
+}: HeaderProfileProps) {
   return (
     <header className="bg-[#0B1120] border-b border-[#1E293B]">
       {/* Top Bar Branding Row */}
@@ -18,15 +22,27 @@ export default function HeaderProfile({ profile }: HeaderProfileProps) {
           <span>Telegram Mini App</span>
         </div>
 
-        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#A50034]/20 border border-[#A50034]/45 text-[11px] font-semibold text-rose-200 whitespace-nowrap shrink-0">
-          <ShieldCheck className="w-3.5 h-3.5 text-[#E11D48]" strokeWidth={2} />
-          <span>GGear Partner</span>
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#A50034]/20 border border-[#A50034]/45 text-[11px] font-semibold text-rose-200 whitespace-nowrap">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#E11D48]" strokeWidth={2} />
+            <span>GGear Partner</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={onLogout}
+            aria-label="Log out or switch account"
+            title="ចាកចេញ (Logout)"
+            className="min-w-[32px] min-h-[32px] rounded-lg bg-[#151E32] border border-[#1E293B] hover:border-slate-600 text-slate-300 hover:text-white flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48]"
+          >
+            <LogOut className="w-3.5 h-3.5" strokeWidth={2} />
+          </button>
         </div>
       </div>
 
       {/* Technician Identity & Points Balance Row */}
       <div className="flex items-center justify-between gap-3 px-4 py-3.5 bg-[#0F172A]/60">
-        {/* Left: Avatar + Name + Role Badge + Gold Tier Subtitle */}
+        {/* Left: Avatar + Name + Role Badge + Tier Subtitle */}
         <div className="flex items-center gap-3 min-w-0">
           <div className="relative shrink-0">
             <div className="w-11 h-11 rounded-full bg-gradient-to-br from-[#A50034] to-[#E11D48] p-[2px]">
@@ -46,7 +62,10 @@ export default function HeaderProfile({ profile }: HeaderProfileProps) {
               </span>
             </div>
             <div className="flex items-center gap-1.5 mt-0.5 text-[11.5px] text-amber-300/95 font-medium truncate">
-              <Award className="w-3.5 h-3.5 text-[#FBBF24] shrink-0" strokeWidth={2.2} />
+              <Award
+                className="w-3.5 h-3.5 text-[#FBBF24] shrink-0"
+                strokeWidth={2.2}
+              />
               <span className="truncate">{profile.tierLabelKm}</span>
             </div>
           </div>

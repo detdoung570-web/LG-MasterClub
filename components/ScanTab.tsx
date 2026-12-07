@@ -11,10 +11,11 @@ import {
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { LG_RAC_MODELS } from '@/lib/clubData';
+import { formatRacModelOptionLabel } from '@/lib/clubData';
 import type { InstallationRecord, RacModel } from '@/types/club';
 
 interface ScanTabProps {
+  racModels: RacModel[];
   existingSerials: string[];
   onClaimSerial: (payload: {
     modelCode: string;
@@ -36,14 +37,8 @@ interface ScanTabProps {
   onNavigateHome: () => void;
 }
 
-const SAMPLE_SCAN_PRESETS = [
-  { modelCode: 'VM092C8.J0', serial: 'LG-VM092C8-20278891' },
-  { modelCode: 'S3-Q12JA3AA', serial: 'LG-S3Q12JA-20274415' },
-  { modelCode: 'VM122C8.J0', serial: 'LG-VM122C8-20275539' },
-  { modelCode: 'S3-Q09JA3AA', serial: 'LG-S3Q09JA-20276102' },
-];
-
 export default function ScanTab({
+  racModels,
   existingSerials,
   onClaimSerial,
   onTriggerNativeScanner,
@@ -51,7 +46,7 @@ export default function ScanTab({
   onNavigateHome,
 }: ScanTabProps) {
   const [selectedModelCode, setSelectedModelCode] = useState<string>(
-    LG_RAC_MODELS[0].code
+    racModels[0]?.code ?? ''
   );
   const [serialNumber, setSerialNumber] = useState<string>('');
   const [isScanning, setIsScanning] = useState<boolean>(false);
@@ -62,13 +57,15 @@ export default function ScanTab({
     newBalance: number;
   } | null>(null);
 
-  const selectedModel: RacModel = useMemo(
+  const selectedModel: RacModel | undefined = useMemo(
     () =>
-      LG_RAC_MODELS.find((m) => m.code === selectedModelCode) ?? LG_RAC_MODELS[0],
-    [selectedModelCode]
+      racModels.find((m) => m.code === selectedModelCode) ?? racModels[0],
+    [racModels, selectedModelCode]
   );
 
-  const totalPreviewPoints = selectedModel.basePoints + selectedModel.bonusPoints;
+  const totalPreviewPoints = selectedModel
+    ? selectedModel.basePoints + selectedModel.bonusPoints
+    : 0;
 
   const isDuplicatePreview = useMemo(() => {
     const clean = serialNumber.trim().toUpperCase();
@@ -81,8 +78,7 @@ export default function ScanTab({
     setSerialNumber(cleaned);
     setErrorMessage(null);
 
-    // Auto-match RAC model if serial contains known model prefix
-    const matched = LG_RAC_MODELS.find(
+    const matched = racModels.find(
       (model) =>
         cleaned.includes(model.serialPrefix) ||
         cleaned.includes(model.code.split('.')[0])
@@ -96,7 +92,6 @@ export default function ScanTab({
     onHapticImpact('medium');
     setErrorMessage(null);
 
-    // 1. Try native Telegram WebApp QR/Barcode scanner if inside Telegram
     const openedNative = onTriggerNativeScanner(
       'ដាក់បាកូដលេខស៊េរីម៉ាស៊ីន LG ក្នុងប្រអប់ដើម្បីស្កេន',
       (scannedCode) => {
@@ -104,37 +99,29 @@ export default function ScanTab({
       }
     );
 
-    if (openedNative) {
-      return;
-    }
+    if (openedNative) return;
+    if (isScanning || !selectedModel) return;
 
-    // 2. Interactive browser preview simulation
-    if (isScanning) return;
     setIsScanning(true);
-
     window.setTimeout(() => {
-      // Pick an unclaimed sample preset or generate a unique fresh serial
-      const unusedPreset = SAMPLE_SCAN_PRESETS.find(
-        (p) => !existingSerials.some((s) => s.toUpperCase() === p.serial.toUpperCase())
-      );
-
-      if (unusedPreset) {
-        setSelectedModelCode(unusedPreset.modelCode);
-        setSerialNumber(unusedPreset.serial);
-      } else {
-        const model = selectedModel;
-        const randomSuffix = Math.floor(10000000 + Math.random() * 89999999);
-        setSerialNumber(`${model.serialPrefix}-${randomSuffix}`);
-      }
-
+      const targetModel = selectedModel;
+      const randomSuffix = Math.floor(10000000 + Math.random() * 89999999);
+      const generatedSerial = `${targetModel.serialPrefix || 'LG-RAC'}-${randomSuffix}`;
+      setSelectedModelCode(targetModel.code);
+      setSerialNumber(generatedSerial);
       setIsScanning(false);
       onHapticImpact('light');
-    }, 700);
+    }, 650);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+
+    if (!selectedModel) {
+      setErrorMessage('មិនមានម៉ូដែលម៉ាស៊ីនត្រជាក់សម្រាប់ជ្រើសរើសទេ។');
+      return;
+    }
 
     const trimmed = serialNumber.trim().toUpperCase();
     if (!trimmed) {
@@ -168,7 +155,6 @@ export default function ScanTab({
 
   return (
     <div className="space-y-5">
-      {/* Screen Header */}
       <div>
         <h2 className="text-[17px] font-bold text-white leading-snug">
           ស្កេនលេខស៊េរីម៉ាស៊ីន LG RAC
@@ -184,7 +170,6 @@ export default function ScanTab({
         className="rounded-2xl bg-[#070C17] border border-[#1E293B] p-4 space-y-4"
       >
         <div className="relative h-48 rounded-xl bg-[#0B1120] border border-slate-800/80 overflow-hidden flex flex-col items-center justify-center px-6 text-center">
-          {/* Optical Corner Brackets */}
           <span
             aria-hidden="true"
             className="absolute top-3.5 left-3.5 w-6 h-6 border-t-2 border-l-2 border-[#E11D48] rounded-tl-md"
@@ -202,7 +187,6 @@ export default function ScanTab({
             className="absolute bottom-3.5 right-3.5 w-6 h-6 border-b-2 border-r-2 border-[#E11D48] rounded-br-md"
           />
 
-          {/* Laser Scan Beam */}
           <div
             aria-hidden="true"
             className={`pointer-events-none absolute inset-x-6 top-6 bottom-6 overflow-hidden transition-opacity duration-200 ${
@@ -235,7 +219,7 @@ export default function ScanTab({
         <button
           type="button"
           onClick={handleScanButtonClick}
-          disabled={isScanning}
+          disabled={isScanning || racModels.length === 0}
           className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#151E32] hover:bg-[#1B2640] border border-[#E11D48]/45 text-rose-100 text-xs font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48]"
         >
           <ScanBarcode className="w-4 h-4 text-[#E11D48] shrink-0" />
@@ -252,7 +236,6 @@ export default function ScanTab({
         onSubmit={handleSubmit}
         className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-4 space-y-4"
       >
-        {/* 1. RAC Model Select */}
         <div className="space-y-1.5">
           <label
             htmlFor="rac-model-select"
@@ -263,16 +246,20 @@ export default function ScanTab({
           <div className="relative">
             <select
               id="rac-model-select"
-              value={selectedModelCode}
+              value={selectedModel?.code ?? ''}
               onChange={(e) => {
                 setSelectedModelCode(e.target.value);
                 setErrorMessage(null);
               }}
               className="w-full min-h-[48px] appearance-none rounded-xl bg-[#0B1120] border border-[#1E293B] focus:border-[#E11D48] focus:outline-none focus:ring-1 focus:ring-[#E11D48] pl-3.5 pr-10 py-2.5 text-xs font-medium text-white transition-colors"
             >
-              {LG_RAC_MODELS.map((model) => (
-                <option key={model.code} value={model.code} className="bg-[#0B1120] text-white">
-                  {model.name}
+              {racModels.map((model) => (
+                <option
+                  key={model.id}
+                  value={model.code}
+                  className="bg-[#0B1120] text-white"
+                >
+                  {formatRacModelOptionLabel(model)}
                 </option>
               ))}
             </select>
@@ -282,19 +269,20 @@ export default function ScanTab({
             />
           </div>
 
-          <div className="flex items-center justify-between text-[11px] pt-0.5">
-            <span className="text-slate-400">
-              {selectedModel.isDoublePromo
-                ? 'រួមបញ្ចូលប្រូម៉ូសិន Q1-Q2 Double Points'
-                : 'ពិន្ទុស្តង់ដារប្រចាំម៉ូដែល'}
-            </span>
-            <span className="font-mono font-bold text-[#FBBF24] tabular-nums">
-              +{totalPreviewPoints} Pts
-            </span>
-          </div>
+          {selectedModel && (
+            <div className="flex items-center justify-between text-[11px] pt-0.5">
+              <span className="text-slate-400">
+                {selectedModel.bonusPoints > 0
+                  ? `ពិន្ទុគោល ${selectedModel.basePoints} + បន្ថែម ${selectedModel.bonusPoints} Pts`
+                  : 'ពិន្ទុស្តង់ដារប្រចាំម៉ូដែល'}
+              </span>
+              <span className="font-mono font-bold text-[#FBBF24] tabular-nums">
+                +{totalPreviewPoints} Pts
+              </span>
+            </div>
+          )}
         </div>
 
-        {/* 2. Serial Number Input */}
         <div className="space-y-1.5">
           <label
             htmlFor="serial-number-input"
@@ -336,7 +324,6 @@ export default function ScanTab({
           </div>
         </div>
 
-        {/* Validation Error Alert */}
         {(errorMessage || isDuplicatePreview) && (
           <div
             role="alert"
@@ -350,10 +337,14 @@ export default function ScanTab({
           </div>
         )}
 
-        {/* Submit CTA */}
         <button
           type="submit"
-          disabled={isSubmitting || !serialNumber.trim() || isDuplicatePreview}
+          disabled={
+            isSubmitting ||
+            !serialNumber.trim() ||
+            isDuplicatePreview ||
+            !selectedModel
+          }
           className="w-full min-h-[50px] px-4 py-3 rounded-xl bg-gradient-to-r from-[#A50034] to-[#E11D48] hover:brightness-110 active:scale-[0.98] transition-all text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-[#A50034]/25 disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#151E32] focus-visible:ring-[#E11D48]"
         >
           <span>
@@ -434,7 +425,7 @@ export default function ScanTab({
                 <button
                   type="button"
                   onClick={() => setConfirmedClaim(null)}
-                  className="min-h-[44px] px-3 py-2.5 rounded-xl bg-[#0B1120] border border-[#1E293B] text-slate-200 text-xs font-semibold hover:bg-slate-800/80 transition-colors"
+                  className="min-h-[44px] px-3 py-2.5 rounded-xl bg-[#0B1120] border border-[#1E293B] text-slate-200 text-xs font-semibold hover:bg-slate-800 transition-colors"
                 >
                   ស្កេនបន្ថែម
                 </button>

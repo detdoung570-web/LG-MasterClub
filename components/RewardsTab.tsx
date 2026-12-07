@@ -2,18 +2,24 @@
 
 import { useState } from 'react';
 import Image from 'next/image';
-import { CheckCircle2, Gift, Star, Ticket, X } from 'lucide-react';
+import {
+  CheckCircle2,
+  Clock,
+  Gift,
+  Star,
+  Ticket,
+  X,
+  XCircle,
+} from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { REWARDS_CATALOG } from '@/lib/clubData';
 import type { RedemptionRecord, RewardItem } from '@/types/club';
 
 interface RewardsTabProps {
   currentPoints: number;
+  rewards: RewardItem[];
   redemptions: RedemptionRecord[];
   onRedeemReward: (payload: {
     rewardId: string;
-    rewardTitle: string;
-    pointsCost: number;
     fulfillmentNote?: string;
   }) => Promise<{
     success: boolean;
@@ -27,6 +33,7 @@ const SHIRT_SIZES = ['M', 'L', 'XL', 'XXL'];
 
 export default function RewardsTab({
   currentPoints,
+  rewards,
   redemptions,
   onRedeemReward,
   onHapticImpact,
@@ -66,8 +73,6 @@ export default function RewardsTab({
     setIsRedeeming(true);
     const result = await onRedeemReward({
       rewardId: selectedReward.id,
-      rewardTitle: selectedReward.titleKm,
-      pointsCost: selectedReward.pointsCost,
       fulfillmentNote,
     });
     setIsRedeeming(false);
@@ -101,72 +106,94 @@ export default function RewardsTab({
         </div>
       </div>
 
-      {/* Reward Cards List */}
+      {/* Dynamic Reward Cards List */}
       <section aria-label="Available rewards" className="space-y-3">
-        {REWARDS_CATALOG.map((reward) => {
-          const canAfford = currentPoints >= reward.pointsCost;
+        {rewards.length === 0 ? (
+          <div className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-6 text-center text-xs text-slate-400">
+            មិនទាន់មានរង្វាន់នៅក្នុងបញ្ជីនៅឡើយទេ
+          </div>
+        ) : (
+          rewards.map((reward) => {
+            const inStock = reward.stock > 0;
+            const canAfford = currentPoints >= reward.pointsCost && inStock;
 
-          return (
-            <article
-              key={reward.id}
-              className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-3.5 flex gap-3.5 items-stretch"
-            >
-              {/* Product Thumbnail */}
-              <div className="relative w-24 h-24 rounded-xl overflow-hidden bg-[#0B1120] border border-[#1E293B] shrink-0">
-                <Image
-                  src={reward.image}
-                  alt={reward.titleEn}
-                  fill
-                  sizes="96px"
-                  referrerPolicy="no-referrer"
-                  className="object-cover"
-                />
-              </div>
-
-              {/* Details & Action */}
-              <div className="flex-1 min-w-0 flex flex-col justify-between">
-                <div>
-                  <h3 className="text-[13.5px] font-bold text-white leading-snug">
-                    {reward.titleKm}
-                  </h3>
-                  <p className="mt-1 text-[11.5px] text-slate-400 leading-relaxed line-clamp-2">
-                    {reward.descriptionKm}
-                  </p>
+            return (
+              <article
+                key={reward.id}
+                className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-3.5 flex gap-3.5 items-stretch"
+              >
+                {/* Product Thumbnail or Styled Fallback */}
+                <div className="relative w-24 h-24 rounded-xl overflow-hidden bg-[#0B1120] border border-[#1E293B] shrink-0 flex items-center justify-center">
+                  {reward.image ? (
+                    <Image
+                      src={reward.image}
+                      alt={reward.titleEn || reward.titleKm}
+                      fill
+                      sizes="96px"
+                      referrerPolicy="no-referrer"
+                      className="object-cover"
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center justify-center text-amber-300/80">
+                      <Gift className="w-7 h-7" strokeWidth={1.8} />
+                    </div>
+                  )}
                 </div>
 
-                <div className="mt-3 flex items-center justify-between gap-2">
-                  <div className="inline-flex items-center gap-1">
-                    <Star className="w-3.5 h-3.5 text-[#FBBF24] fill-[#FBBF24]" />
-                    <span className="text-sm font-bold text-[#FBBF24] font-mono tabular-nums">
-                      {reward.pointsCost.toLocaleString('en-US')} Pts
-                    </span>
+                {/* Details & Action */}
+                <div className="flex-1 min-w-0 flex flex-col justify-between">
+                  <div>
+                    <h3 className="text-[13.5px] font-bold text-white leading-snug">
+                      {reward.titleKm}
+                    </h3>
+                    <p className="mt-1 text-[11.5px] text-slate-400 leading-relaxed line-clamp-2">
+                      {reward.descriptionKm}
+                    </p>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={!canAfford}
-                    onClick={() => openConfirmModal(reward)}
-                    className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] ${
-                      canAfford
-                        ? 'bg-gradient-to-r from-[#A50034] to-[#E11D48] text-white shadow-md shadow-[#A50034]/25 hover:brightness-110'
-                        : 'bg-[#0B1120] border border-[#1E293B] text-slate-500 cursor-not-allowed'
-                    }`}
-                  >
-                    {canAfford ? 'ដោះដូរ (Redeem)' : 'ពិន្ទុមិនគ្រប់'}
-                  </button>
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <div>
+                      <div className="inline-flex items-center gap-1">
+                        <Star className="w-3.5 h-3.5 text-[#FBBF24] fill-[#FBBF24]" />
+                        <span className="text-sm font-bold text-[#FBBF24] font-mono tabular-nums">
+                          {reward.pointsCost.toLocaleString('en-US')} Pts
+                        </span>
+                      </div>
+                      <p className="text-[10.5px] text-slate-400 font-mono tabular-nums">
+                        {inStock ? `ស្តុកនៅសល់: ${reward.stock}` : 'អស់ស្តុក (Out of Stock)'}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={!canAfford}
+                      onClick={() => openConfirmModal(reward)}
+                      className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] ${
+                        canAfford
+                          ? 'bg-gradient-to-r from-[#A50034] to-[#E11D48] text-white shadow-md shadow-[#A50034]/25 hover:brightness-110'
+                          : 'bg-[#0B1120] border border-[#1E293B] text-slate-500 cursor-not-allowed'
+                      }`}
+                    >
+                      {!inStock
+                        ? 'អស់ស្តុក'
+                        : canAfford
+                          ? 'ដោះដូរ (Redeem)'
+                          : 'ពិន្ទុមិនគ្រប់'}
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </article>
-          );
-        })}
+              </article>
+            );
+          })
+        )}
       </section>
 
-      {/* Recent Redemptions Section */}
+      {/* Technician Redemption Requests History */}
       {redemptions.length > 0 && (
         <section aria-label="Recent redemptions" className="space-y-2.5 pt-1">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-white">
-              ប្រវត្តិដោះដូរថ្មីៗ (Redemption History)
+              ប្រវត្តិដោះដូរថ្មីៗ (Redemption Requests)
             </h3>
             <span className="text-xs text-slate-400 tabular-nums">
               {redemptions.length} ប្រតិបត្តិការ
@@ -174,14 +201,14 @@ export default function RewardsTab({
           </div>
 
           <div className="space-y-2">
-            {redemptions.slice(0, 5).map((item) => (
+            {redemptions.slice(0, 6).map((item) => (
               <div
                 key={item.id}
                 className="rounded-xl bg-[#151E32]/80 border border-[#1E293B] px-3.5 py-3 flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center shrink-0">
-                    <Ticket className="w-4 h-4 text-[#10B981]" />
+                  <div className="w-8 h-8 rounded-lg bg-[#0B1120] border border-[#1E293B] flex items-center justify-center shrink-0">
+                    <Ticket className="w-4 h-4 text-[#FBBF24]" />
                   </div>
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-white truncate">
@@ -189,14 +216,31 @@ export default function RewardsTab({
                     </p>
                     <p className="text-[11px] text-slate-400 font-mono truncate mt-0.5">
                       {item.referenceCode} • {item.redeemedAt}
-                      {item.fulfillmentNote ? ` • ${item.fulfillmentNote}` : ''}
                     </p>
                   </div>
                 </div>
 
-                <span className="text-xs font-mono font-bold text-slate-300 tabular-nums shrink-0">
-                  -{item.pointsCost} Pts
-                </span>
+                <div className="text-right shrink-0">
+                  <span className="text-xs font-mono font-bold text-slate-200 tabular-nums block">
+                    -{item.pointsCost} Pts
+                  </span>
+                  {item.status === 'approved' ? (
+                    <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#10B981] mt-0.5">
+                      <CheckCircle2 className="w-3 h-3" />
+                      <span>Approved / Paid</span>
+                    </span>
+                  ) : item.status === 'rejected' ? (
+                    <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-rose-400 mt-0.5">
+                      <XCircle className="w-3 h-3" />
+                      <span>Rejected</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-amber-400 mt-0.5">
+                      <Clock className="w-3 h-3" />
+                      <span>Pending</span>
+                    </span>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -251,17 +295,20 @@ export default function RewardsTab({
                 </button>
               </div>
 
-              {/* Selected Reward Preview */}
               <div className="flex items-center gap-3 rounded-2xl bg-[#0B1120] border border-[#1E293B] p-3">
-                <div className="relative w-14 h-14 rounded-xl overflow-hidden shrink-0 border border-[#1E293B]">
-                  <Image
-                    src={selectedReward.image}
-                    alt={selectedReward.titleEn}
-                    fill
-                    sizes="56px"
-                    referrerPolicy="no-referrer"
-                    className="object-cover"
-                  />
+                <div className="relative w-14 h-14 rounded-xl overflow-hidden shrink-0 border border-[#1E293B] flex items-center justify-center bg-[#151E32]">
+                  {selectedReward.image ? (
+                    <Image
+                      src={selectedReward.image}
+                      alt={selectedReward.titleEn || selectedReward.titleKm}
+                      fill
+                      sizes="56px"
+                      referrerPolicy="no-referrer"
+                      className="object-cover"
+                    />
+                  ) : (
+                    <Gift className="w-6 h-6 text-[#FBBF24]" />
+                  )}
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-white leading-snug">
@@ -273,7 +320,6 @@ export default function RewardsTab({
                 </div>
               </div>
 
-              {/* Optional Fulfillment Detail */}
               {selectedReward.requiresDetail === 'size' && (
                 <div className="space-y-1.5">
                   <p className="text-xs font-medium text-slate-300">
@@ -317,7 +363,6 @@ export default function RewardsTab({
                 </div>
               )}
 
-              {/* Points Math Breakdown */}
               <div className="rounded-xl bg-[#0B1120]/70 border border-[#1E293B] p-3 space-y-1.5 text-xs">
                 <div className="flex justify-between text-slate-400">
                   <span>ពិន្ទុបច្ចុប្បន្ន</span>
