@@ -1,0 +1,6 @@
+{
+  "name": "LG Master Installation Club",
+  "description": "Telegram Mini App loyalty rewards, barcode serial claiming, and R32 technical hub for HVAC installation technicians in Cambodia.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
