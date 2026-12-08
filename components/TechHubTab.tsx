@@ -60,7 +60,7 @@ export default function TechHubTab({
       {/* Dynamic Interactive Installation Standard Checklist */}
       <section
         aria-label="R32 installation standard checklist"
-        className="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 space-y-3.5"
+        className="rounded-2xl bg-white border border-[#8da4bc]/50 shadow-sm p-4 space-y-3.5"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -86,7 +86,7 @@ export default function TechHubTab({
                 onHapticSelection();
                 onResetChecklist();
               }}
-              className="text-[11px] font-medium text-slate-500 hover:text-slate-900 px-2 py-1 rounded-lg hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0"
+              className="text-[11px] font-medium text-slate-500 hover:text-[#2b5278] px-2 py-1 rounded-lg hover:bg-[#dfe6ed]/60 transition-colors whitespace-nowrap shrink-0"
             >
               កំណត់ឡើងវិញ
             </button>
@@ -123,7 +123,7 @@ export default function TechHubTab({
                   className={`w-full text-left min-h-[60px] rounded-xl border p-3.5 flex items-start gap-3 transition-all active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
                     isChecked
                       ? 'bg-emerald-50 border-emerald-300'
-                      : 'bg-slate-50 border-slate-200 hover:border-slate-300'
+                      : 'bg-slate-50 border-slate-200 hover:border-[#8da4bc]'
                   }`}
                 >
                   <span
@@ -178,7 +178,7 @@ export default function TechHubTab({
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Video className="w-4 h-4 text-[#A50034]" />
+            <Video className="w-4 h-4 text-[#2b5278]" />
             <h3 className="text-[15px] font-bold text-slate-900">
               LG RAC Video Training Season 1
             </h3>
@@ -189,11 +189,11 @@ export default function TechHubTab({
         </div>
 
         {isSyncing && trainingVideos.length === 0 ? (
-          <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-6 text-center text-xs text-slate-500">
+          <div className="rounded-2xl bg-white border border-[#8da4bc]/50 shadow-sm p-6 text-center text-xs text-slate-500">
             កំពុងទាញយកវីដេអូបង្រៀនពី Supabase... (Loading videos...)
           </div>
         ) : trainingVideos.length === 0 ? (
-          <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-6 text-center text-xs text-slate-500">
+          <div className="rounded-2xl bg-white border border-[#8da4bc]/50 shadow-sm p-6 text-center text-xs text-slate-500">
             មិនទាន់មានវីដេអូបង្រៀននៅឡើយទេ
           </div>
         ) : (
@@ -207,7 +207,7 @@ export default function TechHubTab({
                 <article
                   key={video.id}
                   className={`rounded-2xl bg-white border shadow-sm overflow-hidden transition-colors ${
-                    isOpen ? 'border-[#E11D48]/60' : 'border-slate-200'
+                    isOpen ? 'border-[#2b5278]' : 'border-[#8da4bc]/50'
                   }`}
                 >
                   {/* Embedded Responsive Player inside Active Card */}
@@ -246,7 +246,7 @@ export default function TechHubTab({
                         />
                       ) : (
                         <div className="aspect-video flex flex-col items-center justify-center p-4 text-center bg-slate-50 text-slate-700">
-                          <AlertCircle className="w-6 h-6 text-[#E11D48] mb-2" />
+                          <AlertCircle className="w-6 h-6 text-rose-600 mb-2" />
                           <p className="text-xs font-semibold text-slate-900">
                             មិនអាចបើកតំណភ្ជាប់វីដេអូនេះបានទេ
                           </p>
@@ -271,7 +271,7 @@ export default function TechHubTab({
                             setPlayingVideoId(video.id);
                           }}
                           aria-label={`Play ${video.titleKm}`}
-                          className="relative w-20 h-16 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48]"
+                          className="relative w-20 h-16 rounded-xl overflow-hidden border border-[#8da4bc]/60 bg-slate-100 shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
                         >
                           {video.coverImage ? (
                             <Image
@@ -288,7 +288,7 @@ export default function TechHubTab({
                             </div>
                           )}
                           <div className="absolute inset-0 bg-slate-900/35 flex items-center justify-center">
-                            <span className="w-8 h-8 rounded-full bg-[#A50034] text-white flex items-center justify-center shadow-md">
+                            <span className="w-8 h-8 rounded-full bg-gradient-to-br from-[#2b5278] to-[#386289] text-white flex items-center justify-center shadow-md">
                               <Play className="w-3.5 h-3.5 fill-white ml-0.5" />
                             </span>
                           </div>
@@ -303,7 +303,7 @@ export default function TechHubTab({
                               onHapticSelection();
                               setPlayingVideoId(isOpen ? null : video.id);
                             }}
-                            className="text-left text-[13.5px] font-bold text-slate-900 hover:text-[#A50034] leading-snug transition-colors"
+                            className="text-left text-[13.5px] font-bold text-slate-900 hover:text-[#2b5278] leading-snug transition-colors"
                           >
                             {video.titleKm}
                           </button>
@@ -313,7 +313,7 @@ export default function TechHubTab({
                               type="button"
                               onClick={() => setPlayingVideoId(null)}
                               aria-label="Close video player"
-                              className="min-w-[32px] min-h-[32px] rounded-lg bg-slate-100 border border-slate-200 text-slate-500 hover:text-slate-900 flex items-center justify-center shrink-0"
+                              className="min-w-[32px] min-h-[32px] rounded-lg bg-gradient-to-b from-[#dfe6ed] to-[#c3d1e0] border border-[#8da4bc] text-[#1e293b] hover:brightness-95 flex items-center justify-center shrink-0"
                             >
                               <X className="w-4 h-4" />
                             </button>
@@ -321,8 +321,8 @@ export default function TechHubTab({
                         </div>
 
                         <div className="mt-1 flex items-center gap-2 text-[11.5px] text-slate-500">
-                          <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
-                            <Clock className="w-3 h-3" />
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-gradient-to-b from-[#dfe6ed] to-[#c3d1e0] border border-[#8da4bc]/60 text-[#1e293b] font-semibold text-[10.5px]">
+                            <Clock className="w-3 h-3 text-[#2b5278]" />
                             <span>{video.durationLabel}</span>
                           </span>
                           <span aria-hidden="true">•</span>
@@ -344,9 +344,9 @@ export default function TechHubTab({
                           onHapticSelection();
                           setPlayingVideoId(video.id);
                         }}
-                        className="w-full min-h-[40px] rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-semibold text-[#A50034] flex items-center justify-center gap-1.5 transition-colors"
+                        className="w-full min-h-[40px] rounded-xl bg-gradient-to-b from-[#dfe6ed] to-[#9fb3c8] hover:brightness-95 border border-[#8da4bc] text-xs font-bold text-[#1e293b] flex items-center justify-center gap-1.5 shadow-2xs transition-all"
                       >
-                        <Play className="w-3.5 h-3.5 fill-current text-[#E11D48]" />
+                        <Play className="w-3.5 h-3.5 fill-[#2b5278] text-[#2b5278]" />
                         <span>ទស្សនាវីដេអូបង្រៀន (Watch Video)</span>
                       </button>
                     )}

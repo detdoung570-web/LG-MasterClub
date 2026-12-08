@@ -98,9 +98,9 @@ export default function RewardsTab({
           </p>
         </div>
 
-        <div className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 border border-amber-200">
-          <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-          <span className="text-xs font-bold text-amber-700 font-mono tabular-nums whitespace-nowrap">
+        <div className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-b from-[#dfe6ed] to-[#9fb3c8] border border-[#8da4bc] shadow-2xs">
+          <Star className="w-3.5 h-3.5 text-[#2b5278] fill-[#2b5278]" />
+          <span className="text-xs font-bold text-[#1e293b] font-mono tabular-nums whitespace-nowrap">
             {currentPoints.toLocaleString('en-US')} Pts
           </span>
         </div>
@@ -109,7 +109,7 @@ export default function RewardsTab({
       {/* Dynamic Reward Cards List */}
       <section aria-label="Available rewards" className="space-y-3">
         {rewards.length === 0 ? (
-          <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-6 text-center text-xs text-slate-500">
+          <div className="rounded-2xl bg-white border border-[#8da4bc]/50 shadow-sm p-6 text-center text-xs text-slate-500">
             មិនទាន់មានរង្វាន់នៅក្នុងបញ្ជីនៅឡើយទេ
           </div>
         ) : (
@@ -120,21 +120,22 @@ export default function RewardsTab({
             return (
               <article
                 key={reward.id}
-                className="rounded-2xl bg-white border border-slate-200 shadow-sm p-3.5 flex gap-3.5 items-stretch"
+                className="rounded-2xl bg-white border border-[#8da4bc]/50 shadow-sm p-3.5 flex gap-3.5 items-stretch"
               >
                 {/* Product Thumbnail or Styled Fallback */}
-                <div className="relative w-24 h-24 rounded-xl overflow-hidden bg-slate-50 border border-slate-200 shrink-0 flex items-center justify-center">
+                <div className="relative w-24 h-24 rounded-xl overflow-hidden bg-gradient-to-b from-[#dfe6ed]/60 to-[#c3d1e0]/40 border border-[#8da4bc]/50 shrink-0 flex items-center justify-center">
                   {reward.image ? (
                     <Image
                       src={reward.image}
                       alt={reward.titleEn || reward.titleKm}
                       fill
                       sizes="96px"
+                      unoptimized
                       referrerPolicy="no-referrer"
                       className="object-cover"
                     />
                   ) : (
-                    <div className="flex flex-col items-center justify-center text-amber-600">
+                    <div className="flex flex-col items-center justify-center text-[#2b5278]">
                       <Gift className="w-7 h-7" strokeWidth={1.8} />
                     </div>
                   )}
@@ -154,8 +155,8 @@ export default function RewardsTab({
                   <div className="mt-3 flex items-center justify-between gap-2">
                     <div>
                       <div className="inline-flex items-center gap-1">
-                        <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-                        <span className="text-sm font-bold text-amber-700 font-mono tabular-nums">
+                        <Star className="w-3.5 h-3.5 text-[#2b5278] fill-[#2b5278]" />
+                        <span className="text-sm font-bold text-[#2b5278] font-mono tabular-nums">
                           {reward.pointsCost.toLocaleString('en-US')} Pts
                         </span>
                       </div>
@@ -168,9 +169,9 @@ export default function RewardsTab({
                       type="button"
                       disabled={!canAfford}
                       onClick={() => openConfirmModal(reward)}
-                      className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] ${
+                      className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278] ${
                         canAfford
-                          ? 'bg-gradient-to-r from-[#A50034] to-[#E11D48] text-white shadow-sm shadow-[#A50034]/20 hover:brightness-105'
+                          ? 'bg-gradient-to-r from-[#2b5278] via-[#325e87] to-[#386289] text-white shadow-sm shadow-[#2b5278]/20 hover:brightness-105'
                           : 'bg-slate-100 border border-slate-200 text-slate-400 cursor-not-allowed'
                       }`}
                     >
@@ -204,11 +205,11 @@ export default function RewardsTab({
             {redemptions.slice(0, 6).map((item) => (
               <div
                 key={item.id}
-                className="rounded-xl bg-white border border-slate-200 shadow-sm px-3.5 py-3 flex items-center justify-between gap-3"
+                className="rounded-xl bg-white border border-[#8da4bc]/50 shadow-sm px-3.5 py-3 flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
-                    <Ticket className="w-4 h-4 text-amber-600" />
+                  <div className="w-8 h-8 rounded-lg bg-gradient-to-b from-[#dfe6ed] to-[#9fb3c8] border border-[#8da4bc] flex items-center justify-center shrink-0">
+                    <Ticket className="w-4 h-4 text-[#2b5278]" />
                   </div>
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-slate-900 truncate">
@@ -235,7 +236,7 @@ export default function RewardsTab({
                       <span>Rejected</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-amber-700 mt-0.5">
+                    <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#2b5278] mt-0.5">
                       <Clock className="w-3 h-3" />
                       <span>Pending</span>
                     </span>
@@ -266,12 +267,12 @@ export default function RewardsTab({
               role="dialog"
               aria-modal="true"
               aria-labelledby="redeem-modal-title"
-              className="w-full max-w-sm rounded-3xl bg-white border border-slate-200 p-5 shadow-2xl space-y-4"
+              className="w-full max-w-sm rounded-3xl bg-white border border-[#8da4bc]/60 p-5 shadow-2xl space-y-4"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  <div className="w-9 h-9 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center">
-                    <Gift className="w-4 h-4 text-[#A50034]" />
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-b from-[#dfe6ed] to-[#9fb3c8] border border-[#8da4bc] flex items-center justify-center">
+                    <Gift className="w-4 h-4 text-[#2b5278]" />
                   </div>
                   <div>
                     <h3
@@ -289,32 +290,33 @@ export default function RewardsTab({
                   type="button"
                   onClick={() => setSelectedReward(null)}
                   aria-label="Close modal"
-                  className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                  className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-[#2b5278] hover:bg-[#dfe6ed]/50 transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="flex items-center gap-3 rounded-2xl bg-slate-50 border border-slate-200 p-3">
-                <div className="relative w-14 h-14 rounded-xl overflow-hidden shrink-0 border border-slate-200 flex items-center justify-center bg-white">
+              <div className="flex items-center gap-3 rounded-2xl bg-gradient-to-b from-[#dfe6ed]/50 to-[#eef2f6] border border-[#8da4bc]/50 p-3">
+                <div className="relative w-14 h-14 rounded-xl overflow-hidden shrink-0 border border-[#8da4bc]/50 flex items-center justify-center bg-white">
                   {selectedReward.image ? (
                     <Image
                       src={selectedReward.image}
                       alt={selectedReward.titleEn || selectedReward.titleKm}
                       fill
                       sizes="56px"
+                      unoptimized
                       referrerPolicy="no-referrer"
                       className="object-cover"
                     />
                   ) : (
-                    <Gift className="w-6 h-6 text-amber-600" />
+                    <Gift className="w-6 h-6 text-[#2b5278]" />
                   )}
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-slate-900 leading-snug">
                     {selectedReward.titleKm}
                   </p>
-                  <p className="text-xs font-mono font-bold text-amber-700 mt-1 tabular-nums">
+                  <p className="text-xs font-mono font-bold text-[#2b5278] mt-1 tabular-nums">
                     {selectedReward.pointsCost.toLocaleString('en-US')} Pts
                   </p>
                 </div>
@@ -331,10 +333,10 @@ export default function RewardsTab({
                         key={size}
                         type="button"
                         onClick={() => setShirtSize(size)}
-                        className={`min-h-[40px] rounded-xl text-xs font-bold border transition-colors ${
+                        className={`min-h-[40px] rounded-xl text-xs font-bold border transition-all ${
                           shirtSize === size
-                            ? 'bg-[#A50034] border-[#A50034] text-white'
-                            : 'bg-slate-50 border-slate-300 text-slate-700 hover:border-slate-400'
+                            ? 'bg-gradient-to-r from-[#2b5278] to-[#386289] border-[#2b5278] text-white shadow-xs'
+                            : 'bg-slate-50 border-slate-300 text-slate-700 hover:border-[#8da4bc]'
                         }`}
                       >
                         {size}
@@ -358,12 +360,12 @@ export default function RewardsTab({
                     value={accountInput}
                     onChange={(e) => setAccountInput(e.target.value)}
                     placeholder={selectedReward.detailPlaceholder}
-                    className="w-full min-h-[44px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#A50034] focus:outline-none px-3 text-xs"
+                    className="w-full min-h-[44px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] px-3 text-xs transition-colors"
                   />
                 </div>
               )}
 
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1.5 text-xs">
+              <div className="rounded-xl bg-gradient-to-b from-[#dfe6ed]/40 to-[#eef2f6] border border-[#8da4bc]/50 p-3 space-y-1.5 text-xs">
                 <div className="flex justify-between text-slate-600">
                   <span>ពិន្ទុបច្ចុប្បន្ន</span>
                   <span className="font-mono tabular-nums text-slate-900 font-medium">
@@ -372,13 +374,13 @@ export default function RewardsTab({
                 </div>
                 <div className="flex justify-between text-slate-600">
                   <span>ត្រូវកាត់ពិន្ទុ</span>
-                  <span className="font-mono tabular-nums text-[#E11D48] font-medium">
+                  <span className="font-mono tabular-nums text-[#2b5278] font-bold">
                     -{selectedReward.pointsCost.toLocaleString('en-US')} Pts
                   </span>
                 </div>
-                <div className="border-t border-slate-200 pt-1.5 flex justify-between font-semibold">
+                <div className="border-t border-[#8da4bc]/40 pt-1.5 flex justify-between font-semibold">
                   <span className="text-slate-900">ពិន្ទុនៅសល់</span>
-                  <span className="font-mono tabular-nums text-emerald-700">
+                  <span className="font-mono tabular-nums text-emerald-700 font-bold">
                     {(currentPoints - selectedReward.pointsCost).toLocaleString('en-US')} Pts
                   </span>
                 </div>
@@ -393,7 +395,7 @@ export default function RewardsTab({
                   type="button"
                   disabled={isRedeeming}
                   onClick={() => setSelectedReward(null)}
-                  className="min-h-[44px] px-3 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-200 transition-colors"
+                  className="min-h-[44px] px-3 py-2.5 rounded-xl bg-gradient-to-b from-[#dfe6ed] to-[#c3d1e0] border border-[#8da4bc] text-[#1e293b] text-xs font-bold hover:brightness-95 transition-all"
                 >
                   បោះបង់ (Cancel)
                 </button>
@@ -401,7 +403,7 @@ export default function RewardsTab({
                   type="button"
                   disabled={isRedeeming}
                   onClick={handleConfirmRedeem}
-                  className="min-h-[44px] px-3 py-2.5 rounded-xl bg-gradient-to-r from-[#A50034] to-[#E11D48] text-white text-xs font-bold hover:brightness-105 transition-all inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
+                  className="min-h-[44px] px-3 py-2.5 rounded-xl bg-gradient-to-r from-[#2b5278] via-[#325e87] to-[#386289] text-white text-xs font-bold hover:brightness-105 shadow-sm transition-all inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
                 >
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>{isRedeeming ? 'កំពុងដំណើរការ...' : 'បញ្ជាក់ដោះដូរ'}</span>

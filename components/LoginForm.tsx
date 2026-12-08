@@ -158,40 +158,40 @@ export default function LoginForm({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col items-center justify-center px-4 py-8">
+    <div className="min-h-screen bg-gradient-to-b from-[#dfe6ed] via-[#eef2f6] to-[#c3d1e0] text-slate-900 flex flex-col items-center justify-center px-4 py-8">
       <div className="w-full max-w-md space-y-6">
         {/* Brand Lockup */}
         <div className="text-center space-y-2.5">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-[#A50034] to-[#E11D48] shadow-md shadow-[#A50034]/25">
+          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-b from-[#2b5278] to-[#386289] shadow-md shadow-[#2b5278]/25">
             <Wrench className="w-7 h-7 text-white" strokeWidth={2.2} />
           </div>
           <div>
             <h1 className="text-xl font-bold text-slate-900 tracking-tight text-balance">
               LG Master Installation Club
             </h1>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-600 font-medium">
               GGear Partner Cambodia · Loyalty &amp; Technical Hub
             </p>
           </div>
         </div>
 
         {/* Role-Based Login Card */}
-        <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-lg shadow-slate-200/70 space-y-5">
+        <div className="rounded-2xl bg-white/95 backdrop-blur-sm border border-[#8da4bc]/60 p-5 shadow-xl shadow-[#2b5278]/10 space-y-5">
           {/* Role Segmented Tabs */}
           <div
             role="tablist"
             aria-label="Login role selection"
-            className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200"
+            className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-gradient-to-b from-[#dfe6ed]/70 to-[#c3d1e0]/50 border border-[#8da4bc]/50"
           >
             <button
               type="button"
               role="tab"
               aria-selected={roleTab === 'technician'}
               onClick={() => handleTabSwitch('technician')}
-              className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all whitespace-nowrap ${
                 roleTab === 'technician'
-                  ? 'bg-[#A50034] text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-gradient-to-r from-[#2b5278] to-[#386289] text-white shadow-sm'
+                  : 'text-slate-700 hover:text-[#2b5278]'
               }`}
             >
               <Wrench className="w-3.5 h-3.5 shrink-0" />
@@ -203,10 +203,10 @@ export default function LoginForm({
               role="tab"
               aria-selected={roleTab === 'admin'}
               onClick={() => handleTabSwitch('admin')}
-              className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all whitespace-nowrap ${
                 roleTab === 'admin'
-                  ? 'bg-[#A50034] text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-gradient-to-r from-[#2b5278] to-[#386289] text-white shadow-sm'
+                  : 'text-slate-700 hover:text-[#2b5278]'
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
@@ -239,7 +239,7 @@ export default function LoginForm({
                     លេខទូរស័ព្ទ ឬ លេខសម្គាល់ជាង (Phone / Technician ID)
                   </label>
                   <div className="relative">
-                    <Phone className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <Phone className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
                     <input
                       id="tech-id-input"
                       type="text"
@@ -248,7 +248,7 @@ export default function LoginForm({
                       placeholder="012 882 419 ឬ tech-sokha-8820419"
                       autoComplete="username"
                       required
-                      className="w-full min-h-[46px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#A50034] focus:outline-none focus:ring-1 focus:ring-[#A50034] pl-10 pr-3.5 text-sm transition-colors"
+                      className="w-full min-h-[46px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-10 pr-3.5 text-sm transition-colors"
                     />
                   </div>
                 </div>
@@ -261,7 +261,7 @@ export default function LoginForm({
                     ពាក្យសម្ងាត់ (Password)
                   </label>
                   <div className="relative">
-                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
                     <input
                       id="tech-pwd-input"
                       type={showPassword ? 'text' : 'password'}
@@ -270,7 +270,7 @@ export default function LoginForm({
                       placeholder="••••••••"
                       autoComplete="current-password"
                       required
-                      className="w-full min-h-[46px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#A50034] focus:outline-none focus:ring-1 focus:ring-[#A50034] pl-10 pr-11 text-sm transition-colors"
+                      className="w-full min-h-[46px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-10 pr-11 text-sm transition-colors"
                     />
                     <button
                       type="button"
@@ -278,7 +278,7 @@ export default function LoginForm({
                       aria-label={
                         showPassword ? 'Hide password' : 'Show password'
                       }
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 transition-colors"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-[#2b5278] transition-colors"
                     >
                       {showPassword ? (
                         <EyeOff className="w-4 h-4" />
@@ -299,7 +299,7 @@ export default function LoginForm({
                     អ៊ីមែល ឬ ឈ្មោះអ្នកគ្រប់គ្រង (Email / Username)
                   </label>
                   <div className="relative">
-                    <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
                     <input
                       id="admin-email-input"
                       type="text"
@@ -310,7 +310,7 @@ export default function LoginForm({
                       }
                       autoComplete="username"
                       required
-                      className="w-full min-h-[46px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#A50034] focus:outline-none focus:ring-1 focus:ring-[#A50034] pl-10 pr-3.5 text-sm transition-colors"
+                      className="w-full min-h-[46px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-10 pr-3.5 text-sm transition-colors"
                     />
                   </div>
                 </div>
@@ -323,7 +323,7 @@ export default function LoginForm({
                     ពាក្យសម្ងាត់ (Password)
                   </label>
                   <div className="relative">
-                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
                     <input
                       id="admin-pwd-input"
                       type={showPassword ? 'text' : 'password'}
@@ -332,7 +332,7 @@ export default function LoginForm({
                       placeholder="••••••••"
                       autoComplete="current-password"
                       required
-                      className="w-full min-h-[46px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#A50034] focus:outline-none focus:ring-1 focus:ring-[#A50034] pl-10 pr-11 text-sm transition-colors"
+                      className="w-full min-h-[46px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-10 pr-11 text-sm transition-colors"
                     />
                     <button
                       type="button"
@@ -340,7 +340,7 @@ export default function LoginForm({
                       aria-label={
                         showPassword ? 'Hide password' : 'Show password'
                       }
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 transition-colors"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-[#2b5278] transition-colors"
                     >
                       {showPassword ? (
                         <EyeOff className="w-4 h-4" />
@@ -358,7 +358,7 @@ export default function LoginForm({
                 role="alert"
                 className="flex items-start gap-2 rounded-xl bg-rose-50 border border-rose-200 px-3 py-2.5 text-xs text-rose-800"
               >
-                <AlertCircle className="w-4 h-4 text-[#E11D48] shrink-0 mt-0.5" />
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                 <span>{errorMessage}</span>
               </div>
             )}
@@ -376,7 +376,7 @@ export default function LoginForm({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-gradient-to-r from-[#A50034] to-[#E11D48] hover:brightness-105 active:scale-[0.98] transition-all text-white text-sm font-bold shadow-md shadow-[#A50034]/20 disabled:opacity-60"
+              className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-gradient-to-r from-[#2b5278] via-[#325e87] to-[#386289] hover:brightness-105 active:scale-[0.98] transition-all text-white text-sm font-bold shadow-md shadow-[#2b5278]/25 disabled:opacity-60"
             >
               {isSubmitting ? 'កំពុងផ្ទៀងផ្ទាត់...' : 'ចូលប្រើប្រាស់ / Login'}
             </button>
@@ -388,8 +388,8 @@ export default function LoginForm({
               onSubmit={handleSetupSubmit}
               className="pt-4 border-t border-slate-200 space-y-3"
             >
-              <div className="flex items-center gap-2 text-xs font-semibold text-amber-700">
-                <KeyRound className="w-4 h-4 shrink-0 text-amber-600" />
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#2b5278]">
+                <KeyRound className="w-4 h-4 shrink-0 text-[#2b5278]" />
                 <span>
                   {roleTab === 'admin'
                     ? 'កំណត់ពាក្យសម្ងាត់អ្នកគ្រប់គ្រងដំបូង (First-Time Admin Password Setup)'
@@ -411,7 +411,7 @@ export default function LoginForm({
                     value={setupAdminEmail}
                     onChange={(e) => setSetupAdminEmail(e.target.value)}
                     required
-                    className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:bg-white focus:border-[#A50034] focus:outline-none px-3 text-xs"
+                    className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 text-xs"
                   />
                 </div>
               )}
@@ -431,7 +431,7 @@ export default function LoginForm({
                   placeholder="••••••••"
                   minLength={8}
                   required
-                  className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#A50034] focus:outline-none px-3 text-xs"
+                  className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 text-xs"
                 />
               </div>
 
@@ -450,14 +450,14 @@ export default function LoginForm({
                   placeholder="••••••••"
                   minLength={8}
                   required
-                  className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#A50034] focus:outline-none px-3 text-xs"
+                  className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 text-xs"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={isSavingSetup}
-                className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-bold text-white transition-colors disabled:opacity-60"
+                className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-gradient-to-r from-[#2b5278] to-[#325e87] hover:brightness-105 text-xs font-bold text-white transition-all disabled:opacity-60"
               >
                 {isSavingSetup
                   ? 'កំពុងរក្សាទុក...'

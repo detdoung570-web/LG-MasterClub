@@ -38,20 +38,20 @@ export default function HomeTab({
       {/* Dynamic Admin-Managed Double Points Promo Banner */}
       <section
         aria-label="Double Points Promotion"
-        className="relative overflow-hidden rounded-2xl border border-amber-300 bg-gradient-to-r from-amber-50 via-orange-50 to-rose-50 p-4 shadow-sm"
+        className="relative overflow-hidden rounded-2xl border border-[#8da4bc] bg-gradient-to-b from-[#dfe6ed] via-[#c3d1e0] to-[#9fb3c8] p-4 shadow-sm"
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-12 -right-12 w-36 h-36 rounded-full bg-amber-300/25 blur-2xl"
+          className="pointer-events-none absolute -top-12 -right-12 w-36 h-36 rounded-full bg-white/40 blur-2xl"
         />
 
         <div className="relative space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#A50034] text-[11px] font-semibold text-white tracking-wide shadow-xs">
-              <Sparkles className="w-3 h-3 text-amber-200 shrink-0" />
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#2b5278] text-[11px] font-semibold text-white tracking-wide shadow-xs">
+              <Sparkles className="w-3 h-3 text-[#dfe6ed] shrink-0" />
               <span>{promoBanner.badgeKm}</span>
             </span>
-            <span className="px-2 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-800 font-mono tabular-nums whitespace-nowrap">
+            <span className="px-2 py-0.5 rounded-md bg-gradient-to-b from-[#dfe6ed] to-[#9fb3c8] border border-[#8da4bc] text-[11px] font-bold text-[#1e293b] font-mono tabular-nums whitespace-nowrap shadow-2xs">
               {promoBanner.multiplierBadgeKm}
             </span>
           </div>
@@ -60,20 +60,20 @@ export default function HomeTab({
             <h2 className="text-lg font-bold text-slate-900 leading-snug text-balance">
               {promoBanner.titleKm}
             </h2>
-            <p className="mt-1 text-[13px] text-slate-700 leading-relaxed">
+            <p className="mt-1 text-[13px] text-slate-800 leading-relaxed">
               {promoBanner.subtitleKm}
             </p>
           </div>
 
-          <div className="pt-2 border-t border-amber-200/80 flex items-center justify-between gap-2 text-[11.5px] text-slate-600">
+          <div className="pt-2 border-t border-[#8da4bc]/50 flex items-center justify-between gap-2 text-[11.5px] text-slate-800">
             <span className="inline-flex items-center gap-1.5 font-medium">
-              <Calendar className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              <Calendar className="w-3.5 h-3.5 text-[#2b5278] shrink-0" />
               <span>{promoBanner.dateRangeKm}</span>
             </span>
             <button
               type="button"
               onClick={onNavigateToScan}
-              className="inline-flex items-center gap-0.5 text-[11.5px] font-bold text-[#A50034] hover:text-[#E11D48] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-0.5 text-[11.5px] font-bold text-[#2b5278] hover:text-[#1e3a56] transition-colors whitespace-nowrap"
             >
               <span>ស្កេនឥឡូវនេះ</span>
               <ChevronRight className="w-3.5 h-3.5" />
@@ -86,7 +86,7 @@ export default function HomeTab({
       <button
         type="button"
         onClick={onNavigateToScan}
-        className="w-full min-h-[54px] px-4 py-3.5 rounded-xl bg-gradient-to-r from-[#A50034] via-[#C80F3E] to-[#E11D48] hover:brightness-105 active:scale-[0.98] transition-all duration-150 shadow-md shadow-[#A50034]/20 flex items-center justify-center gap-2.5 text-white font-bold text-[13.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-white focus-visible:ring-[#E11D48]"
+        className="w-full min-h-[54px] px-4 py-3.5 rounded-xl bg-gradient-to-r from-[#2b5278] via-[#325e87] to-[#386289] hover:brightness-105 active:scale-[0.98] transition-all duration-150 shadow-md shadow-[#2b5278]/20 flex items-center justify-center gap-2.5 text-white font-bold text-[13.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-white focus-visible:ring-[#2b5278]"
       >
         <QrCode className="w-5 h-5 shrink-0" strokeWidth={2.2} />
         <span className="leading-snug text-center">
@@ -99,8 +99,8 @@ export default function HomeTab({
         <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500">ដំឡើងសរុប</span>
-            <div className="w-8 h-8 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center">
-              <Wrench className="w-4 h-4 text-[#A50034]" strokeWidth={2} />
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-b from-[#dfe6ed] to-[#9fb3c8] border border-[#8da4bc] flex items-center justify-center">
+              <Wrench className="w-4 h-4 text-[#2b5278]" strokeWidth={2} />
             </div>
           </div>
           <div className="mt-3">
@@ -119,12 +119,12 @@ export default function HomeTab({
         <button
           type="button"
           onClick={onNavigateToRewards}
-          className="text-left rounded-2xl bg-white border border-slate-200 shadow-sm hover:border-amber-300 active:scale-[0.99] transition-all p-4 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+          className="text-left rounded-2xl bg-white border border-slate-200 shadow-sm hover:border-[#8da4bc] active:scale-[0.99] transition-all p-4 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
         >
           <div className="flex items-center justify-between w-full">
             <span className="text-xs font-medium text-slate-500">ដោះដូររង្វាន់</span>
-            <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center">
-              <Gift className="w-4 h-4 text-amber-600" strokeWidth={2} />
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-b from-[#dfe6ed] to-[#9fb3c8] border border-[#8da4bc] flex items-center justify-center">
+              <Gift className="w-4 h-4 text-[#2b5278]" strokeWidth={2} />
             </div>
           </div>
           <div className="mt-3">
@@ -134,7 +134,7 @@ export default function HomeTab({
                 លើក
               </span>
             </p>
-            <p className="mt-1.5 text-[11px] text-amber-700 font-medium">
+            <p className="mt-1.5 text-[11px] text-[#2b5278] font-medium">
               (Redeemed)
             </p>
           </div>
@@ -169,8 +169,8 @@ export default function HomeTab({
                 className="rounded-2xl bg-white border border-slate-200 shadow-sm px-3.5 py-3.5 flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
-                    <AirVent className="w-5 h-5 text-slate-600" strokeWidth={1.8} />
+                  <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#dfe6ed] to-[#c3d1e0] border border-[#8da4bc] flex items-center justify-center shrink-0">
+                    <AirVent className="w-5 h-5 text-[#2b5278]" strokeWidth={1.8} />
                   </div>
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-slate-900 font-mono tracking-tight truncate">
@@ -183,7 +183,7 @@ export default function HomeTab({
                 </div>
 
                 <div className="text-right shrink-0 flex flex-col items-end">
-                  <p className="text-sm font-bold text-amber-700 font-mono tabular-nums">
+                  <p className="text-sm font-bold text-[#2b5278] font-mono tabular-nums">
                     +{item.totalPoints} Pts
                   </p>
                   {item.status === 'verified' ? (
@@ -192,7 +192,7 @@ export default function HomeTab({
                       <span>ផ្ទៀងផ្ទាត់រួច</span>
                     </span>
                   ) : item.status === 'pending' ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[10.5px] font-semibold text-amber-700 mt-1 whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gradient-to-b from-[#dfe6ed] to-[#9fb3c8] border border-[#8da4bc] text-[10.5px] font-semibold text-[#1e293b] mt-1 whitespace-nowrap">
                       <Clock className="w-3 h-3 shrink-0" />
                       <span>កំពុងពិនិត្យ</span>
                     </span>

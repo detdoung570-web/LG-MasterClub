@@ -29,7 +29,7 @@ export default function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
       aria-label="Primary navigation"
       className="fixed bottom-0 left-0 right-0 z-40"
     >
-      <div className="max-w-md mx-auto bg-white/95 backdrop-blur-md border-t border-slate-200 pb-safe shadow-[0_-2px_10px_rgba(15,23,42,0.04)]">
+      <div className="max-w-md mx-auto bg-gradient-to-b from-white/95 via-[#eef2f6]/95 to-[#dfe6ed]/95 backdrop-blur-md border-t border-[#8da4bc]/60 pb-safe shadow-[0_-4px_14px_rgba(43,82,120,0.08)]">
         <div className="grid grid-cols-4 h-16">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -40,15 +40,17 @@ export default function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
                 type="button"
                 onClick={() => onSelectTab(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`relative flex flex-col items-center justify-center min-h-[48px] px-1 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#E11D48] ${
-                  isActive ? 'text-[#E11D48]' : 'text-slate-500 hover:text-slate-800'
+                className={`relative flex flex-col items-center justify-center min-h-[48px] px-1 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2b5278] ${
+                  isActive
+                    ? 'text-[#2b5278]'
+                    : 'text-slate-500 hover:text-[#2b5278]/80'
                 }`}
               >
                 {isActive && (
                   <motion.span
                     layoutId="bottom-nav-indicator"
                     transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                    className="absolute top-0 inset-x-4 h-[2.5px] rounded-b-full bg-[#E11D48]"
+                    className="absolute top-0 inset-x-4 h-[3px] rounded-b-full bg-gradient-to-r from-[#2b5278] to-[#386289]"
                   />
                 )}
                 <Icon

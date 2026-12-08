@@ -195,6 +195,9 @@ function mapRewardRow(row: DbRow): RewardItem {
   const requiresDetail =
     rawRequires === 'phone' || rawRequires === 'size' ? rawRequires : undefined;
 
+  // Prioritize custom uploaded/saved image URL from database; fallback to mapped default
+  const customImageUrl = strVal(row, 'image_url', 'image');
+
   const titleKm = strVal(row, 'title_km', 'title');
   return {
     id: String(row.id ?? ''),
@@ -205,7 +208,7 @@ function mapRewardRow(row: DbRow): RewardItem {
     stock: numVal(row, 0, 'stock'),
     category,
     imageKey,
-    image: REWARD_IMAGE_MAP[imageKey],
+    image: customImageUrl || REWARD_IMAGE_MAP[imageKey],
     requiresDetail,
     detailLabelKm: strVal(row, 'detail_label_km') || undefined,
     detailPlaceholder: strVal(row, 'detail_placeholder') || undefined,
@@ -356,7 +359,6 @@ export async function fetchLiveClubState(
 
   let videoRows: DbRow[] = [];
   if (videosRes.error) {
-    // Fallback if table has no 'episode' column for ordering
     const fallbackVideos = await supabase.from('training_videos').select('*');
     if (fallbackVideos.error) {
       errors.push(`training_videos: ${fallbackVideos.error.message}`);
@@ -506,7 +508,6 @@ export async function fetchAuthSession(
     return { session: serverSession, authStatus };
   }
 
-  // Restore an active Supabase Auth session only if the user explicitly signed in previously
   if (supabase) {
     try {
       const { data } = await supabase.auth.getSession();
@@ -777,7 +778,6 @@ export async function claimSerialNumber(
     };
   }
 
-  // Check duplicate serial directly in Supabase
   const { data: existingRows, error: dupErr } = await supabase
     .from('installations')
     .select('id')
@@ -1168,6 +1168,29 @@ export async function updateInstallationStatusInSupabase(
   return { success: true };
 }
 
+export async function uploadRewardImageToSupabase(file: File): Promise<string> {
+  if (!supabase) {
+    throw new Error(MISSING_SUPABASE_KEYS_ERROR);
+  }
+
+  const fileExt = file.name.split('.').pop()?.toLowerCase() || 'png';
+  const fileName = `reward-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${fileExt}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from('rewards')
+    .upload(fileName, file, {
+      cacheControl: '3600',
+      upsert: true,
+    });
+
+  if (uploadError) {
+    throw new Error(uploadError.message);
+  }
+
+  const { data } = supabase.storage.from('rewards').getPublicUrl(fileName);
+  return data.publicUrl;
+}
+
 export async function saveRewardToSupabase(
   reward: Omit<RewardItem, 'id'> & { id?: string | null }
 ): Promise<MutationResult<RewardItem>> {
@@ -1183,6 +1206,7 @@ export async function saveRewardToSupabase(
     stock: Math.max(0, Math.min(10000, Math.round(reward.stock))),
     category: reward.category,
     image_key: reward.imageKey ?? null,
+    image_url: reward.image?.trim() || null,
     requires_detail: reward.requiresDetail ?? null,
     detail_label_km: reward.detailLabelKm ?? null,
     detail_placeholder: reward.detailPlaceholder ?? null,
