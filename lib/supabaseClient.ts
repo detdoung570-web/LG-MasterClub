@@ -584,7 +584,7 @@ export async function signInTechnician(params: {
     return {
       success: false,
       error:
-        'សំណើចុះឈ្មោះគណនីរបស់អ្នកត្រូវបានបដិសេធ សូមទាក់ទងក្រុមការងារ GGear / LG។',
+        'សំណើចុះឈ្មោះគណនីរបស់អ្នកត្រូវបានបដិសេធ សូមទាក់ទងក្រុមការងារ LG Master Installation',
     };
   }
 
