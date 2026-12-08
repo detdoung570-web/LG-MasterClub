@@ -51,7 +51,7 @@ export default function HomeTab({
               <Sparkles className="w-3 h-3 text-[#dfe6ed] shrink-0" />
               <span>{promoBanner.badgeKm}</span>
             </span>
-            <span className="px-2 py-0.5 rounded-md bg-gradient-to-b border border-[#8da4bc] text-[11px] font-bold text-[#1e293b] font-mono tabular-nums whitespace-nowrap shadow-2xs">
+            <span className="px-2 py-0.5 rounded-md border border-[#8da4bc] text-[11px] font-bold text-[#1e293b] font-mono tabular-nums whitespace-nowrap shadow-2xs">
               {promoBanner.multiplierBadgeKm}
             </span>
           </div>
@@ -99,7 +99,7 @@ export default function HomeTab({
         <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500">ដំឡើងសរុប</span>
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-b from-[#dfe6ed] to-[#9fb3c8] border border-[#8da4bc] flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg border border-[#8da4bc] flex items-center justify-center">
               <Wrench className="w-4 h-4 text-[#2b5278]" strokeWidth={2} />
             </div>
           </div>
@@ -123,7 +123,7 @@ export default function HomeTab({
         >
           <div className="flex items-center justify-between w-full">
             <span className="text-xs font-medium text-slate-500">ដោះដូររង្វាន់</span>
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-b from-[#dfe6ed] to-[#9fb3c8] border border-[#8da4bc] flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg border border-[#8da4bc] flex items-center justify-center">
               <Gift className="w-4 h-4 text-[#2b5278]" strokeWidth={2} />
             </div>
           </div>
@@ -169,7 +169,7 @@ export default function HomeTab({
                 className="rounded-2xl bg-white border border-slate-200 shadow-sm px-3.5 py-3.5 flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#dfe6ed] to-[#c3d1e0] border border-[#8da4bc] flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-xl border border-[#8da4bc] flex items-center justify-center shrink-0">
                     <AirVent className="w-5 h-5 text-[#2b5278]" strokeWidth={1.8} />
                   </div>
                   <div className="min-w-0">
