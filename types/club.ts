@@ -13,6 +13,8 @@ export type AuthRole = 'technician' | 'admin';
 
 export type TechnicianTier = 'Silver' | 'Gold' | 'VIP';
 
+export type TechnicianStatus = 'pending' | 'approved' | 'rejected';
+
 export interface AuthSession {
   role: AuthRole;
   technicianId?: string;
@@ -49,6 +51,7 @@ export interface TechnicianProfile {
   points: number;
   totalInstallations: number;
   totalRedeemed: number;
+  status: TechnicianStatus;
 }
 
 export interface RacModel {
