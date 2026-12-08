@@ -65,7 +65,7 @@ export default function HeaderProfile({
         {/* Left: Avatar + Name + Role Badge + Tier Subtitle */}
         <div className="flex items-center gap-3 min-w-0">
           <div className="relative shrink-0">
-            <div className="w-11 h-11 rounded-full bg-white border border-[#8da4bc] flex items-center justify-center text-slate-900 shadow-2xs">
+            <div className="w-11 h-11 rounded-full bg-[#ebf0f4] border border-[#8da4bc] flex items-center justify-center text-slate-900 shadow-2xs">
               <User className="w-5 h-5 text-slate-900" strokeWidth={1.8} />
             </div>
           </div>
@@ -91,7 +91,7 @@ export default function HeaderProfile({
 
         {/* Right: Points Counter Pill */}
         <div className="text-right shrink-0">
-          <div className="inline-flex flex-col items-end px-2.5 py-1.5 rounded-xl bg-white border border-[#8da4bc] shadow-2xs">
+          <div className="inline-flex flex-col items-end px-2.5 py-1.5 rounded-xl bg-slate-500border border-[#8da4bc] shadow-2xs">
             <p className="text-[9.5px] font-bold text-[#2b5278] tracking-wide whitespace-nowrap leading-none">
               ពិន្ទុរបស់អ្នក (POINTS)
             </p>
