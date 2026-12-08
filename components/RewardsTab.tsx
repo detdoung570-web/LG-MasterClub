@@ -91,14 +91,14 @@ export default function RewardsTab({
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-[16px] font-bold text-slate-900 leading-snug">
-            ហាងដោះដូររង្វាន់ (Rewards Catalog)
+            រង្វាន់ (Rewards Catalog)
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             ដោះដូរពិន្ទុរបស់អ្នកជាមួយរង្វាន់ផ្លូវការ LG &amp; GGear
           </p>
         </div>
 
-        <div className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-b from-[#dfe6ed] to-[#9fb3c8] border border-[#8da4bc] shadow-2xs">
+        <div className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#8da4bc] shadow-2xs">
           <Star className="w-3.5 h-3.5 text-[#2b5278] fill-[#2b5278]" />
           <span className="text-xs font-bold text-[#1e293b] font-mono tabular-nums whitespace-nowrap">
             {currentPoints.toLocaleString('en-US')} Pts
