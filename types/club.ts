@@ -88,7 +88,7 @@ export interface RewardItem {
   stock: number;
   category: 'apparel' | 'voucher' | 'gear';
   imageKey?: 'polo' | 'voucher' | 'toolbag';
-  image?: StaticImageData;
+  image?: StaticImageData | string;
   requiresDetail?: 'phone' | 'size';
   detailLabelKm?: string;
   detailPlaceholder?: string;
@@ -124,7 +124,7 @@ export interface TrainingVideo {
   categoryLabel: string;
   summaryKm: string;
   videoUrl: string;
-  coverImage?: StaticImageData;
+  coverImage?: StaticImageData | string;
 }
 
 export interface ClubState {
