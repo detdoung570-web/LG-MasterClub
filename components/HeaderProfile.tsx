@@ -20,14 +20,14 @@ export default function HeaderProfile({
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#8da4bc]/50 shadow-xs">
       {/* Top Bar Branding Row */}
-      <div className="flex items-center justify-between px-4 py-2 bg-gradient-to-r from-[#dfe6ed]/60 via-[#eef2f6]/60 to-[#dfe6ed]/60 border-b border-[#8da4bc]/30">
+      <div className="flex items-center justify-between px-4 py-2">
         <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600 whitespace-nowrap shrink-0">
           <Send className="w-3.5 h-3.5 text-[#2b5278]" strokeWidth={2} />
           <span>Telegram Mini App</span>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-gradient-to-b from-[#dfe6ed] to-[#f4f7fa] border border-[#8da4bc] text-[11px] font-semibold text-[#395177] whitespace-nowrap shadow-2xs">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border border-[#8da4bc] text-[11px] font-semibold text-[#395177] whitespace-nowrap shadow-2xs">
             <ShieldCheck className="w-3.5 h-3.5 text-[#2b5278]" strokeWidth={2} />
             <span>GGEAR Partner</span>
           </div>
@@ -77,11 +77,11 @@ export default function HeaderProfile({
               <h1 className="text-[15px] font-bold text-slate-900 tracking-tight truncate">
                 {profile.displayName}
               </h1>
-              <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-gradient-to-b from-[#bde0fe] to-[#a2d2ff] text-[#2b5278] border border-[#8ecae6] whitespace-nowrap shrink-0">
+              <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded text-[#2b5278] border border-[#8ecae6] whitespace-nowrap shrink-0">
                 {profile.roleBadgeKm}
               </span>
             </div>
-            <div className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md bg-gradient-to-b from-[#dfe6ed] to-[#9fb3c8] border border-[#8da4bc] text-[11px] text-[#1e293b] font-semibold max-w-full">
+            <div className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md border border-[#8da4bc] text-[11px] text-[#1e293b] font-semibold max-w-full">
               <Award
                 className="w-3.5 h-3.5 text-[#2b5278] shrink-0"
                 strokeWidth={2.2}
@@ -93,7 +93,7 @@ export default function HeaderProfile({
 
         {/* Right: Points Counter Pill */}
         <div className="text-right shrink-0">
-          <div className="inline-flex flex-col items-end px-2.5 py-1.5 rounded-xl bg-gradient-to-b from-[#dfe6ed] via-[#c3d1e0] to-[#9fb3c8] border border-[#8da4bc] shadow-2xs">
+          <div className="inline-flex flex-col items-end px-2.5 py-1.5 rounded-xl border border-[#8da4bc] shadow-2xs">
             <p className="text-[9.5px] font-bold text-[#2b5278] tracking-wide whitespace-nowrap leading-none">
               ពិន្ទុរបស់អ្នក (POINTS)
             </p>
