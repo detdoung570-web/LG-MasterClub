@@ -329,7 +329,7 @@ export default function TechHubTab({
                               type="button"
                               onClick={() => setPlayingVideoId(null)}
                               aria-label="Close video player"
-                              className="min-w-[32px] min-h-[32px] rounded-lg bg-gradient-to-b from-[#dfe6ed] to-[#c3d1e0] border border-[#8da4bc] text-[#1e293b] hover:brightness-95 flex items-center justify-center shrink-0"
+                              className="min-w-[32px] min-h-[32px] rounded-lg border border-[#8da4bc] text-[#1e293b] hover:brightness-95 flex items-center justify-center shrink-0"
                             >
                               <X className="w-4 h-4" />
                             </button>
@@ -337,7 +337,7 @@ export default function TechHubTab({
                         </div>
 
                         <div className="mt-1 flex items-center gap-2 text-[11.5px] text-slate-500">
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-gradient-to-b from-[#dfe6ed] to-[#c3d1e0] border border-[#8da4bc]/60 text-[#1e293b] font-semibold text-[10.5px]">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[#8da4bc]/60 text-[#1e293b] font-semibold text-[10.5px]">
                             <Clock className="w-3 h-3 text-[#2b5278]" />
                             <span>{video.durationLabel}</span>
                           </span>
@@ -360,7 +360,7 @@ export default function TechHubTab({
                           onHapticSelection();
                           setPlayingVideoId(video.id);
                         }}
-                        className="w-full min-h-[40px] rounded-xl bg-gradient-to-b from-[#dfe6ed] to-[#9fb3c8] hover:brightness-95 border border-[#8da4bc] text-xs font-bold text-[#1e293b] flex items-center justify-center gap-1.5 shadow-2xs transition-all"
+                        className="w-full min-h-[40px] rounded-xl hover:brightness-95 border border-[#8da4bc] text-xs font-bold text-[#1e293b] flex items-center justify-center gap-1.5 shadow-2xs transition-all"
                       >
                         <Play className="w-3.5 h-3.5 fill-[#2b5278] text-[#2b5278]" />
                         <span>ទស្សនាវីដេអូបង្រៀន (Watch Video)</span>
