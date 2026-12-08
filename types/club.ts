@@ -51,7 +51,7 @@ export interface TechnicianProfile {
   points: number;
   totalInstallations: number;
   totalRedeemed: number;
-  status: TechnicianStatus;
+  status?: TechnicianStatus;
 }
 
 export interface RacModel {
