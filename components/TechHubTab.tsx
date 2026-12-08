@@ -26,6 +26,19 @@ interface TechHubTabProps {
   onHapticSelection: () => void;
 }
 
+// Helper to extract YouTube thumbnail automatically from any YouTube URL
+function getYouTubeThumbnailUrl(url: string): string | null {
+  const youtubeEmbed = toYouTubeEmbedUrl(url);
+  if (!youtubeEmbed) return null;
+
+  // Extract video ID from embedUrl (e.g. https://www.youtube.com/embed/VIDEO_ID?...)
+  const match = youtubeEmbed.embedUrl.match(/\/embed\/([a-zA-Z0-9_-]{11})/);
+  if (match && match[1]) {
+    return `https://img.youtube.com/vi/${match[1]}/hqdefault.jpg`;
+  }
+  return null;
+}
+
 export default function TechHubTab({
   checklistItems,
   checkedChecklistIds,
@@ -202,6 +215,8 @@ export default function TechHubTab({
               const isOpen = playingVideoId === video.id;
               const youtubeEmbed = toYouTubeEmbedUrl(video.videoUrl);
               const parsedSource = parseSafeVideoUrl(video.videoUrl);
+              const youtubeThumbnail = getYouTubeThumbnailUrl(video.videoUrl);
+              const thumbnailSrc = youtubeThumbnail || video.coverImage;
 
               return (
                 <article
@@ -271,14 +286,15 @@ export default function TechHubTab({
                             setPlayingVideoId(video.id);
                           }}
                           aria-label={`Play ${video.titleKm}`}
-                          className="relative w-20 h-16 rounded-xl overflow-hidden border border-[#8da4bc]/60 bg-slate-100 shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
+                          className="relative w-24 h-16 rounded-xl overflow-hidden border border-[#8da4bc]/60 bg-slate-900 shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
                         >
-                          {video.coverImage ? (
+                          {thumbnailSrc ? (
                             <Image
-                              src={video.coverImage}
+                              src={thumbnailSrc}
                               alt={video.titleKm}
                               fill
-                              sizes="80px"
+                              sizes="96px"
+                              unoptimized
                               referrerPolicy="no-referrer"
                               className="object-cover group-hover:scale-105 transition-transform"
                             />
@@ -287,7 +303,7 @@ export default function TechHubTab({
                               <Film className="w-6 h-6" />
                             </div>
                           )}
-                          <div className="absolute inset-0 bg-slate-900/35 flex items-center justify-center">
+                          <div className="absolute inset-0 bg-slate-900/30 flex items-center justify-center">
                             <span className="w-8 h-8 rounded-full bg-gradient-to-br from-[#2b5278] to-[#386289] text-white flex items-center justify-center shadow-md">
                               <Play className="w-3.5 h-3.5 fill-white ml-0.5" />
                             </span>
