@@ -13,7 +13,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import { parseSafeVideoUrl } from '@/lib/videoUtils';
+import { parseSafeVideoUrl, toYouTubeEmbedUrl } from '@/lib/videoUtils';
 import type { ChecklistItem, TrainingVideo } from '@/types/club';
 
 interface TechHubTabProps {
@@ -22,6 +22,7 @@ interface TechHubTabProps {
   onToggleChecklist: (itemId: string) => void;
   onResetChecklist: () => void;
   trainingVideos: TrainingVideo[];
+  isSyncing?: boolean;
   onHapticSelection: () => void;
 }
 
@@ -31,11 +32,10 @@ export default function TechHubTab({
   onToggleChecklist,
   onResetChecklist,
   trainingVideos,
+  isSyncing = false,
   onHapticSelection,
 }: TechHubTabProps) {
-  const [playingVideoId, setPlayingVideoId] = useState<string | null>(
-    trainingVideos[0]?.id ?? null
-  );
+  const [playingVideoId, setPlayingVideoId] = useState<string | null>(null);
 
   const completedCount = checklistItems.filter((item) =>
     checkedChecklistIds.includes(item.id)
@@ -184,7 +184,11 @@ export default function TechHubTab({
           </span>
         </div>
 
-        {trainingVideos.length === 0 ? (
+        {isSyncing && trainingVideos.length === 0 ? (
+          <div className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-6 text-center text-xs text-slate-400">
+            កំពុងទាញយកវីដេអូបង្រៀនពី Supabase... (Loading videos...)
+          </div>
+        ) : trainingVideos.length === 0 ? (
           <div className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-6 text-center text-xs text-slate-400">
             មិនទាន់មានវីដេអូបង្រៀននៅឡើយទេ
           </div>
@@ -192,6 +196,7 @@ export default function TechHubTab({
           <div className="space-y-3">
             {trainingVideos.map((video) => {
               const isOpen = playingVideoId === video.id;
+              const youtubeEmbed = toYouTubeEmbedUrl(video.videoUrl);
               const parsedSource = parseSafeVideoUrl(video.videoUrl);
 
               return (
@@ -204,8 +209,18 @@ export default function TechHubTab({
                   {/* Embedded Responsive Player inside Active Card */}
                   {isOpen && (
                     <div className="bg-black border-b border-[#1E293B]">
-                      {parsedSource.kind === 'youtube' ||
-                      parsedSource.kind === 'vimeo' ? (
+                      {youtubeEmbed ? (
+                        <div className="relative w-full aspect-video">
+                          <iframe
+                            src={youtubeEmbed.embedUrl}
+                            title={video.titleKm}
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                            allowFullScreen
+                            referrerPolicy="strict-origin-when-cross-origin"
+                            className="absolute inset-0 w-full h-full border-0"
+                          />
+                        </div>
+                      ) : parsedSource.kind === 'vimeo' ? (
                         <div className="relative w-full aspect-video">
                           <iframe
                             src={parsedSource.embedUrl}
@@ -232,7 +247,9 @@ export default function TechHubTab({
                             មិនអាចបើកតំណភ្ជាប់វីដេអូនេះបានទេ
                           </p>
                           <p className="text-[11px] text-slate-400 mt-1">
-                            {parsedSource.reason}
+                            {parsedSource.kind === 'invalid'
+                              ? parsedSource.reason
+                              : 'តំណភ្ជាប់វីដេអូមិនត្រឹមត្រូវទេ'}
                           </p>
                         </div>
                       )}

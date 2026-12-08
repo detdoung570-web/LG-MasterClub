@@ -3,56 +3,158 @@
 import { useState } from 'react';
 import {
   AlertCircle,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
   Lock,
   Mail,
   Phone,
-  Send,
   ShieldCheck,
-  UserCheck,
   Wrench,
 } from 'lucide-react';
-import type { TelegramUser } from '@/hooks/useTelegram';
-import type { AuthRole } from '@/types/club';
+import type { AuthConfigStatus, AuthRole } from '@/types/club';
+
+export interface LoginSubmitOutcome {
+  error: string | null;
+  setupRequired?: boolean;
+}
 
 interface LoginFormProps {
-  telegramUser: TelegramUser | null;
-  onTechnicianSubmit: (identifier: string, password: string) => Promise<string | null>;
-  onAdminSubmit: (emailOrUsername: string, password: string) => Promise<string | null>;
-  onDemoTechnicianLogin: () => void;
-  onDemoAdminLogin: () => void;
-  onTelegramConfirmLogin: () => void;
+  authStatus: AuthConfigStatus | null;
+  onTechnicianSubmit: (
+    identifier: string,
+    password: string
+  ) => Promise<LoginSubmitOutcome>;
+  onAdminSubmit: (
+    emailOrUsername: string,
+    password: string
+  ) => Promise<LoginSubmitOutcome>;
+  onClaimInitialPassword: (params: {
+    role: AuthRole;
+    adminEmail?: string;
+    password: string;
+  }) => Promise<{ success: boolean; error?: string }>;
 }
 
 export default function LoginForm({
-  telegramUser,
+  authStatus,
   onTechnicianSubmit,
   onAdminSubmit,
-  onDemoTechnicianLogin,
-  onDemoAdminLogin,
-  onTelegramConfirmLogin,
+  onClaimInitialPassword,
 }: LoginFormProps) {
   const [roleTab, setRoleTab] = useState<AuthRole>('technician');
   const [techIdentifier, setTechIdentifier] = useState('');
   const [techPassword, setTechPassword] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  // First-run password claim modal/section (shown ONLY if server env passcode is not yet set)
+  const [showSetupForm, setShowSetupForm] = useState(false);
+  const [setupAdminEmail, setSetupAdminEmail] = useState('admin@ggear.com.kh');
+  const [setupPassword, setSetupPassword] = useState('');
+  const [setupConfirmPassword, setSetupConfirmPassword] = useState('');
+  const [isSavingSetup, setIsSavingSetup] = useState(false);
+
+  const isCurrentRoleConfigured =
+    roleTab === 'admin'
+      ? Boolean(authStatus?.adminConfigured)
+      : Boolean(authStatus?.technicianConfigured);
+
+  const handleTabSwitch = (nextRole: AuthRole) => {
+    setRoleTab(nextRole);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    setShowSetupForm(false);
+    setShowPassword(false);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+    setSuccessMessage(null);
+
+    if (roleTab === 'technician') {
+      if (!techIdentifier.trim() || !techPassword.trim()) {
+        setErrorMessage(
+          'សូមបញ្ចូលលេខទូរស័ព្ទ/លេខសម្គាល់ជាង និង ពាក្យសម្ងាត់ (Phone/Technician ID and password are required).'
+        );
+        return;
+      }
+    } else {
+      if (!adminEmail.trim() || !adminPassword.trim()) {
+        setErrorMessage(
+          'សូមបញ្ចូលអ៊ីមែល/ឈ្មោះអ្នកគ្រប់គ្រង និង ពាក្យសម្ងាត់ (Email/username and password are required).'
+        );
+        return;
+      }
+    }
+
     setIsSubmitting(true);
 
-    const err =
+    const outcome =
       roleTab === 'technician'
         ? await onTechnicianSubmit(techIdentifier, techPassword)
         : await onAdminSubmit(adminEmail, adminPassword);
 
     setIsSubmitting(false);
-    if (err) {
-      setErrorMessage(err);
+
+    if (outcome.error) {
+      setErrorMessage(outcome.error);
+      if (outcome.setupRequired) {
+        setShowSetupForm(true);
+      }
     }
+  };
+
+  const handleSetupSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    if (setupPassword.trim().length < 8) {
+      setErrorMessage(
+        'ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច ៨ តួអក្សរ (Password must be at least 8 characters).'
+      );
+      return;
+    }
+
+    if (setupPassword !== setupConfirmPassword) {
+      setErrorMessage(
+        'ពាក្យសម្ងាត់បញ្ជាក់មិនត្រូវគ្នាទេ (Passwords do not match).'
+      );
+      return;
+    }
+
+    setIsSavingSetup(true);
+    const result = await onClaimInitialPassword({
+      role: roleTab,
+      adminEmail: roleTab === 'admin' ? setupAdminEmail : undefined,
+      password: setupPassword,
+    });
+    setIsSavingSetup(false);
+
+    if (!result.success) {
+      setErrorMessage(
+        result.error ??
+          'មិនអាចកំណត់ពាក្យសម្ងាត់ដំបូងបានទេ (Unable to save initial password).'
+      );
+      return;
+    }
+
+    if (roleTab === 'admin') {
+      setAdminEmail(setupAdminEmail.trim());
+    }
+    setSetupPassword('');
+    setSetupConfirmPassword('');
+    setShowSetupForm(false);
+    setSuccessMessage(
+      'បានកំណត់ពាក្យសម្ងាត់ដោយជោគជ័យ! សូមបញ្ចូលព័ត៌មានខាងលើដើម្បីចូលប្រើប្រាស់ (Password configured — please sign in above).'
+    );
   };
 
   return (
@@ -73,34 +175,6 @@ export default function LoginForm({
           </div>
         </div>
 
-        {/* One-Tap Telegram WebView Confirm Card (when inside Telegram) */}
-        {telegramUser && (
-          <div className="rounded-2xl bg-[#151E32] border border-sky-500/35 p-4 space-y-3">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-sky-500/15 border border-sky-400/35 flex items-center justify-center shrink-0">
-                <Send className="w-4 h-4 text-sky-400" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs text-sky-300 font-semibold">
-                  Telegram Account Detected
-                </p>
-                <p className="text-sm font-bold text-white truncate">
-                  {[telegramUser.first_name, telegramUser.last_name]
-                    .filter(Boolean)
-                    .join(' ')}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onTelegramConfirmLogin}
-              className="w-full min-h-[46px] rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition-colors active:scale-[0.98]"
-            >
-              បន្តជាមួយគណនី Telegram (Continue with Telegram)
-            </button>
-          </div>
-        )}
-
         {/* Role-Based Login Card */}
         <div className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-5 shadow-2xl shadow-black/40 space-y-5">
           {/* Role Segmented Tabs */}
@@ -113,10 +187,7 @@ export default function LoginForm({
               type="button"
               role="tab"
               aria-selected={roleTab === 'technician'}
-              onClick={() => {
-                setRoleTab('technician');
-                setErrorMessage(null);
-              }}
+              onClick={() => handleTabSwitch('technician')}
               className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                 roleTab === 'technician'
                   ? 'bg-[#E11D48] text-white shadow-sm'
@@ -131,10 +202,7 @@ export default function LoginForm({
               type="button"
               role="tab"
               aria-selected={roleTab === 'admin'}
-              onClick={() => {
-                setRoleTab('admin');
-                setErrorMessage(null);
-              }}
+              onClick={() => handleTabSwitch('admin')}
               className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                 roleTab === 'admin'
                   ? 'bg-[#E11D48] text-white shadow-sm'
@@ -160,7 +228,7 @@ export default function LoginForm({
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             {roleTab === 'technician' ? (
               <>
                 <div className="space-y-1.5">
@@ -177,8 +245,9 @@ export default function LoginForm({
                       type="text"
                       value={techIdentifier}
                       onChange={(e) => setTechIdentifier(e.target.value)}
-                      placeholder="012 882 419 ឬ sokha_hvac"
+                      placeholder="012 882 419 ឬ tech-sokha-8820419"
                       autoComplete="username"
+                      required
                       className="w-full min-h-[46px] rounded-xl bg-[#0B1120] border border-[#1E293B] focus:border-[#E11D48] focus:outline-none focus:ring-1 focus:ring-[#E11D48] pl-10 pr-3.5 text-sm text-white placeholder:text-slate-500"
                     />
                   </div>
@@ -195,13 +264,28 @@ export default function LoginForm({
                     <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                     <input
                       id="tech-pwd-input"
-                      type="password"
+                      type={showPassword ? 'text' : 'password'}
                       value={techPassword}
                       onChange={(e) => setTechPassword(e.target.value)}
                       placeholder="••••••••"
                       autoComplete="current-password"
-                      className="w-full min-h-[46px] rounded-xl bg-[#0B1120] border border-[#1E293B] focus:border-[#E11D48] focus:outline-none focus:ring-1 focus:ring-[#E11D48] pl-10 pr-3.5 text-sm text-white placeholder:text-slate-500"
+                      required
+                      className="w-full min-h-[46px] rounded-xl bg-[#0B1120] border border-[#1E293B] focus:border-[#E11D48] focus:outline-none focus:ring-1 focus:ring-[#E11D48] pl-10 pr-11 text-sm text-white placeholder:text-slate-500"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={
+                        showPassword ? 'Hide password' : 'Show password'
+                      }
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-200 transition-colors"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
                   </div>
                 </div>
               </>
@@ -221,8 +305,11 @@ export default function LoginForm({
                       type="text"
                       value={adminEmail}
                       onChange={(e) => setAdminEmail(e.target.value)}
-                      placeholder="admin@ggear.com.kh"
+                      placeholder={
+                        authStatus?.adminEmailHint || 'admin@ggear.com.kh'
+                      }
                       autoComplete="username"
+                      required
                       className="w-full min-h-[46px] rounded-xl bg-[#0B1120] border border-[#1E293B] focus:border-[#E11D48] focus:outline-none focus:ring-1 focus:ring-[#E11D48] pl-10 pr-3.5 text-sm text-white placeholder:text-slate-500"
                     />
                   </div>
@@ -239,13 +326,28 @@ export default function LoginForm({
                     <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                     <input
                       id="admin-pwd-input"
-                      type="password"
+                      type={showPassword ? 'text' : 'password'}
                       value={adminPassword}
                       onChange={(e) => setAdminPassword(e.target.value)}
                       placeholder="••••••••"
                       autoComplete="current-password"
-                      className="w-full min-h-[46px] rounded-xl bg-[#0B1120] border border-[#1E293B] focus:border-[#E11D48] focus:outline-none focus:ring-1 focus:ring-[#E11D48] pl-10 pr-3.5 text-sm text-white placeholder:text-slate-500"
+                      required
+                      className="w-full min-h-[46px] rounded-xl bg-[#0B1120] border border-[#1E293B] focus:border-[#E11D48] focus:outline-none focus:ring-1 focus:ring-[#E11D48] pl-10 pr-11 text-sm text-white placeholder:text-slate-500"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={
+                        showPassword ? 'Hide password' : 'Show password'
+                      }
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-200 transition-colors"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
                   </div>
                 </div>
               </>
@@ -261,44 +363,108 @@ export default function LoginForm({
               </div>
             )}
 
+            {successMessage && (
+              <div
+                role="status"
+                className="flex items-start gap-2 rounded-xl bg-emerald-950/60 border border-emerald-500/40 px-3 py-2.5 text-xs text-emerald-200"
+              >
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <span>{successMessage}</span>
+              </div>
+            )}
+
             <button
               type="submit"
               disabled={isSubmitting}
               className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-gradient-to-r from-[#A50034] to-[#E11D48] hover:brightness-110 active:scale-[0.98] transition-all text-white text-sm font-bold shadow-lg shadow-[#A50034]/30 disabled:opacity-60"
             >
-              {isSubmitting
-                ? 'កំពុងផ្ទៀងផ្ទាត់...'
-                : roleTab === 'technician'
-                  ? 'ចូលប្រើកម្មវិធីជាង (Sign In)'
-                  : 'ចូលប្រព័ន្ធគ្រប់គ្រង (Admin Sign In)'}
+              {isSubmitting ? 'កំពុងផ្ទៀងផ្ទាត់...' : 'ចូលប្រើប្រាស់ / Login'}
             </button>
           </form>
 
-          {/* Divider + Instant Demo Access */}
-          <div className="pt-3 border-t border-[#1E293B] space-y-2.5">
-            <p className="text-[11px] font-medium text-slate-400 text-center">
-              សាកល្បងភ្លាមៗ (Instant Demo Access)
-            </p>
-            <div className="grid grid-cols-1 gap-2">
-              <button
-                type="button"
-                onClick={onDemoTechnicianLogin}
-                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B1120] hover:bg-slate-900 border border-[#F59E0B]/40 text-amber-200 text-xs font-semibold flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
-              >
-                <UserCheck className="w-4 h-4 text-[#FBBF24] shrink-0" />
-                <span>Demo Technician Login (Sokha Tech)</span>
-              </button>
+          {/* First-Run Password Setup (only when server passcodes are not yet configured) */}
+          {authStatus && !isCurrentRoleConfigured && showSetupForm && (
+            <form
+              onSubmit={handleSetupSubmit}
+              className="pt-4 border-t border-[#1E293B] space-y-3"
+            >
+              <div className="flex items-center gap-2 text-xs font-semibold text-amber-300">
+                <KeyRound className="w-4 h-4 shrink-0" />
+                <span>
+                  {roleTab === 'admin'
+                    ? 'កំណត់ពាក្យសម្ងាត់អ្នកគ្រប់គ្រងដំបូង (First-Time Admin Password Setup)'
+                    : 'កំណត់ពាក្យសម្ងាត់ជាងដំបូង (First-Time Technician Password Setup)'}
+                </span>
+              </div>
+
+              {roleTab === 'admin' && (
+                <div className="space-y-1">
+                  <label
+                    htmlFor="setup-admin-email"
+                    className="block text-[11px] font-medium text-slate-300"
+                  >
+                    អ៊ីមែលអ្នកគ្រប់គ្រង (Admin Email)
+                  </label>
+                  <input
+                    id="setup-admin-email"
+                    type="email"
+                    value={setupAdminEmail}
+                    onChange={(e) => setSetupAdminEmail(e.target.value)}
+                    required
+                    className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] focus:border-[#E11D48] focus:outline-none px-3 text-xs text-white"
+                  />
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label
+                  htmlFor="setup-password"
+                  className="block text-[11px] font-medium text-slate-300"
+                >
+                  ពាក្យសម្ងាត់ថ្មី (New Password, min 8 chars)
+                </label>
+                <input
+                  id="setup-password"
+                  type="password"
+                  value={setupPassword}
+                  onChange={(e) => setSetupPassword(e.target.value)}
+                  placeholder="••••••••"
+                  minLength={8}
+                  required
+                  className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] focus:border-[#E11D48] focus:outline-none px-3 text-xs text-white"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label
+                  htmlFor="setup-confirm-password"
+                  className="block text-[11px] font-medium text-slate-300"
+                >
+                  បញ្ជាក់ពាក្យសម្ងាត់ (Confirm Password)
+                </label>
+                <input
+                  id="setup-confirm-password"
+                  type="password"
+                  value={setupConfirmPassword}
+                  onChange={(e) => setSetupConfirmPassword(e.target.value)}
+                  placeholder="••••••••"
+                  minLength={8}
+                  required
+                  className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] focus:border-[#E11D48] focus:outline-none px-3 text-xs text-white"
+                />
+              </div>
 
               <button
-                type="button"
-                onClick={onDemoAdminLogin}
-                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B1120] hover:bg-slate-900 border border-[#1E293B] hover:border-slate-600 text-slate-200 text-xs font-semibold flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
+                type="submit"
+                disabled={isSavingSetup}
+                className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-white transition-colors disabled:opacity-60"
               >
-                <ShieldCheck className="w-4 h-4 text-[#E11D48] shrink-0" />
-                <span>Demo Admin Login</span>
+                {isSavingSetup
+                  ? 'កំពុងរក្សាទុក...'
+                  : 'រក្សាទុកពាក្យសម្ងាត់ដំបូង (Save Initial Password)'}
               </button>
-            </div>
-          </div>
+            </form>
+          )}
         </div>
       </div>
     </div>

@@ -1,11 +1,16 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  createInitialClubState,
+  createClient as createSupabaseBrowserClient,
+  getSupabasePublicConfig,
+} from '@/utils/supabase/client';
+import {
   getTierLabelKm,
   REWARD_IMAGE_MAP,
   VIDEO_COVER_IMAGE,
 } from '@/lib/clubData';
 import type {
+  AuthConfigStatus,
+  AuthRole,
   AuthSession,
   ChecklistItem,
   ClubState,
@@ -21,112 +26,48 @@ import type {
   TrainingVideo,
 } from '@/types/club';
 
-const SUPABASE_URL =
-  process.env.NEXT_PUBLIC_SUPABASE_URL ||
-  process.env.VITE_SUPABASE_URL ||
-  '';
-
-const SUPABASE_ANON_KEY =
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-  process.env.VITE_SUPABASE_ANON_KEY ||
-  '';
-
-const hasValidSupabaseEnv =
-  Boolean(SUPABASE_URL) &&
-  Boolean(SUPABASE_ANON_KEY) &&
-  SUPABASE_URL.startsWith('https://') &&
-  !SUPABASE_URL.includes('your-project-ref');
+const { isConfigured: hasValidSupabaseEnv } = getSupabasePublicConfig();
 
 export const isSupabaseConfigured = hasValidSupabaseEnv;
 
+export const MISSING_SUPABASE_KEYS_ERROR =
+  'មិនទាន់បានកំណត់ Supabase Keys ទេ (Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY).';
+
 export const supabase: SupabaseClient | null = hasValidSupabaseEnv
-  ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-      auth: {
-        persistSession: false,
-      },
-    })
+  ? createSupabaseBrowserClient()
   : null;
 
-const CLUB_STORAGE_KEY = 'lg_master_club_unified_cms_v2';
+export const REALTIME_TABLES = [
+  'training_videos',
+  'promo_banners',
+  'rewards',
+  'rac_models',
+  'checklist_items',
+  'technicians',
+  'installations',
+  'redemptions',
+] as const;
 
-function hydrateAssets(state: ClubState): ClubState {
+export type RealtimeTableName = (typeof REALTIME_TABLES)[number];
+
+export function createEmptyClubState(): ClubState {
   return {
-    ...state,
-    rewards: state.rewards.map((reward) => ({
-      ...reward,
-      image: reward.imageKey ? REWARD_IMAGE_MAP[reward.imageKey] : reward.image,
-    })),
-    trainingVideos: state.trainingVideos.map((video) => ({
-      ...video,
-      coverImage: VIDEO_COVER_IMAGE,
-    })),
+    promoBanner: {
+      badgeKm: '',
+      titleKm: '',
+      subtitleKm: '',
+      dateRangeKm: '',
+      multiplierBadgeKm: '',
+    },
+    racModels: [],
+    installations: [],
+    rewards: [],
+    redemptions: [],
+    checklistItems: [],
+    checkedChecklistByTech: {},
+    trainingVideos: [],
+    technicians: [],
   };
-}
-
-export function loadClubState(): ClubState {
-  if (typeof window === 'undefined') {
-    return createInitialClubState();
-  }
-  try {
-    const raw = window.localStorage.getItem(CLUB_STORAGE_KEY);
-    if (!raw) {
-      const initial = createInitialClubState();
-      saveClubState(initial);
-      return initial;
-    }
-    const parsed = JSON.parse(raw) as Partial<ClubState>;
-    const fallback = createInitialClubState();
-    const merged: ClubState = {
-      promoBanner: parsed.promoBanner ?? fallback.promoBanner,
-      racModels:
-        Array.isArray(parsed.racModels) && parsed.racModels.length > 0
-          ? parsed.racModels
-          : fallback.racModels,
-      installations: Array.isArray(parsed.installations)
-        ? parsed.installations
-        : fallback.installations,
-      rewards: Array.isArray(parsed.rewards) ? parsed.rewards : fallback.rewards,
-      redemptions: Array.isArray(parsed.redemptions)
-        ? parsed.redemptions
-        : fallback.redemptions,
-      checklistItems: Array.isArray(parsed.checklistItems)
-        ? parsed.checklistItems
-        : fallback.checklistItems,
-      checkedChecklistByTech:
-        parsed.checkedChecklistByTech ?? fallback.checkedChecklistByTech,
-      trainingVideos: Array.isArray(parsed.trainingVideos)
-        ? parsed.trainingVideos
-        : fallback.trainingVideos,
-      technicians:
-        Array.isArray(parsed.technicians) && parsed.technicians.length > 0
-          ? parsed.technicians
-          : fallback.technicians,
-    };
-    return hydrateAssets(merged);
-  } catch {
-    return createInitialClubState();
-  }
-}
-
-export function saveClubState(state: ClubState): void {
-  if (typeof window === 'undefined') return;
-  try {
-    // Strip StaticImageData objects before serializing to localStorage
-    const serializable: ClubState = {
-      ...state,
-      rewards: state.rewards.map(({ image: _img, ...rest }) => {
-        void _img;
-        return rest;
-      }),
-      trainingVideos: state.trainingVideos.map(({ coverImage: _cov, ...rest }) => {
-        void _cov;
-        return rest;
-      }),
-    };
-    window.localStorage.setItem(CLUB_STORAGE_KEY, JSON.stringify(serializable));
-  } catch {
-    // Ignore storage quota errors in restricted WebViews
-  }
 }
 
 export function formatDisplayDate(date: Date): string {
@@ -148,148 +89,664 @@ export function formatDisplayDate(date: Date): string {
   return `${day} ${months[date.getMonth()]} ${date.getFullYear()}`;
 }
 
+function formatRowDate(raw: unknown): string {
+  if (typeof raw === 'string' && raw.trim()) {
+    const parsed = new Date(raw);
+    if (!Number.isNaN(parsed.getTime())) {
+      return formatDisplayDate(parsed);
+    }
+    return raw.trim();
+  }
+  return formatDisplayDate(new Date());
+}
+
 // ============================================================================
-// Authentication (Supabase Auth + Seamless Local Demo Fallback)
+// Row Mappers (Supabase snake_case -> App TypeScript Models)
 // ============================================================================
+
+type DbRow = Record<string, unknown>;
+
+function strVal(row: DbRow, ...keys: string[]): string {
+  for (const key of keys) {
+    const val = row[key];
+    if (typeof val === 'string' && val.trim().length > 0) {
+      return val;
+    }
+  }
+  return '';
+}
+
+function numVal(row: DbRow, fallback: number, ...keys: string[]): number {
+  for (const key of keys) {
+    const val = row[key];
+    if (typeof val === 'number' && Number.isFinite(val)) return val;
+    if (typeof val === 'string' && val.trim() !== '') {
+      const parsed = Number(val);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+  }
+  return fallback;
+}
+
+function mapTrainingVideoRow(row: DbRow): TrainingVideo {
+  return {
+    id: String(row.id ?? ''),
+    season: numVal(row, 1, 'season'),
+    episodeNumber: numVal(row, 1, 'episode', 'episode_number'),
+    titleKm: strVal(row, 'title', 'title_km'),
+    durationLabel: strVal(row, 'duration', 'duration_label') || '15 Min',
+    categoryLabel:
+      strVal(row, 'category', 'category_label') || 'Technical Video',
+    summaryKm: strVal(row, 'summary', 'summary_km'),
+    videoUrl: strVal(row, 'youtube_url', 'video_url'),
+    coverImage: VIDEO_COVER_IMAGE,
+  };
+}
+
+function mapPromoBannerRow(row: DbRow): PromoBannerConfig {
+  return {
+    id: row.id !== undefined && row.id !== null ? String(row.id) : undefined,
+    badgeKm: strVal(row, 'badge_km', 'badge'),
+    titleKm: strVal(row, 'title_km', 'title'),
+    subtitleKm: strVal(row, 'subtitle_km', 'subtitle'),
+    dateRangeKm: strVal(row, 'date_range_km', 'date_range'),
+    multiplierBadgeKm: strVal(row, 'multiplier_badge_km', 'multiplier_badge'),
+  };
+}
+
+function mapRacModelRow(row: DbRow): RacModel {
+  const basePoints = numVal(row, 150, 'base_points', 'basePoints');
+  const bonusPoints = numVal(row, 0, 'bonus_points', 'bonusPoints');
+  const code = strVal(row, 'code', 'model_code');
+  return {
+    id: String(row.id ?? ''),
+    code,
+    name: strVal(row, 'name', 'model_name') || code,
+    series: strVal(row, 'series') || 'VM Series',
+    capacity: strVal(row, 'capacity') || '1.0 HP',
+    basePoints,
+    bonusPoints,
+    serialPrefix: strVal(row, 'serial_prefix', 'serialPrefix') || `LG-${code.slice(0, 6)}`,
+    isDoublePromo:
+      typeof row.is_double_promo === 'boolean'
+        ? row.is_double_promo
+        : bonusPoints > 0,
+  };
+}
+
+function mapRewardRow(row: DbRow): RewardItem {
+  const rawCategory = strVal(row, 'category').toLowerCase();
+  const category: 'apparel' | 'voucher' | 'gear' =
+    rawCategory === 'apparel' || rawCategory === 'voucher' || rawCategory === 'gear'
+      ? rawCategory
+      : 'gear';
+
+  const rawImageKey = strVal(row, 'image_key');
+  const imageKey: 'polo' | 'voucher' | 'toolbag' =
+    rawImageKey === 'polo' || rawImageKey === 'voucher' || rawImageKey === 'toolbag'
+      ? rawImageKey
+      : category === 'apparel'
+        ? 'polo'
+        : category === 'voucher'
+          ? 'voucher'
+          : 'toolbag';
+
+  const rawRequires = strVal(row, 'requires_detail');
+  const requiresDetail =
+    rawRequires === 'phone' || rawRequires === 'size' ? rawRequires : undefined;
+
+  const titleKm = strVal(row, 'title_km', 'title');
+  return {
+    id: String(row.id ?? ''),
+    titleKm,
+    titleEn: strVal(row, 'title_en') || titleKm,
+    descriptionKm: strVal(row, 'description_km', 'description'),
+    pointsCost: numVal(row, 100, 'points_cost', 'points'),
+    stock: numVal(row, 0, 'stock'),
+    category,
+    imageKey,
+    image: REWARD_IMAGE_MAP[imageKey],
+    requiresDetail,
+    detailLabelKm: strVal(row, 'detail_label_km') || undefined,
+    detailPlaceholder: strVal(row, 'detail_placeholder') || undefined,
+  };
+}
+
+function mapChecklistItemRow(row: DbRow): ChecklistItem {
+  return {
+    id: String(row.id ?? ''),
+    textKm: strVal(row, 'text_km', 'text', 'title'),
+    specNote: strVal(row, 'spec_note', 'note', 'description'),
+  };
+}
+
+function mapTechnicianRow(row: DbRow): TechnicianProfile {
+  const rawTier = strVal(row, 'tier_name', 'tier');
+  const tierName: TechnicianTier =
+    rawTier === 'VIP' || rawTier === 'Gold' || rawTier === 'Silver'
+      ? rawTier
+      : 'Silver';
+
+  return {
+    id: String(row.id ?? ''),
+    telegramId: numVal(row, 0, 'telegram_id'),
+    phone: strVal(row, 'phone'),
+    displayName: strVal(row, 'display_name', 'name', 'username') || 'Technician',
+    username: strVal(row, 'username') || undefined,
+    photoUrl: strVal(row, 'photo_url') || undefined,
+    roleBadgeKm: strVal(row, 'role_badge_km') || 'ជាង',
+    tierName,
+    tierLabelKm: strVal(row, 'tier_label_km') || getTierLabelKm(tierName),
+    points: numVal(row, 0, 'points'),
+    totalInstallations: numVal(row, 0, 'total_installations'),
+    totalRedeemed: numVal(row, 0, 'total_redeemed'),
+  };
+}
+
+function mapInstallationRow(
+  row: DbRow,
+  techNameMap: Map<string, string>
+): InstallationRecord {
+  const technicianId = strVal(row, 'technician_id');
+  const rawStatus = strVal(row, 'status').toLowerCase();
+  const status: InstallationStatus =
+    rawStatus === 'verified' || rawStatus === 'pending' || rawStatus === 'rejected'
+      ? rawStatus
+      : 'pending';
+
+  const basePoints = numVal(row, 0, 'base_points');
+  const bonusPoints = numVal(row, 0, 'bonus_points');
+
+  return {
+    id: String(row.id ?? ''),
+    technicianId,
+    technicianName:
+      strVal(row, 'technician_name') ||
+      techNameMap.get(technicianId) ||
+      'Technician',
+    modelCode: strVal(row, 'model_code'),
+    modelName: strVal(row, 'model_name') || strVal(row, 'model_code'),
+    serialNumber: strVal(row, 'serial_number'),
+    installedAt: formatRowDate(row.installed_at ?? row.created_at),
+    basePoints,
+    bonusPoints,
+    totalPoints: numVal(row, basePoints + bonusPoints, 'total_points'),
+    status,
+  };
+}
+
+function mapRedemptionRow(
+  row: DbRow,
+  techNameMap: Map<string, string>
+): RedemptionRecord {
+  const technicianId = strVal(row, 'technician_id');
+  const rawStatus = strVal(row, 'status').toLowerCase();
+  const status: RedemptionStatus =
+    rawStatus === 'approved' || rawStatus === 'rejected' || rawStatus === 'pending'
+      ? rawStatus
+      : 'pending';
+
+  return {
+    id: String(row.id ?? ''),
+    technicianId,
+    technicianName:
+      strVal(row, 'technician_name') ||
+      techNameMap.get(technicianId) ||
+      'Technician',
+    rewardId: strVal(row, 'reward_id'),
+    rewardTitle: strVal(row, 'reward_title'),
+    pointsCost: numVal(row, 0, 'points_cost'),
+    redeemedAt: formatRowDate(row.redeemed_at ?? row.created_at),
+    referenceCode: strVal(row, 'reference_code'),
+    fulfillmentNote: strVal(row, 'fulfillment_note') || undefined,
+    status,
+  };
+}
+
+// ============================================================================
+// Live Supabase Fetching & Realtime Subscriptions (Zero localStorage Cache)
+// ============================================================================
+
+export interface LiveFetchResult {
+  state: ClubState;
+  errors: string[];
+  syncedAt: string;
+}
+
+export async function fetchLiveClubState(
+  existingCheckedChecklist: Record<string, string[]> = {}
+): Promise<LiveFetchResult> {
+  const syncedAt = new Date().toISOString();
+
+  if (!supabase) {
+    return {
+      state: {
+        ...createEmptyClubState(),
+        checkedChecklistByTech: existingCheckedChecklist,
+      },
+      errors: [MISSING_SUPABASE_KEYS_ERROR],
+      syncedAt,
+    };
+  }
+
+  const errors: string[] = [];
+
+  const [
+    videosRes,
+    promoRes,
+    rewardsRes,
+    modelsRes,
+    checklistRes,
+    techniciansRes,
+    installationsRes,
+    redemptionsRes,
+  ] = await Promise.all([
+    supabase
+      .from('training_videos')
+      .select('*')
+      .order('episode', { ascending: false }),
+    supabase.from('promo_banners').select('*').limit(1),
+    supabase.from('rewards').select('*'),
+    supabase.from('rac_models').select('*'),
+    supabase.from('checklist_items').select('*'),
+    supabase.from('technicians').select('*'),
+    supabase.from('installations').select('*'),
+    supabase.from('redemptions').select('*'),
+  ]);
+
+  let videoRows: DbRow[] = [];
+  if (videosRes.error) {
+    // Fallback if table has no 'episode' column for ordering
+    const fallbackVideos = await supabase.from('training_videos').select('*');
+    if (fallbackVideos.error) {
+      errors.push(`training_videos: ${fallbackVideos.error.message}`);
+    } else {
+      videoRows = (fallbackVideos.data ?? []) as DbRow[];
+    }
+  } else {
+    videoRows = (videosRes.data ?? []) as DbRow[];
+  }
+
+  if (promoRes.error) errors.push(`promo_banners: ${promoRes.error.message}`);
+  if (rewardsRes.error) errors.push(`rewards: ${rewardsRes.error.message}`);
+  if (modelsRes.error) errors.push(`rac_models: ${modelsRes.error.message}`);
+  if (checklistRes.error) {
+    errors.push(`checklist_items: ${checklistRes.error.message}`);
+  }
+  if (techniciansRes.error) {
+    errors.push(`technicians: ${techniciansRes.error.message}`);
+  }
+  if (installationsRes.error) {
+    errors.push(`installations: ${installationsRes.error.message}`);
+  }
+  if (redemptionsRes.error) {
+    errors.push(`redemptions: ${redemptionsRes.error.message}`);
+  }
+
+  const technicians = ((techniciansRes.data ?? []) as DbRow[]).map(
+    mapTechnicianRow
+  );
+  const techNameMap = new Map(technicians.map((t) => [t.id, t.displayName]));
+
+  const promoRows = (promoRes.data ?? []) as DbRow[];
+  const promoBanner: PromoBannerConfig =
+    promoRows.length > 0
+      ? mapPromoBannerRow(promoRows[0])
+      : createEmptyClubState().promoBanner;
+
+  const trainingVideos = videoRows
+    .map(mapTrainingVideoRow)
+    .sort((a, b) => b.episodeNumber - a.episodeNumber);
+
+  const racModels = ((modelsRes.data ?? []) as DbRow[]).map(mapRacModelRow);
+  const rewards = ((rewardsRes.data ?? []) as DbRow[]).map(mapRewardRow);
+  const checklistItems = ((checklistRes.data ?? []) as DbRow[]).map(
+    mapChecklistItemRow
+  );
+  const installations = ((installationsRes.data ?? []) as DbRow[]).map((row) =>
+    mapInstallationRow(row, techNameMap)
+  );
+  const redemptions = ((redemptionsRes.data ?? []) as DbRow[]).map((row) =>
+    mapRedemptionRow(row, techNameMap)
+  );
+
+  return {
+    state: {
+      promoBanner,
+      racModels,
+      installations,
+      rewards,
+      redemptions,
+      checklistItems,
+      checkedChecklistByTech: existingCheckedChecklist,
+      trainingVideos,
+      technicians,
+    },
+    errors,
+    syncedAt,
+  };
+}
+
+export function subscribeToClubRealtime(
+  onTableChanged: (table: RealtimeTableName) => void
+): () => void {
+  if (!supabase) {
+    return () => {};
+  }
+
+  const client = supabase;
+  let channel = client.channel('lg-master-club-live-sync');
+
+  for (const table of REALTIME_TABLES) {
+    channel = channel.on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table },
+      () => {
+        onTableChanged(table);
+      }
+    );
+  }
+
+  channel.subscribe();
+
+  return () => {
+    void client.removeChannel(channel);
+  };
+}
+
+// ============================================================================
+// Authentication (Server-Verified Credentials + Supabase Auth)
+// ============================================================================
+
+export interface SignInResult {
+  success: boolean;
+  session?: AuthSession;
+  authProvider?: 'supabase' | 'configured';
+  token?: string;
+  error?: string;
+  setupRequired?: boolean;
+}
+
+export async function fetchAuthSession(
+  bearerToken?: string | null
+): Promise<{
+  session: AuthSession | null;
+  authStatus: AuthConfigStatus | null;
+}> {
+  let serverSession: AuthSession | null = null;
+  let authStatus: AuthConfigStatus | null = null;
+
+  try {
+    const headers: Record<string, string> = {
+      'X-Requested-With': 'LGMasterClub',
+    };
+    if (bearerToken) {
+      headers.Authorization = `Bearer ${bearerToken}`;
+    }
+
+    const res = await fetch('/api/auth/session', {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers,
+    });
+    if (res.ok) {
+      const data = (await res.json()) as {
+        session?: AuthSession | null;
+        authStatus?: AuthConfigStatus | null;
+      };
+      serverSession = data.session ?? null;
+      authStatus = data.authStatus ?? null;
+    }
+  } catch {
+    // Stay unauthenticated on transient network error
+  }
+
+  if (serverSession) {
+    return { session: serverSession, authStatus };
+  }
+
+  // Restore an active Supabase Auth session only if the user explicitly signed in previously
+  if (supabase) {
+    try {
+      const { data } = await supabase.auth.getSession();
+      const supaUser = data.session?.user;
+      if (supaUser) {
+        const metaRole =
+          supaUser.app_metadata?.role ?? supaUser.user_metadata?.role;
+        const role: AuthRole = metaRole === 'admin' ? 'admin' : 'technician';
+        const displayName =
+          (typeof supaUser.user_metadata?.display_name === 'string'
+            ? supaUser.user_metadata.display_name
+            : null) ||
+          supaUser.email?.split('@')[0] ||
+          (role === 'admin' ? 'GGear Admin' : 'Technician');
+
+        return {
+          session: {
+            role,
+            technicianId: role === 'technician' ? supaUser.id : undefined,
+            email: supaUser.email ?? undefined,
+            displayName,
+          },
+          authStatus,
+        };
+      }
+    } catch {
+      // Stay unauthenticated
+    }
+  }
+
+  return { session: null, authStatus };
+}
 
 export async function signInTechnician(params: {
   identifier: string;
   password: string;
   technicians: TechnicianProfile[];
-}): Promise<{ success: boolean; session?: AuthSession; error?: string }> {
+}): Promise<SignInResult> {
   const cleanId = params.identifier.trim();
-  const cleanPwd = params.password.trim();
+  const cleanPwd = params.password;
 
-  if (!cleanId || !cleanPwd) {
+  if (!cleanId || !cleanPwd.trim()) {
     return {
       success: false,
       error:
-        'សូមបញ្ចូលលេខទូរស័ព្ទ/លេខសម្គាល់ជាង និង ពាក្យសម្ងាត់ (Phone/ID and password required).',
+        'សូមបញ្ចូលលេខទូរស័ព្ទ/លេខសម្គាល់ជាង និង ពាក្យសម្ងាត់ (Phone/Technician ID and password are required).',
     };
   }
 
-  // Try live Supabase Auth when configured and identifier is email-formatted
-  if (supabase && cleanId.includes('@')) {
-    try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: cleanId,
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'LGMasterClub',
+      },
+      body: JSON.stringify({
+        role: 'technician',
+        identifier: cleanId,
         password: cleanPwd,
-      });
-      if (!error && data.user) {
-        const matched =
-          params.technicians.find(
-            (t) =>
-              t.username?.toLowerCase() === cleanId.split('@')[0]?.toLowerCase()
-          ) ?? params.technicians[0];
-        return {
-          success: true,
-          session: {
-            role: 'technician',
-            technicianId: matched.id,
-            email: data.user.email ?? cleanId,
-            displayName: matched.displayName,
-          },
-        };
-      }
-    } catch {
-      // Fall through to local directory lookup
+      }),
+    });
+
+    const data = (await res.json()) as SignInResult;
+
+    if (!res.ok || !data.success || !data.session) {
+      return {
+        success: false,
+        error:
+          data.error ??
+          'លេខទូរស័ព្ទ/លេខសម្គាល់ជាង ឬ ពាក្យសម្ងាត់មិនត្រឹមត្រូវទេ (Invalid phone/ID or password).',
+        setupRequired: Boolean(data.setupRequired),
+      };
     }
-  }
 
-  // Local directory match (Phone, Technician ID, or Username)
-  const normalized = cleanId.toLowerCase().replace(/\s+/g, '');
-  const matched =
-    params.technicians.find(
-      (t) =>
-        t.phone.replace(/\s+/g, '') === normalized ||
-        t.id.toLowerCase() === normalized ||
-        (t.username && t.username.toLowerCase() === normalized) ||
-        t.displayName.toLowerCase() === cleanId.toLowerCase()
-    ) ?? params.technicians[0];
+    if (supabase && data.authProvider === 'supabase' && cleanId.includes('@')) {
+      try {
+        await supabase.auth.signInWithPassword({
+          email: cleanId,
+          password: cleanPwd,
+        });
+      } catch {
+        // Server HttpOnly session cookie is already active
+      }
+    }
 
-  if (cleanPwd.length < 4) {
+    return {
+      success: true,
+      session: data.session,
+      token: data.token,
+    };
+  } catch {
     return {
       success: false,
-      error: 'ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច ៤ តួអក្សរ (Password must be at least 4 characters).',
+      error:
+        'មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេផ្ទៀងផ្ទាត់បានទេ (Unable to reach authentication server).',
     };
   }
-
-  return {
-    success: true,
-    session: {
-      role: 'technician',
-      technicianId: matched.id,
-      displayName: matched.displayName,
-    },
-  };
 }
 
 export async function signInAdmin(params: {
   emailOrUsername: string;
   password: string;
-}): Promise<{ success: boolean; session?: AuthSession; error?: string }> {
+}): Promise<SignInResult> {
   const cleanUser = params.emailOrUsername.trim();
-  const cleanPwd = params.password.trim();
+  const cleanPwd = params.password;
 
-  if (!cleanUser || !cleanPwd) {
+  if (!cleanUser || !cleanPwd.trim()) {
     return {
       success: false,
       error:
-        'សូមបញ្ចូលអ៊ីមែល/ឈ្មោះអ្នកគ្រប់គ្រង និង ពាក្យសម្ងាត់ (Email/username and password required).',
+        'សូមបញ្ចូលអ៊ីមែល/ឈ្មោះអ្នកគ្រប់គ្រង និង ពាក្យសម្ងាត់ (Email/username and password are required).',
     };
   }
 
-  if (supabase && cleanUser.includes('@')) {
-    try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: cleanUser,
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'LGMasterClub',
+      },
+      body: JSON.stringify({
+        role: 'admin',
+        identifier: cleanUser,
         password: cleanPwd,
-      });
-      if (!error && data.user) {
-        return {
-          success: true,
-          session: {
-            role: 'admin',
-            email: data.user.email ?? cleanUser,
-            displayName: 'GGear Admin',
-          },
-        };
-      }
-    } catch {
-      // Fall through to local demo fallback
-    }
-  }
+      }),
+    });
 
-  if (cleanPwd.length < 4) {
+    const data = (await res.json()) as SignInResult;
+
+    if (!res.ok || !data.success || !data.session) {
+      return {
+        success: false,
+        error:
+          data.error ??
+          'អ៊ីមែល/ឈ្មោះអ្នកគ្រប់គ្រង ឬ ពាក្យសម្ងាត់មិនត្រឹមត្រូវទេ (Invalid email/username or password).',
+        setupRequired: Boolean(data.setupRequired),
+      };
+    }
+
+    if (supabase && data.authProvider === 'supabase' && cleanUser.includes('@')) {
+      try {
+        await supabase.auth.signInWithPassword({
+          email: cleanUser,
+          password: cleanPwd,
+        });
+      } catch {
+        // Server HttpOnly session cookie is already active
+      }
+    }
+
+    return {
+      success: true,
+      session: data.session,
+      token: data.token,
+    };
+  } catch {
     return {
       success: false,
-      error: 'ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច ៤ តួអក្សរ (Password must be at least 4 characters).',
+      error:
+        'មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេផ្ទៀងផ្ទាត់បានទេ (Unable to reach authentication server).',
     };
   }
+}
 
-  return {
-    success: true,
-    session: {
-      role: 'admin',
-      email: cleanUser,
-      displayName: cleanUser.includes('@') ? cleanUser.split('@')[0] : cleanUser,
-    },
-  };
+export async function claimInitialRolePassword(params: {
+  role: AuthRole;
+  adminEmail?: string;
+  password: string;
+}): Promise<{
+  success: boolean;
+  error?: string;
+  authStatus?: AuthConfigStatus;
+}> {
+  try {
+    const res = await fetch('/api/auth/setup', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'LGMasterClub',
+      },
+      body: JSON.stringify(params),
+    });
+    const data = (await res.json()) as {
+      success?: boolean;
+      error?: string;
+      authStatus?: AuthConfigStatus;
+    };
+    if (!res.ok || !data.success) {
+      return {
+        success: false,
+        error:
+          data.error ??
+          'មិនអាចកំណត់ពាក្យសម្ងាត់ដំបូងបានទេ (Unable to save initial password).',
+      };
+    }
+    return { success: true, authStatus: data.authStatus };
+  } catch {
+    return {
+      success: false,
+      error: 'មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ (Network error).',
+    };
+  }
 }
 
 export async function signOutSession(): Promise<void> {
+  try {
+    await fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'X-Requested-With': 'LGMasterClub',
+      },
+    });
+  } catch {
+    // Ignore logout network errors
+  }
+
   if (supabase) {
     try {
       await supabase.auth.signOut();
     } catch {
-      // Ignore signout network errors in local preview
+      // Ignore signout network errors
     }
   }
 }
 
 // ============================================================================
-// Technician Operations (Synced with Shared State + Best-Effort Supabase Sync)
+// Direct Supabase CRUD: Technician Operations
 // ============================================================================
+
+export interface MutationResult<T = undefined> {
+  success: boolean;
+  error?: string;
+  data?: T;
+}
 
 export async function claimSerialNumber(
   state: ClubState,
@@ -305,10 +762,13 @@ export async function claimSerialNumber(
   success: boolean;
   error?: string;
   record?: InstallationRecord;
-  nextState?: ClubState;
+  newBalance?: number;
 }> {
-  const normalizedSerial = payload.serialNumber.trim().toUpperCase();
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
 
+  const normalizedSerial = payload.serialNumber.trim().toUpperCase();
   if (normalizedSerial.length < 6) {
     return {
       success: false,
@@ -317,10 +777,17 @@ export async function claimSerialNumber(
     };
   }
 
-  const isDuplicate = state.installations.some(
-    (item) => item.serialNumber.toUpperCase() === normalizedSerial
-  );
-  if (isDuplicate) {
+  // Check duplicate serial directly in Supabase
+  const { data: existingRows, error: dupErr } = await supabase
+    .from('installations')
+    .select('id')
+    .eq('serial_number', normalizedSerial)
+    .limit(1);
+
+  if (dupErr) {
+    return { success: false, error: `Supabase error: ${dupErr.message}` };
+  }
+  if (existingRows && existingRows.length > 0) {
     return {
       success: false,
       error: `លេខស៊េរី ${normalizedSerial} ត្រូវបានស្កេនរួចហើយ! (Serial already claimed).`,
@@ -329,58 +796,60 @@ export async function claimSerialNumber(
 
   const tech = state.technicians.find((t) => t.id === payload.technicianId);
   if (!tech) {
-    return { success: false, error: 'រកមិនឃើញគណនីជាងទេ (Technician not found).' };
+    return {
+      success: false,
+      error: 'រកមិនឃើញគណនីជាងក្នុង Supabase ទេ (Technician not found).',
+    };
   }
 
   const totalEarned = payload.basePoints + payload.bonusPoints;
 
-  const newRecord: InstallationRecord = {
-    id: `inst-${Date.now()}`,
-    technicianId: tech.id,
-    technicianName: tech.displayName,
-    modelCode: payload.modelCode,
-    modelName: payload.modelName,
-    serialNumber: normalizedSerial,
-    installedAt: formatDisplayDate(new Date()),
-    basePoints: payload.basePoints,
-    bonusPoints: payload.bonusPoints,
-    totalPoints: totalEarned,
-    status: 'verified',
-  };
+  const { data: insertedRow, error: insertErr } = await supabase
+    .from('installations')
+    .insert({
+      technician_id: tech.id,
+      model_code: payload.modelCode,
+      model_name: payload.modelName,
+      serial_number: normalizedSerial,
+      base_points: payload.basePoints,
+      bonus_points: payload.bonusPoints,
+      total_points: totalEarned,
+      status: 'verified',
+    })
+    .select()
+    .single();
 
-  if (supabase) {
-    try {
-      await supabase.from('installations').insert({
-        technician_id: tech.id,
-        model_code: payload.modelCode,
-        model_name: payload.modelName,
-        serial_number: normalizedSerial,
-        base_points: payload.basePoints,
-        bonus_points: payload.bonusPoints,
-        total_points: totalEarned,
-        status: 'verified',
-      });
-    } catch {
-      // Continue cleanly with local persistence if remote tables are not yet provisioned
-    }
+  if (insertErr || !insertedRow) {
+    return {
+      success: false,
+      error: `មិនអាចរក្សាទុកលេខស៊េរីទៅ Supabase បានទេ: ${insertErr?.message ?? 'Unknown error'}`,
+    };
   }
 
-  const nextState: ClubState = {
-    ...state,
-    installations: [newRecord, ...state.installations],
-    technicians: state.technicians.map((t) =>
-      t.id === tech.id
-        ? {
-            ...t,
-            points: t.points + totalEarned,
-            totalInstallations: t.totalInstallations + 1,
-          }
-        : t
-    ),
-  };
+  const nextPoints = tech.points + totalEarned;
+  const nextInstallCount = tech.totalInstallations + 1;
 
-  saveClubState(nextState);
-  return { success: true, record: newRecord, nextState };
+  const { error: techErr } = await supabase
+    .from('technicians')
+    .update({
+      points: nextPoints,
+      total_installations: nextInstallCount,
+    })
+    .eq('id', tech.id);
+
+  if (techErr) {
+    return {
+      success: false,
+      error: `បានកត់ត្រាលេខស៊េរី ប៉ុន្តែមិនអាចបូកពិន្ទុបានទេ: ${techErr.message}`,
+    };
+  }
+
+  const record = mapInstallationRow(
+    insertedRow as DbRow,
+    new Map([[tech.id, tech.displayName]])
+  );
+
+  return { success: true, record, newBalance: nextPoints };
 }
 
 export async function redeemReward(
@@ -394,13 +863,19 @@ export async function redeemReward(
   success: boolean;
   error?: string;
   redemption?: RedemptionRecord;
-  nextState?: ClubState;
 }> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
+
   const tech = state.technicians.find((t) => t.id === payload.technicianId);
   const reward = state.rewards.find((r) => r.id === payload.rewardId);
 
   if (!tech || !reward) {
-    return { success: false, error: 'រកមិនឃើញព័ត៌មានរង្វាន់ទេ (Reward not found).' };
+    return {
+      success: false,
+      error: 'រកមិនឃើញព័ត៌មានរង្វាន់ ឬ គណនីជាងទេ (Reward or technician not found).',
+    };
   }
   if (reward.stock <= 0) {
     return { success: false, error: 'រង្វាន់នេះអស់ស្តុកហើយ (Out of stock).' };
@@ -414,97 +889,256 @@ export async function redeemReward(
   }
 
   const referenceCode = `GGEAR-${Math.floor(10000 + Math.random() * 90000)}`;
-  const newRedemption: RedemptionRecord = {
-    id: `red-${Date.now()}`,
-    technicianId: tech.id,
-    technicianName: tech.displayName,
-    rewardId: reward.id,
-    rewardTitle: reward.titleKm,
-    pointsCost: reward.pointsCost,
-    redeemedAt: formatDisplayDate(new Date()),
-    referenceCode,
-    fulfillmentNote: payload.fulfillmentNote?.trim() || undefined,
-    status: 'pending',
-  };
 
-  if (supabase) {
-    try {
-      await supabase.from('redemptions').insert({
-        technician_id: tech.id,
-        reward_id: reward.id,
-        reward_title: reward.titleKm,
-        points_cost: reward.pointsCost,
-        reference_code: referenceCode,
-        fulfillment_note: payload.fulfillmentNote ?? null,
-        status: 'pending',
-      });
-    } catch {
-      // Local state fallback
-    }
+  const { data: insertedRow, error: insertErr } = await supabase
+    .from('redemptions')
+    .insert({
+      technician_id: tech.id,
+      reward_id: reward.id,
+      reward_title: reward.titleKm,
+      points_cost: reward.pointsCost,
+      reference_code: referenceCode,
+      fulfillment_note: payload.fulfillmentNote?.trim() || null,
+      status: 'pending',
+    })
+    .select()
+    .single();
+
+  if (insertErr || !insertedRow) {
+    return {
+      success: false,
+      error: `មិនអាចផ្ញើសំណើដោះដូរទៅ Supabase បានទេ: ${insertErr?.message ?? 'Unknown error'}`,
+    };
   }
 
-  const nextState: ClubState = {
-    ...state,
-    redemptions: [newRedemption, ...state.redemptions],
-    rewards: state.rewards.map((r) =>
-      r.id === reward.id ? { ...r, stock: Math.max(0, r.stock - 1) } : r
-    ),
-    technicians: state.technicians.map((t) =>
-      t.id === tech.id
-        ? {
-            ...t,
-            points: t.points - reward.pointsCost,
-            totalRedeemed: t.totalRedeemed + 1,
-          }
-        : t
-    ),
-  };
+  const [rewardUpdateRes, techUpdateRes] = await Promise.all([
+    supabase
+      .from('rewards')
+      .update({ stock: Math.max(0, reward.stock - 1) })
+      .eq('id', reward.id),
+    supabase
+      .from('technicians')
+      .update({
+        points: Math.max(0, tech.points - reward.pointsCost),
+        total_redeemed: tech.totalRedeemed + 1,
+      })
+      .eq('id', tech.id),
+  ]);
 
-  saveClubState(nextState);
-  return { success: true, redemption: newRedemption, nextState };
+  if (rewardUpdateRes.error || techUpdateRes.error) {
+    return {
+      success: false,
+      error: `Supabase update error: ${rewardUpdateRes.error?.message || techUpdateRes.error?.message}`,
+    };
+  }
+
+  const redemption = mapRedemptionRow(
+    insertedRow as DbRow,
+    new Map([[tech.id, tech.displayName]])
+  );
+
+  return { success: true, redemption };
 }
 
 // ============================================================================
-// Admin CMS Mutations (Immediate Live Sync to Shared State)
+// Direct Supabase CRUD: Admin CMS Operations (Zero localStorage)
 // ============================================================================
 
-export function updatePromoBannerState(
-  state: ClubState,
-  promoBanner: PromoBannerConfig
-): ClubState {
-  const nextState: ClubState = { ...state, promoBanner };
-  saveClubState(nextState);
-  return nextState;
-}
+export async function saveTrainingVideoToSupabase(payload: {
+  id?: string | null;
+  episode: number;
+  title: string;
+  duration: string;
+  youtubeUrl: string;
+  summary: string;
+}): Promise<MutationResult<TrainingVideo>> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
 
-export function upsertRacModelState(state: ClubState, model: RacModel): ClubState {
-  const exists = state.racModels.some((m) => m.id === model.id);
-  const racModels = exists
-    ? state.racModels.map((m) => (m.id === model.id ? model : m))
-    : [model, ...state.racModels];
-  const nextState: ClubState = { ...state, racModels };
-  saveClubState(nextState);
-  return nextState;
-}
-
-export function deleteRacModelState(state: ClubState, modelId: string): ClubState {
-  const nextState: ClubState = {
-    ...state,
-    racModels: state.racModels.filter((m) => m.id !== modelId),
+  const recordPayload = {
+    episode: Math.max(1, Math.round(payload.episode)),
+    title: payload.title.trim(),
+    duration: payload.duration.trim() || '15 Min',
+    youtube_url: payload.youtubeUrl.trim(),
+    summary: payload.summary.trim(),
   };
-  saveClubState(nextState);
-  return nextState;
+
+  if (payload.id) {
+    const { data, error } = await supabase
+      .from('training_videos')
+      .update(recordPayload)
+      .eq('id', payload.id)
+      .select()
+      .single();
+
+    if (error) {
+      return { success: false, error: `Supabase update error: ${error.message}` };
+    }
+    return {
+      success: true,
+      data: data ? mapTrainingVideoRow(data as DbRow) : undefined,
+    };
+  }
+
+  const { data, error } = await supabase
+    .from('training_videos')
+    .insert(recordPayload)
+    .select()
+    .single();
+
+  if (error) {
+    return { success: false, error: `Supabase insert error: ${error.message}` };
+  }
+  return {
+    success: true,
+    data: data ? mapTrainingVideoRow(data as DbRow) : undefined,
+  };
 }
 
-export function updateInstallationStatusState(
+export async function deleteTrainingVideoFromSupabase(
+  videoId: string
+): Promise<MutationResult> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
+
+  const { error } = await supabase
+    .from('training_videos')
+    .delete()
+    .eq('id', videoId);
+
+  if (error) {
+    return { success: false, error: `Supabase delete error: ${error.message}` };
+  }
+  return { success: true };
+}
+
+export async function savePromoBannerToSupabase(
+  banner: PromoBannerConfig
+): Promise<MutationResult<PromoBannerConfig>> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
+
+  const payload = {
+    badge_km: banner.badgeKm.trim(),
+    title_km: banner.titleKm.trim(),
+    subtitle_km: banner.subtitleKm.trim(),
+    date_range_km: banner.dateRangeKm.trim(),
+    multiplier_badge_km: banner.multiplierBadgeKm.trim(),
+  };
+
+  if (banner.id) {
+    const { data, error } = await supabase
+      .from('promo_banners')
+      .update(payload)
+      .eq('id', banner.id)
+      .select()
+      .single();
+
+    if (error) {
+      return { success: false, error: `Supabase update error: ${error.message}` };
+    }
+    return {
+      success: true,
+      data: data ? mapPromoBannerRow(data as DbRow) : undefined,
+    };
+  }
+
+  const { data, error } = await supabase
+    .from('promo_banners')
+    .insert(payload)
+    .select()
+    .single();
+
+  if (error) {
+    return { success: false, error: `Supabase insert error: ${error.message}` };
+  }
+  return {
+    success: true,
+    data: data ? mapPromoBannerRow(data as DbRow) : undefined,
+  };
+}
+
+export async function saveRacModelToSupabase(
+  model: Omit<RacModel, 'id'> & { id?: string | null }
+): Promise<MutationResult<RacModel>> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
+
+  const payload = {
+    code: model.code.trim().toUpperCase(),
+    name: model.name.trim(),
+    series: model.series.trim() || 'VM Series',
+    capacity: model.capacity.trim() || '1.0 HP',
+    base_points: Math.max(0, Math.min(10000, Math.round(model.basePoints))),
+    bonus_points: Math.max(0, Math.min(10000, Math.round(model.bonusPoints))),
+    serial_prefix: model.serialPrefix.trim().toUpperCase(),
+    is_double_promo: model.bonusPoints > 0,
+  };
+
+  if (model.id) {
+    const { data, error } = await supabase
+      .from('rac_models')
+      .update(payload)
+      .eq('id', model.id)
+      .select()
+      .single();
+    if (error) {
+      return { success: false, error: `Supabase update error: ${error.message}` };
+    }
+    return { success: true, data: data ? mapRacModelRow(data as DbRow) : undefined };
+  }
+
+  const { data, error } = await supabase
+    .from('rac_models')
+    .insert(payload)
+    .select()
+    .single();
+  if (error) {
+    return { success: false, error: `Supabase insert error: ${error.message}` };
+  }
+  return { success: true, data: data ? mapRacModelRow(data as DbRow) : undefined };
+}
+
+export async function deleteRacModelFromSupabase(
+  modelId: string
+): Promise<MutationResult> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
+  const { error } = await supabase.from('rac_models').delete().eq('id', modelId);
+  if (error) {
+    return { success: false, error: `Supabase delete error: ${error.message}` };
+  }
+  return { success: true };
+}
+
+export async function updateInstallationStatusInSupabase(
   state: ClubState,
   installationId: string,
   nextStatus: InstallationStatus
-): ClubState {
-  const target = state.installations.find((i) => i.id === installationId);
-  if (!target || target.status === nextStatus) return state;
+): Promise<MutationResult> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
 
-  // Adjust technician points if transitioning between verified and non-verified
+  const target = state.installations.find((i) => i.id === installationId);
+  if (!target || target.status === nextStatus) {
+    return { success: true };
+  }
+
+  const { error: instErr } = await supabase
+    .from('installations')
+    .update({ status: nextStatus })
+    .eq('id', installationId);
+
+  if (instErr) {
+    return { success: false, error: `Supabase update error: ${instErr.message}` };
+  }
+
   let pointsDelta = 0;
   let countDelta = 0;
   if (target.status !== 'verified' && nextStatus === 'verified') {
@@ -515,60 +1149,105 @@ export function updateInstallationStatusState(
     countDelta = -1;
   }
 
-  const nextState: ClubState = {
-    ...state,
-    installations: state.installations.map((i) =>
-      i.id === installationId ? { ...i, status: nextStatus } : i
-    ),
-    technicians:
-      pointsDelta === 0
-        ? state.technicians
-        : state.technicians.map((t) =>
-            t.id === target.technicianId
-              ? {
-                  ...t,
-                  points: Math.max(0, t.points + pointsDelta),
-                  totalInstallations: Math.max(0, t.totalInstallations + countDelta),
-                }
-              : t
-          ),
-  };
-  saveClubState(nextState);
-  return nextState;
+  if (pointsDelta !== 0) {
+    const tech = state.technicians.find((t) => t.id === target.technicianId);
+    if (tech) {
+      const { error: techErr } = await supabase
+        .from('technicians')
+        .update({
+          points: Math.max(0, tech.points + pointsDelta),
+          total_installations: Math.max(0, tech.totalInstallations + countDelta),
+        })
+        .eq('id', tech.id);
+      if (techErr) {
+        return { success: false, error: `Supabase technician sync error: ${techErr.message}` };
+      }
+    }
+  }
+
+  return { success: true };
 }
 
-export function upsertRewardState(state: ClubState, reward: RewardItem): ClubState {
-  const hydratedReward: RewardItem = {
-    ...reward,
-    image: reward.imageKey ? REWARD_IMAGE_MAP[reward.imageKey] : reward.image,
+export async function saveRewardToSupabase(
+  reward: Omit<RewardItem, 'id'> & { id?: string | null }
+): Promise<MutationResult<RewardItem>> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
+
+  const payload = {
+    title_km: reward.titleKm.trim(),
+    title_en: reward.titleEn.trim() || reward.titleKm.trim(),
+    description_km: reward.descriptionKm.trim(),
+    points_cost: Math.max(10, Math.min(100000, Math.round(reward.pointsCost))),
+    stock: Math.max(0, Math.min(10000, Math.round(reward.stock))),
+    category: reward.category,
+    image_key: reward.imageKey ?? null,
+    requires_detail: reward.requiresDetail ?? null,
+    detail_label_km: reward.detailLabelKm ?? null,
+    detail_placeholder: reward.detailPlaceholder ?? null,
   };
-  const exists = state.rewards.some((r) => r.id === reward.id);
-  const rewards = exists
-    ? state.rewards.map((r) => (r.id === reward.id ? hydratedReward : r))
-    : [hydratedReward, ...state.rewards];
-  const nextState: ClubState = { ...state, rewards };
-  saveClubState(nextState);
-  return nextState;
+
+  if (reward.id) {
+    const { data, error } = await supabase
+      .from('rewards')
+      .update(payload)
+      .eq('id', reward.id)
+      .select()
+      .single();
+    if (error) {
+      return { success: false, error: `Supabase update error: ${error.message}` };
+    }
+    return { success: true, data: data ? mapRewardRow(data as DbRow) : undefined };
+  }
+
+  const { data, error } = await supabase
+    .from('rewards')
+    .insert(payload)
+    .select()
+    .single();
+  if (error) {
+    return { success: false, error: `Supabase insert error: ${error.message}` };
+  }
+  return { success: true, data: data ? mapRewardRow(data as DbRow) : undefined };
 }
 
-export function deleteRewardState(state: ClubState, rewardId: string): ClubState {
-  const nextState: ClubState = {
-    ...state,
-    rewards: state.rewards.filter((r) => r.id !== rewardId),
-  };
-  saveClubState(nextState);
-  return nextState;
+export async function deleteRewardFromSupabase(
+  rewardId: string
+): Promise<MutationResult> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
+  const { error } = await supabase.from('rewards').delete().eq('id', rewardId);
+  if (error) {
+    return { success: false, error: `Supabase delete error: ${error.message}` };
+  }
+  return { success: true };
 }
 
-export function updateRedemptionStatusState(
+export async function updateRedemptionStatusInSupabase(
   state: ClubState,
   redemptionId: string,
   nextStatus: RedemptionStatus
-): ClubState {
-  const target = state.redemptions.find((r) => r.id === redemptionId);
-  if (!target || target.status === nextStatus) return state;
+): Promise<MutationResult> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
 
-  // Refund points & restore stock if transitioning into rejected
+  const target = state.redemptions.find((r) => r.id === redemptionId);
+  if (!target || target.status === nextStatus) {
+    return { success: true };
+  }
+
+  const { error: redErr } = await supabase
+    .from('redemptions')
+    .update({ status: nextStatus })
+    .eq('id', redemptionId);
+
+  if (redErr) {
+    return { success: false, error: `Supabase update error: ${redErr.message}` };
+  }
+
   let pointsRefund = 0;
   let stockDelta = 0;
   if (target.status !== 'rejected' && nextStatus === 'rejected') {
@@ -579,112 +1258,122 @@ export function updateRedemptionStatusState(
     stockDelta = -1;
   }
 
-  const nextState: ClubState = {
-    ...state,
-    redemptions: state.redemptions.map((r) =>
-      r.id === redemptionId ? { ...r, status: nextStatus } : r
-    ),
-    rewards:
-      stockDelta === 0
-        ? state.rewards
-        : state.rewards.map((rew) =>
-            rew.id === target.rewardId
-              ? { ...rew, stock: Math.max(0, rew.stock + stockDelta) }
-              : rew
-          ),
-    technicians:
-      pointsRefund === 0
-        ? state.technicians
-        : state.technicians.map((t) =>
-            t.id === target.technicianId
-              ? { ...t, points: Math.max(0, t.points + pointsRefund) }
-              : t
-          ),
+  if (stockDelta !== 0) {
+    const rew = state.rewards.find((r) => r.id === target.rewardId);
+    if (rew) {
+      await supabase
+        .from('rewards')
+        .update({ stock: Math.max(0, rew.stock + stockDelta) })
+        .eq('id', rew.id);
+    }
+  }
+
+  if (pointsRefund !== 0) {
+    const tech = state.technicians.find((t) => t.id === target.technicianId);
+    if (tech) {
+      await supabase
+        .from('technicians')
+        .update({ points: Math.max(0, tech.points + pointsRefund) })
+        .eq('id', tech.id);
+    }
+  }
+
+  return { success: true };
+}
+
+export async function saveChecklistItemToSupabase(
+  item: Omit<ChecklistItem, 'id'> & { id?: string | null }
+): Promise<MutationResult<ChecklistItem>> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
+
+  const payload = {
+    text_km: item.textKm.trim(),
+    spec_note: item.specNote.trim(),
   };
 
-  saveClubState(nextState);
-  return nextState;
+  if (item.id) {
+    const { data, error } = await supabase
+      .from('checklist_items')
+      .update(payload)
+      .eq('id', item.id)
+      .select()
+      .single();
+    if (error) {
+      return { success: false, error: `Supabase update error: ${error.message}` };
+    }
+    return {
+      success: true,
+      data: data ? mapChecklistItemRow(data as DbRow) : undefined,
+    };
+  }
+
+  const { data, error } = await supabase
+    .from('checklist_items')
+    .insert(payload)
+    .select()
+    .single();
+  if (error) {
+    return { success: false, error: `Supabase insert error: ${error.message}` };
+  }
+  return {
+    success: true,
+    data: data ? mapChecklistItemRow(data as DbRow) : undefined,
+  };
 }
 
-export function upsertChecklistItemState(
-  state: ClubState,
-  item: ChecklistItem
-): ClubState {
-  const exists = state.checklistItems.some((c) => c.id === item.id);
-  const checklistItems = exists
-    ? state.checklistItems.map((c) => (c.id === item.id ? item : c))
-    : [...state.checklistItems, item];
-  const nextState: ClubState = { ...state, checklistItems };
-  saveClubState(nextState);
-  return nextState;
-}
-
-export function deleteChecklistItemState(
-  state: ClubState,
+export async function deleteChecklistItemFromSupabase(
   itemId: string
-): ClubState {
-  const nextState: ClubState = {
-    ...state,
-    checklistItems: state.checklistItems.filter((c) => c.id !== itemId),
-  };
-  saveClubState(nextState);
-  return nextState;
+): Promise<MutationResult> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
+  const { error } = await supabase
+    .from('checklist_items')
+    .delete()
+    .eq('id', itemId);
+  if (error) {
+    return { success: false, error: `Supabase delete error: ${error.message}` };
+  }
+  return { success: true };
 }
 
-export function upsertTrainingVideoState(
-  state: ClubState,
-  video: TrainingVideo
-): ClubState {
-  const hydratedVideo: TrainingVideo = {
-    ...video,
-    coverImage: VIDEO_COVER_IMAGE,
-  };
-  const exists = state.trainingVideos.some((v) => v.id === video.id);
-  const trainingVideos = exists
-    ? state.trainingVideos.map((v) => (v.id === video.id ? hydratedVideo : v))
-    : [hydratedVideo, ...state.trainingVideos];
-  const nextState: ClubState = { ...state, trainingVideos };
-  saveClubState(nextState);
-  return nextState;
-}
-
-export function deleteTrainingVideoState(
-  state: ClubState,
-  videoId: string
-): ClubState {
-  const nextState: ClubState = {
-    ...state,
-    trainingVideos: state.trainingVideos.filter((v) => v.id !== videoId),
-  };
-  saveClubState(nextState);
-  return nextState;
-}
-
-export function updateTechnicianAccountState(
+export async function updateTechnicianAccountInSupabase(
   state: ClubState,
   technicianId: string,
   updates: { points?: number; tierName?: TechnicianTier }
-): ClubState {
-  const nextState: ClubState = {
-    ...state,
-    technicians: state.technicians.map((tech) => {
-      if (tech.id !== technicianId) return tech;
-      const nextTier = updates.tierName ?? tech.tierName;
-      const nextPoints =
-        typeof updates.points === 'number'
-          ? Math.max(0, Math.min(1000000, Math.round(updates.points)))
-          : tech.points;
-      return {
-        ...tech,
-        points: nextPoints,
-        tierName: nextTier,
-        tierLabelKm: getTierLabelKm(nextTier),
-      };
-    }),
-  };
-  saveClubState(nextState);
-  return nextState;
+): Promise<MutationResult> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
+
+  const existing = state.technicians.find((t) => t.id === technicianId);
+  const nextTier = updates.tierName ?? existing?.tierName ?? 'Silver';
+  const patch: Record<string, unknown> = {};
+
+  if (typeof updates.points === 'number') {
+    patch.points = Math.max(0, Math.min(1000000, Math.round(updates.points)));
+  }
+  if (updates.tierName) {
+    patch.tier_name = nextTier;
+    patch.tier_label_km = getTierLabelKm(nextTier);
+  }
+
+  const { error } = await supabase
+    .from('technicians')
+    .update(patch)
+    .eq('id', technicianId);
+
+  if (error) {
+    return { success: false, error: `Supabase update error: ${error.message}` };
+  }
+  return { success: true };
 }
+
+// ============================================================================
+// In-Memory Checklist Progress Helpers (Session UI State Only — No localStorage)
+// ============================================================================
 
 export function toggleChecklistForTechnicianState(
   state: ClubState,
@@ -695,28 +1384,24 @@ export function toggleChecklistForTechnicianState(
   const updated = existing.includes(itemId)
     ? existing.filter((id) => id !== itemId)
     : [...existing, itemId];
-  const nextState: ClubState = {
+  return {
     ...state,
     checkedChecklistByTech: {
       ...state.checkedChecklistByTech,
       [technicianId]: updated,
     },
   };
-  saveClubState(nextState);
-  return nextState;
 }
 
 export function resetChecklistForTechnicianState(
   state: ClubState,
   technicianId: string
 ): ClubState {
-  const nextState: ClubState = {
+  return {
     ...state,
     checkedChecklistByTech: {
       ...state.checkedChecklistByTech,
       [technicianId]: [],
     },
   };
-  saveClubState(nextState);
-  return nextState;
 }

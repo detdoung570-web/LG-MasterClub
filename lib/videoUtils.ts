@@ -23,6 +23,65 @@ const VIMEO_ID_REGEX = /^\d{4,12}$/;
 const HTML5_VIDEO_EXT_REGEX = /\.(mp4|webm|ogg|m4v)(\?.*)?$/i;
 
 /**
+ * Extracts a validated 11-character YouTube video ID from standard watch,
+ * youtu.be short links, embed, shorts, or live HTTPS URLs and converts it into
+ * https://www.youtube.com/embed/VIDEO_ID.
+ */
+export function toYouTubeEmbedUrl(rawUrl: string): {
+  videoId: string;
+  embedUrl: string;
+} | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== 'https:') {
+    return null;
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  const isYouTubeHost =
+    host === 'youtu.be' ||
+    host === 'youtube.com' ||
+    host === 'www.youtube.com' ||
+    host === 'm.youtube.com' ||
+    host === 'www.youtube-nocookie.com' ||
+    host === 'youtube-nocookie.com';
+
+  if (!isYouTubeHost) {
+    return null;
+  }
+
+  let videoId = '';
+  if (host === 'youtu.be') {
+    videoId = parsed.pathname.replace(/^\/+/, '').split('/')[0] ?? '';
+  } else if (parsed.pathname.startsWith('/embed/')) {
+    videoId = parsed.pathname.replace('/embed/', '').split('/')[0] ?? '';
+  } else if (parsed.pathname.startsWith('/shorts/')) {
+    videoId = parsed.pathname.replace('/shorts/', '').split('/')[0] ?? '';
+  } else if (parsed.pathname.startsWith('/live/')) {
+    videoId = parsed.pathname.replace('/live/', '').split('/')[0] ?? '';
+  } else {
+    videoId = parsed.searchParams.get('v') ?? '';
+  }
+
+  if (!YOUTUBE_ID_REGEX.test(videoId)) {
+    return null;
+  }
+
+  return {
+    videoId,
+    embedUrl: `https://www.youtube.com/embed/${videoId}`,
+  };
+}
+
+/**
  * Strictly parses and sanitizes a training video URL.
  * Allows only https:// YouTube, Vimeo, or direct HTML5 video URLs.
  */
@@ -48,37 +107,28 @@ export function parseSafeVideoUrl(rawUrl: string): SafeVideoSource {
   if (parsed.protocol !== 'https:') {
     return {
       kind: 'invalid',
-      reason: 'អនុញ្ញាតតែតំណភ្ជាប់ https:// ប៉ុណ្ណោះ (Only HTTPS video URLs are supported).',
+      reason:
+        'អនុញ្ញាតតែតំណភ្ជាប់ https:// ប៉ុណ្ណោះ (Only HTTPS video URLs are supported).',
     };
   }
 
   const host = parsed.hostname.toLowerCase();
 
-  // YouTube (youtube.com, youtu.be, m.youtube.com, youtube-nocookie.com)
+  // YouTube (youtube.com/watch?v=..., youtu.be/..., shorts, embed, live)
   if (
     host === 'youtu.be' ||
     host === 'youtube.com' ||
     host === 'www.youtube.com' ||
     host === 'm.youtube.com' ||
-    host === 'www.youtube-nocookie.com'
+    host === 'www.youtube-nocookie.com' ||
+    host === 'youtube-nocookie.com'
   ) {
-    let videoId = '';
-
-    if (host === 'youtu.be') {
-      videoId = parsed.pathname.replace(/^\/+/, '').split('/')[0] ?? '';
-    } else if (parsed.pathname.startsWith('/embed/')) {
-      videoId = parsed.pathname.replace('/embed/', '').split('/')[0] ?? '';
-    } else if (parsed.pathname.startsWith('/shorts/')) {
-      videoId = parsed.pathname.replace('/shorts/', '').split('/')[0] ?? '';
-    } else {
-      videoId = parsed.searchParams.get('v') ?? '';
-    }
-
-    if (YOUTUBE_ID_REGEX.test(videoId)) {
+    const yt = toYouTubeEmbedUrl(trimmed);
+    if (yt) {
       return {
         kind: 'youtube',
-        videoId,
-        embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1`,
+        videoId: yt.videoId,
+        embedUrl: yt.embedUrl,
       };
     }
 
@@ -89,7 +139,11 @@ export function parseSafeVideoUrl(rawUrl: string): SafeVideoSource {
   }
 
   // Vimeo
-  if (host === 'vimeo.com' || host === 'www.vimeo.com' || host === 'player.vimeo.com') {
+  if (
+    host === 'vimeo.com' ||
+    host === 'www.vimeo.com' ||
+    host === 'player.vimeo.com'
+  ) {
     const segments = parsed.pathname.split('/').filter(Boolean);
     const candidateId = segments[segments.length - 1] ?? '';
     if (VIMEO_ID_REGEX.test(candidateId)) {

@@ -1,15 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
-
-export interface TelegramUser {
-  id: number;
-  first_name: string;
-  last_name?: string;
-  username?: string;
-  language_code?: string;
-  photo_url?: string;
-}
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 
 interface TelegramHapticFeedback {
   impactOccurred: (style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft') => void;
@@ -19,10 +10,6 @@ interface TelegramHapticFeedback {
 
 interface TelegramWebAppInstance {
   initData: string;
-  initDataUnsafe?: {
-    user?: TelegramUser;
-    start_param?: string;
-  };
   colorScheme?: 'light' | 'dark';
   isExpanded?: boolean;
   ready: () => void;
@@ -45,14 +32,6 @@ declare global {
   }
 }
 
-const FALLBACK_TELEGRAM_USER: TelegramUser = {
-  id: 8820419,
-  first_name: 'Sokha',
-  last_name: 'Tech',
-  username: 'sokha_hvac',
-  language_code: 'km',
-};
-
 function subscribeTelegramReady(callback: () => void) {
   if (typeof window === 'undefined') return () => {};
   window.addEventListener('telegram-webapp-ready', callback);
@@ -68,6 +47,10 @@ function getServerWebApp(): TelegramWebAppInstance | null {
   return null;
 }
 
+/**
+ * Telegram Mini App UI & hardware helpers (WebView expand, haptics, native QR popup).
+ * Intentionally does NOT read initDataUnsafe.user or perform automatic authentication.
+ */
 export function useTelegram() {
   const webApp = useSyncExternalStore(
     subscribeTelegramReady,
@@ -75,9 +58,7 @@ export function useTelegram() {
     getServerWebApp
   );
 
-  // Detect authentic Telegram WebView session with initDataUnsafe.user
-  const hasTelegramUser = Boolean(webApp?.initDataUnsafe?.user?.id);
-  const isInTelegram = Boolean(webApp && (webApp.initData || hasTelegramUser));
+  const isInTelegram = Boolean(webApp && webApp.initData);
 
   useEffect(() => {
     if (!webApp) return;
@@ -92,14 +73,6 @@ export function useTelegram() {
       // Safely ignore unsupported WebApp version methods
     }
   }, [webApp, isInTelegram]);
-
-  const telegramUser: TelegramUser | null = useMemo(() => {
-    return webApp?.initDataUnsafe?.user ?? null;
-  }, [webApp]);
-
-  const user: TelegramUser = useMemo(() => {
-    return telegramUser ?? FALLBACK_TELEGRAM_USER;
-  }, [telegramUser]);
 
   const hapticImpact = useCallback(
     (style: 'light' | 'medium' | 'heavy' = 'light') => {
@@ -157,9 +130,6 @@ export function useTelegram() {
 
   return {
     webApp,
-    user,
-    telegramUser,
-    hasTelegramUser,
     isInTelegram,
     hapticImpact,
     hapticNotification,

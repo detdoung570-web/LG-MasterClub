@@ -1,41 +1,50 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ShieldCheck } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import AdminDashboard from '@/components/AdminDashboard';
 import BottomNav from '@/components/BottomNav';
 import HeaderProfile from '@/components/HeaderProfile';
 import HomeTab from '@/components/HomeTab';
-import LoginForm from '@/components/LoginForm';
+import LoginForm, { type LoginSubmitOutcome } from '@/components/LoginForm';
 import RewardsTab from '@/components/RewardsTab';
 import ScanTab from '@/components/ScanTab';
 import TechHubTab from '@/components/TechHubTab';
 import ToastStack from '@/components/ToastStack';
 import { useTelegram } from '@/hooks/useTelegram';
-import { createInitialClubState } from '@/lib/clubData';
+import { getTierLabelKm } from '@/lib/clubData';
 import {
+  claimInitialRolePassword,
   claimSerialNumber,
-  deleteChecklistItemState,
-  deleteRacModelState,
-  deleteRewardState,
-  deleteTrainingVideoState,
-  loadClubState,
+  createEmptyClubState,
+  deleteChecklistItemFromSupabase,
+  deleteRacModelFromSupabase,
+  deleteRewardFromSupabase,
+  deleteTrainingVideoFromSupabase,
+  fetchAuthSession,
+  fetchLiveClubState,
+  isSupabaseConfigured,
   redeemReward,
   resetChecklistForTechnicianState,
+  saveChecklistItemToSupabase,
+  savePromoBannerToSupabase,
+  saveRacModelToSupabase,
+  saveRewardToSupabase,
+  saveTrainingVideoToSupabase,
   signInAdmin,
   signInTechnician,
   signOutSession,
+  subscribeToClubRealtime,
   toggleChecklistForTechnicianState,
-  updateInstallationStatusState,
-  updatePromoBannerState,
-  updateRedemptionStatusState,
-  updateTechnicianAccountState,
-  upsertChecklistItemState,
-  upsertRacModelState,
-  upsertRewardState,
-  upsertTrainingVideoState,
+  updateInstallationStatusInSupabase,
+  updateRedemptionStatusInSupabase,
+  updateTechnicianAccountInSupabase,
+  type MutationResult,
 } from '@/lib/supabaseClient';
 import type {
+  AuthConfigStatus,
+  AuthRole,
   AuthSession,
   ChecklistItem,
   ClubState,
@@ -45,28 +54,40 @@ import type {
   RedemptionStatus,
   RewardItem,
   TabId,
+  TechnicianProfile,
   TechnicianTier,
   ToastMessage,
-  TrainingVideo,
 } from '@/types/club';
 
 export default function ClubApp() {
   const {
-    telegramUser,
-    hasTelegramUser,
     hapticImpact,
     hapticNotification,
     hapticSelection,
     openNativeQrScanner,
   } = useTelegram();
 
+  // Strictly live Supabase state (no localStorage fallback persistence)
   const [clubState, setClubState] = useState<ClubState>(() =>
-    createInitialClubState()
+    createEmptyClubState()
   );
-  const [session, setSession] = useState<AuthSession | null>(null);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncErrors, setSyncErrors] = useState<string[]>([]);
+
+  // Always start unauthenticated (currentUser = null) — never auto-login
+  const [currentUser, setCurrentUser] = useState<AuthSession | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [authStatus, setAuthStatus] = useState<AuthConfigStatus | null>(null);
+  const [isAdminPreviewingTech, setIsAdminPreviewingTech] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>('home');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const hasAttemptedAutoAuthRef = useRef(false);
+
+  const checkedChecklistRef = useRef<Record<string, string[]>>({});
+  const realtimeDebounceRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    checkedChecklistRef.current = clubState.checkedChecklistByTech;
+  }, [clubState.checkedChecklistByTech]);
 
   const pushToast = useCallback(
     (type: ToastMessage['type'], title: string, subtitle?: string) => {
@@ -74,7 +95,7 @@ export default function ClubApp() {
       setToasts((prev) => [...prev.slice(-2), { id, type, title, subtitle }]);
       window.setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 4000);
+      }, 4500);
     },
     []
   );
@@ -83,51 +104,89 @@ export default function ClubApp() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Hydrate persisted CMS & loyalty state on mount
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setClubState(loadClubState());
-    }, 0);
-    return () => window.clearTimeout(timer);
+  // Fetch fresh live data directly from Supabase tables
+  const refreshLiveData = useCallback(async () => {
+    setIsSyncing(true);
+    try {
+      const result = await fetchLiveClubState(checkedChecklistRef.current);
+      setClubState(result.state);
+      setSyncErrors(result.errors);
+    } finally {
+      setIsSyncing(false);
+    }
   }, []);
 
-  // Auto-authenticate when opened inside Telegram WebApp with valid initDataUnsafe.user
+  // Restore existing explicitly-authenticated session on mount + fetch live Supabase data
   useEffect(() => {
-    if (!hasTelegramUser || !telegramUser || hasAttemptedAutoAuthRef.current) {
-      return;
-    }
-    hasAttemptedAutoAuthRef.current = true;
-    const displayName = [telegramUser.first_name, telegramUser.last_name]
-      .filter(Boolean)
-      .join(' ');
-    const timer = window.setTimeout(() => {
-      setSession({
-        role: 'technician',
-        technicianId: clubState.technicians[0]?.id ?? 'tech-sokha-8820419',
-        displayName: displayName || 'Sokha Tech',
-        isTelegramAuto: true,
-      });
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [hasTelegramUser, telegramUser, clubState.technicians]);
+    let isMounted = true;
 
-  // Active technician profile synced with shared state
-  const activeTechnician = useMemo(() => {
-    const targetId = session?.technicianId;
-    const base =
-      clubState.technicians.find((t) => t.id === targetId) ??
-      clubState.technicians[0];
+    void fetchAuthSession().then(({ session, authStatus: nextStatus }) => {
+      if (!isMounted) return;
+      if (nextStatus) {
+        setAuthStatus(nextStatus);
+      }
+      if (session) {
+        setCurrentUser(session);
+      }
+    });
 
-    if (session?.isTelegramAuto && telegramUser?.first_name) {
-      return {
-        ...base,
-        displayName: [telegramUser.first_name, telegramUser.last_name]
-          .filter(Boolean)
-          .join(' '),
-      };
+    void fetchLiveClubState(checkedChecklistRef.current).then((result) => {
+      if (!isMounted) return;
+      setClubState(result.state);
+      setSyncErrors(result.errors);
+    });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Automatic Supabase Realtime subscription so Admin changes sync immediately to Telegram Mini App
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+
+    const unsubscribe = subscribeToClubRealtime(() => {
+      if (realtimeDebounceRef.current !== null) {
+        window.clearTimeout(realtimeDebounceRef.current);
+      }
+      realtimeDebounceRef.current = window.setTimeout(() => {
+        void refreshLiveData();
+      }, 250);
+    });
+
+    return () => {
+      if (realtimeDebounceRef.current !== null) {
+        window.clearTimeout(realtimeDebounceRef.current);
+      }
+      unsubscribe();
+    };
+  }, [refreshLiveData]);
+
+  // Active technician profile derived from live Supabase technicians list (safe fallback when list is empty)
+  const activeTechnician: TechnicianProfile = useMemo(() => {
+    const targetId = currentUser?.technicianId;
+    const found =
+      (targetId
+        ? clubState.technicians.find((t) => t.id === targetId)
+        : undefined) ?? clubState.technicians[0];
+
+    if (found) {
+      return found;
     }
-    return base;
-  }, [clubState.technicians, session, telegramUser]);
+
+    return {
+      id: targetId ?? 'unlinked-technician',
+      telegramId: 0,
+      phone: '',
+      displayName: currentUser?.displayName || 'Technician',
+      roleBadgeKm: 'ជាង',
+      tierName: 'Silver',
+      tierLabelKm: getTierLabelKm('Silver'),
+      points: 0,
+      totalInstallations: 0,
+      totalRedeemed: 0,
+    };
+  }, [clubState.technicians, currentUser]);
 
   const technicianInstallations = useMemo(
     () =>
@@ -152,80 +211,85 @@ export default function ClubApp() {
   const handleTechnicianSubmit = async (
     identifier: string,
     password: string
-  ): Promise<string | null> => {
+  ): Promise<LoginSubmitOutcome> => {
     const res = await signInTechnician({
       identifier,
       password,
       technicians: clubState.technicians,
     });
     if (!res.success || !res.session) {
-      return res.error ?? 'ការចូលប្រើមិនបានជោគជ័យទេ។';
+      hapticNotification('error');
+      return {
+        error:
+          res.error ??
+          'លេខទូរស័ព្ទ/លេខសម្គាល់ជាង ឬ ពាក្យសម្ងាត់មិនត្រឹមត្រូវទេ (Invalid phone/ID or password).',
+        setupRequired: res.setupRequired,
+      };
     }
     hapticNotification('success');
-    setSession(res.session);
+    setCurrentUser(res.session);
+    setAuthToken(res.token ?? null);
+    setIsAdminPreviewingTech(false);
     setActiveTab('home');
-    return null;
+    void refreshLiveData();
+    return { error: null };
   };
 
   const handleAdminSubmit = async (
     emailOrUsername: string,
     password: string
-  ): Promise<string | null> => {
+  ): Promise<LoginSubmitOutcome> => {
     const res = await signInAdmin({ emailOrUsername, password });
     if (!res.success || !res.session) {
-      return res.error ?? 'ការចូលប្រព័ន្ធគ្រប់គ្រងមិនបានជោគជ័យទេ។';
+      hapticNotification('error');
+      return {
+        error:
+          res.error ??
+          'អ៊ីមែល/ឈ្មោះអ្នកគ្រប់គ្រង ឬ ពាក្យសម្ងាត់មិនត្រឹមត្រូវទេ (Invalid email/username or password).',
+        setupRequired: res.setupRequired,
+      };
     }
     hapticNotification('success');
-    setSession(res.session);
-    return null;
+    setCurrentUser(res.session);
+    setAuthToken(res.token ?? null);
+    setIsAdminPreviewingTech(false);
+    void refreshLiveData();
+    return { error: null };
   };
 
-  const handleDemoTechnicianLogin = () => {
-    hapticImpact('light');
-    const sokha = clubState.technicians[0];
-    setSession({
-      role: 'technician',
-      technicianId: sokha.id,
-      displayName: sokha.displayName,
-    });
-    setActiveTab('home');
-    pushToast('success', 'ស្វាគមន៍ Sokha Tech!', 'ចូលប្រើកម្មវិធីជាងជោគជ័យ');
-  };
-
-  const handleDemoAdminLogin = () => {
-    hapticImpact('light');
-    setSession({
-      role: 'admin',
-      email: 'admin@ggear.com.kh',
-      displayName: 'GGear Admin',
-    });
-    pushToast('info', 'Admin CMS Ready', 'គ្រប់គ្រងទិន្នន័យកម្មវិធីជាងទាំងអស់');
-  };
-
-  const handleTelegramConfirmLogin = () => {
-    const displayName = telegramUser
-      ? [telegramUser.first_name, telegramUser.last_name].filter(Boolean).join(' ')
-      : 'Sokha Tech';
-    setSession({
-      role: 'technician',
-      technicianId: clubState.technicians[0].id,
-      displayName,
-      isTelegramAuto: true,
-    });
-    setActiveTab('home');
+  const handleClaimInitialPassword = async (params: {
+    role: AuthRole;
+    adminEmail?: string;
+    password: string;
+  }) => {
+    const res = await claimInitialRolePassword(params);
+    if (res.success && res.authStatus) {
+      setAuthStatus(res.authStatus);
+    }
+    return { success: res.success, error: res.error };
   };
 
   const handleLogout = async () => {
     hapticImpact('light');
     await signOutSession();
-    setSession(null);
+    setCurrentUser(null);
+    setAuthToken(null);
+    setIsAdminPreviewingTech(false);
+    setActiveTab('home');
+    void fetchAuthSession(null).then(({ authStatus: refreshed }) => {
+      if (refreshed) setAuthStatus(refreshed);
+    });
   };
 
-  // --- Technician App Handlers ---
+  // --- Technician App Handlers (Live Supabase Fetch on Every Tab Switch) ---
   const handleTabChange = (nextTab: TabId) => {
-    if (nextTab === activeTab) return;
+    if (nextTab === activeTab) {
+      void refreshLiveData();
+      return;
+    }
     hapticSelection();
     setActiveTab(nextTab);
+    void refreshLiveData();
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -243,21 +307,18 @@ export default function ClubApp() {
       ...payload,
     });
 
-    if (!result.success || !result.record || !result.nextState) {
+    if (!result.success || !result.record) {
       hapticNotification('error');
       return { success: false, error: result.error };
     }
 
     hapticNotification('success');
-    setClubState(result.nextState);
-    const updatedTech = result.nextState.technicians.find(
-      (t) => t.id === activeTechnician.id
-    );
+    await refreshLiveData();
 
     return {
       success: true,
       record: result.record,
-      newBalance: updatedTech?.points ?? activeTechnician.points,
+      newBalance: result.newBalance ?? activeTechnician.points,
     };
   };
 
@@ -270,13 +331,13 @@ export default function ClubApp() {
       ...payload,
     });
 
-    if (!result.success || !result.redemption || !result.nextState) {
+    if (!result.success || !result.redemption) {
       hapticNotification('error');
       return { success: false, error: result.error };
     }
 
     hapticNotification('success');
-    setClubState(result.nextState);
+    await refreshLiveData();
     pushToast(
       'success',
       'ដោះដូររង្វាន់ជោគជ័យ! (Request Sent)',
@@ -298,49 +359,104 @@ export default function ClubApp() {
     );
   };
 
-  // --- Admin CMS Handlers ---
-  const handleUpdatePromoBanner = (banner: PromoBannerConfig) => {
-    setClubState((prev) => updatePromoBannerState(prev, banner));
-    pushToast('success', 'បានរក្សាទុកប្រូម៉ូសិន!', 'Promo banner updated live');
+  // --- Admin CMS Handlers (Direct Supabase CRUD) ---
+  const handleUpdatePromoBanner = async (
+    banner: PromoBannerConfig
+  ): Promise<MutationResult> => {
+    const res = await savePromoBannerToSupabase(banner);
+    if (!res.success) {
+      pushToast('error', 'មិនអាចរក្សាទុកប្រូម៉ូសិនបានទេ', res.error);
+      return { success: false, error: res.error };
+    }
+    await refreshLiveData();
+    pushToast('success', 'បានរក្សាទុកប្រូម៉ូសិនទៅ Supabase!', 'Synced live');
+    return { success: true };
   };
 
-  const handleUpsertRacModel = (model: RacModel) => {
-    setClubState((prev) => upsertRacModelState(prev, model));
-    pushToast('success', 'បានរក្សាទុកម៉ូដែល RAC!', model.code);
+  const handleUpsertRacModel = async (
+    model: Omit<RacModel, 'id'> & { id?: string | null }
+  ): Promise<MutationResult> => {
+    const res = await saveRacModelToSupabase(model);
+    if (!res.success) {
+      pushToast('error', 'មិនអាចរក្សាទុកម៉ូដែល RAC បានទេ', res.error);
+      return { success: false, error: res.error };
+    }
+    await refreshLiveData();
+    pushToast('success', 'បានរក្សាទុកម៉ូដែល RAC ទៅ Supabase!', model.code);
+    return { success: true };
   };
 
-  const handleDeleteRacModel = (modelId: string) => {
-    setClubState((prev) => deleteRacModelState(prev, modelId));
-    pushToast('info', 'បានលុបម៉ូដែល RAC');
+  const handleDeleteRacModel = async (modelId: string): Promise<MutationResult> => {
+    const res = await deleteRacModelFromSupabase(modelId);
+    if (!res.success) {
+      pushToast('error', 'មិនអាចលុបម៉ូដែល RAC បានទេ', res.error);
+      return { success: false, error: res.error };
+    }
+    await refreshLiveData();
+    pushToast('info', 'បានលុបម៉ូដែល RAC ចេញពី Supabase');
+    return { success: true };
   };
 
-  const handleUpdateInstallationStatus = (
+  const handleUpdateInstallationStatus = async (
     installationId: string,
     status: InstallationStatus
-  ) => {
-    setClubState((prev) =>
-      updateInstallationStatusState(prev, installationId, status)
+  ): Promise<MutationResult> => {
+    const res = await updateInstallationStatusInSupabase(
+      clubState,
+      installationId,
+      status
     );
-    pushToast('success', 'បានធ្វើបច្ចុប្បន្នភាពស្ថានភាពលេខស៊េរី', `Status: ${status}`);
+    if (!res.success) {
+      pushToast('error', 'មិនអាចធ្វើបច្ចុប្បន្នភាពលេខស៊េរីបានទេ', res.error);
+      return { success: false, error: res.error };
+    }
+    await refreshLiveData();
+    pushToast(
+      'success',
+      'បានធ្វើបច្ចុប្បន្នភាពស្ថានភាពលេខស៊េរី',
+      `Status: ${status}`
+    );
+    return { success: true };
   };
 
-  const handleUpsertReward = (reward: RewardItem) => {
-    setClubState((prev) => upsertRewardState(prev, reward));
-    pushToast('success', 'បានរក្សាទុករង្វាន់!', reward.titleKm);
+  const handleUpsertReward = async (
+    reward: Omit<RewardItem, 'id'> & { id?: string | null }
+  ): Promise<MutationResult> => {
+    const res = await saveRewardToSupabase(reward);
+    if (!res.success) {
+      pushToast('error', 'មិនអាចរក្សាទុករង្វាន់បានទេ', res.error);
+      return { success: false, error: res.error };
+    }
+    await refreshLiveData();
+    pushToast('success', 'បានរក្សាទុករង្វាន់ទៅ Supabase!', reward.titleKm);
+    return { success: true };
   };
 
-  const handleDeleteReward = (rewardId: string) => {
-    setClubState((prev) => deleteRewardState(prev, rewardId));
-    pushToast('info', 'បានលុបរង្វាន់ចេញពីបញ្ជី');
+  const handleDeleteReward = async (rewardId: string): Promise<MutationResult> => {
+    const res = await deleteRewardFromSupabase(rewardId);
+    if (!res.success) {
+      pushToast('error', 'មិនអាចលុបរង្វាន់បានទេ', res.error);
+      return { success: false, error: res.error };
+    }
+    await refreshLiveData();
+    pushToast('info', 'បានលុបរង្វាន់ចេញពី Supabase');
+    return { success: true };
   };
 
-  const handleUpdateRedemptionStatus = (
+  const handleUpdateRedemptionStatus = async (
     redemptionId: string,
     status: RedemptionStatus
-  ) => {
-    setClubState((prev) =>
-      updateRedemptionStatusState(prev, redemptionId, status)
+  ): Promise<MutationResult> => {
+    const res = await updateRedemptionStatusInSupabase(
+      clubState,
+      redemptionId,
+      status
     );
+    if (!res.success) {
+      pushToast('error', 'មិនអាចធ្វើបច្ចុប្បន្នភាពសំណើដោះដូរបានទេ', res.error);
+      return { success: false, error: res.error };
+    }
+    await refreshLiveData();
     pushToast(
       'success',
       status === 'approved'
@@ -348,62 +464,112 @@ export default function ClubApp() {
         : 'បានបដិសេធសំណើ និង សងពិន្ទុវិញ',
       `Status: ${status}`
     );
+    return { success: true };
   };
 
-  const handleUpsertChecklistItem = (item: ChecklistItem) => {
-    setClubState((prev) => upsertChecklistItemState(prev, item));
-    pushToast('success', 'បានរក្សាទុកបញ្ជីត្រួតពិនិត្យ R32');
+  const handleUpsertChecklistItem = async (
+    item: Omit<ChecklistItem, 'id'> & { id?: string | null }
+  ): Promise<MutationResult> => {
+    const res = await saveChecklistItemToSupabase(item);
+    if (!res.success) {
+      pushToast('error', 'មិនអាចរក្សាទុកបញ្ជីត្រួតពិនិត្យបានទេ', res.error);
+      return { success: false, error: res.error };
+    }
+    await refreshLiveData();
+    pushToast('success', 'បានរក្សាទុកបញ្ជីត្រួតពិនិត្យ R32 ទៅ Supabase');
+    return { success: true };
   };
 
-  const handleDeleteChecklistItem = (itemId: string) => {
-    setClubState((prev) => deleteChecklistItemState(prev, itemId));
-    pushToast('info', 'បានលុបចំណុចត្រួតពិនិត្យ');
+  const handleDeleteChecklistItem = async (
+    itemId: string
+  ): Promise<MutationResult> => {
+    const res = await deleteChecklistItemFromSupabase(itemId);
+    if (!res.success) {
+      pushToast('error', 'មិនអាចលុបចំណុចត្រួតពិនិត្យបានទេ', res.error);
+      return { success: false, error: res.error };
+    }
+    await refreshLiveData();
+    pushToast('info', 'បានលុបចំណុចត្រួតពិនិត្យចេញពី Supabase');
+    return { success: true };
   };
 
-  const handleUpsertTrainingVideo = (video: TrainingVideo) => {
-    setClubState((prev) => upsertTrainingVideoState(prev, video));
-    pushToast('success', 'បានរក្សាទុកវីដេអូបង្រៀន!', video.titleKm);
+  const handleUpsertTrainingVideo = async (payload: {
+    id?: string | null;
+    episode: number;
+    title: string;
+    duration: string;
+    youtubeUrl: string;
+    summary: string;
+  }): Promise<MutationResult> => {
+    const res = await saveTrainingVideoToSupabase(payload);
+    if (!res.success) {
+      pushToast('error', 'Supabase training_videos Error', res.error);
+      return { success: false, error: res.error };
+    }
+    await refreshLiveData();
+    pushToast('success', 'បានរក្សាទុកវីដេអូទៅ Supabase!', payload.title);
+    return { success: true };
   };
 
-  const handleDeleteTrainingVideo = (videoId: string) => {
-    setClubState((prev) => deleteTrainingVideoState(prev, videoId));
-    pushToast('info', 'បានលុបវីដេអូបង្រៀន');
+  const handleDeleteTrainingVideo = async (
+    videoId: string
+  ): Promise<MutationResult> => {
+    const res = await deleteTrainingVideoFromSupabase(videoId);
+    if (!res.success) {
+      pushToast('error', 'Supabase Delete Video Error', res.error);
+      return { success: false, error: res.error };
+    }
+    await refreshLiveData();
+    pushToast('info', 'បានលុបវីដេអូចេញពី Supabase');
+    return { success: true };
   };
 
-  const handleUpdateTechnician = (
+  const handleUpdateTechnician = async (
     technicianId: string,
     updates: { points?: number; tierName?: TechnicianTier }
-  ) => {
-    setClubState((prev) =>
-      updateTechnicianAccountState(prev, technicianId, updates)
+  ): Promise<MutationResult> => {
+    const res = await updateTechnicianAccountInSupabase(
+      clubState,
+      technicianId,
+      updates
     );
-    pushToast('success', 'បានធ្វើបច្ចុប្បន្នភាពគណនីជាង');
+    if (!res.success) {
+      pushToast('error', 'មិនអាចធ្វើបច្ចុប្បន្នភាពគណនីជាងបានទេ', res.error);
+      return { success: false, error: res.error };
+    }
+    await refreshLiveData();
+    pushToast('success', 'បានធ្វើបច្ចុប្បន្នភាពគណនីជាងក្នុង Supabase');
+    return { success: true };
   };
 
+  void authToken;
+
   // --- Render Views ---
-  if (!session) {
+  if (!currentUser) {
     return (
       <>
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
         <LoginForm
-          telegramUser={telegramUser}
+          authStatus={authStatus}
           onTechnicianSubmit={handleTechnicianSubmit}
           onAdminSubmit={handleAdminSubmit}
-          onDemoTechnicianLogin={handleDemoTechnicianLogin}
-          onDemoAdminLogin={handleDemoAdminLogin}
-          onTelegramConfirmLogin={handleTelegramConfirmLogin}
+          onClaimInitialPassword={handleClaimInitialPassword}
         />
       </>
     );
   }
 
-  if (session.role === 'admin') {
+  if (currentUser.role === 'admin' && !isAdminPreviewingTech) {
     return (
       <>
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
         <AdminDashboard
-          session={session}
+          session={currentUser}
           state={clubState}
+          isSupabaseConfigured={isSupabaseConfigured}
+          isSyncing={isSyncing}
+          syncErrors={syncErrors}
+          onRefreshData={refreshLiveData}
           onUpdatePromoBanner={handleUpdatePromoBanner}
           onUpsertRacModel={handleUpsertRacModel}
           onDeleteRacModel={handleDeleteRacModel}
@@ -416,7 +582,12 @@ export default function ClubApp() {
           onUpsertTrainingVideo={handleUpsertTrainingVideo}
           onDeleteTrainingVideo={handleDeleteTrainingVideo}
           onUpdateTechnician={handleUpdateTechnician}
-          onSwitchToTechnicianView={handleDemoTechnicianLogin}
+          onSwitchToTechnicianView={() => {
+            hapticImpact('light');
+            setIsAdminPreviewingTech(true);
+            setActiveTab('home');
+            void refreshLiveData();
+          }}
           onLogout={handleLogout}
         />
       </>
@@ -428,7 +599,31 @@ export default function ClubApp() {
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
 
       <div className="max-w-md mx-auto min-h-screen flex flex-col bg-[#0B1120] border-x border-slate-800 shadow-2xl shadow-black/60">
-        <HeaderProfile profile={activeTechnician} onLogout={handleLogout} />
+        {currentUser.role === 'admin' && isAdminPreviewingTech && (
+          <div className="px-4 py-2 bg-[#2B121B] border-b border-[#E11D48]/40 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-rose-200">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#E11D48] shrink-0" />
+              <span>Admin Preview Mode</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setIsAdminPreviewingTech(false);
+                void refreshLiveData();
+              }}
+              className="px-2.5 py-1 rounded-lg bg-[#E11D48] hover:brightness-110 text-[11px] font-bold text-white transition-colors"
+            >
+              ត្រឡប់ទៅ Admin CMS
+            </button>
+          </div>
+        )}
+
+        <HeaderProfile
+          profile={activeTechnician}
+          isSyncing={isSyncing}
+          onRefresh={() => void refreshLiveData()}
+          onLogout={handleLogout}
+        />
 
         <main className="flex-1 px-4 pt-4 pb-24">
           <AnimatePresence mode="wait" initial={false}>
@@ -479,6 +674,7 @@ export default function ClubApp() {
                   onToggleChecklist={handleToggleChecklist}
                   onResetChecklist={handleResetChecklist}
                   trainingVideos={clubState.trainingVideos}
+                  isSyncing={isSyncing}
                   onHapticSelection={hapticSelection}
                 />
               )}

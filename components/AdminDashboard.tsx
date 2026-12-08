@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import {
   AirVent,
   AlertCircle,
+  AlertTriangle,
   Award,
   CheckCircle2,
   ClipboardCheck,
@@ -11,8 +12,10 @@ import {
   Edit3,
   Gift,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Plus,
+  RefreshCw,
   Save,
   Search,
   ShieldCheck,
@@ -23,6 +26,7 @@ import {
   Video,
   XCircle,
 } from 'lucide-react';
+import type { MutationResult } from '@/lib/supabaseClient';
 import { parseSafeVideoUrl } from '@/lib/videoUtils';
 import type {
   AdminTabId,
@@ -41,27 +45,44 @@ import type {
 interface AdminDashboardProps {
   session: AuthSession;
   state: ClubState;
-  onUpdatePromoBanner: (banner: PromoBannerConfig) => void;
-  onUpsertRacModel: (model: RacModel) => void;
-  onDeleteRacModel: (modelId: string) => void;
+  isSupabaseConfigured: boolean;
+  isSyncing: boolean;
+  syncErrors: string[];
+  onRefreshData: () => Promise<void>;
+  onUpdatePromoBanner: (banner: PromoBannerConfig) => Promise<MutationResult>;
+  onUpsertRacModel: (
+    model: Omit<RacModel, 'id'> & { id?: string | null }
+  ) => Promise<MutationResult>;
+  onDeleteRacModel: (modelId: string) => Promise<MutationResult>;
   onUpdateInstallationStatus: (
     installationId: string,
     status: InstallationStatus
-  ) => void;
-  onUpsertReward: (reward: RewardItem) => void;
-  onDeleteReward: (rewardId: string) => void;
+  ) => Promise<MutationResult>;
+  onUpsertReward: (
+    reward: Omit<RewardItem, 'id'> & { id?: string | null }
+  ) => Promise<MutationResult>;
+  onDeleteReward: (rewardId: string) => Promise<MutationResult>;
   onUpdateRedemptionStatus: (
     redemptionId: string,
     status: RedemptionStatus
-  ) => void;
-  onUpsertChecklistItem: (item: ChecklistItem) => void;
-  onDeleteChecklistItem: (itemId: string) => void;
-  onUpsertTrainingVideo: (video: TrainingVideo) => void;
-  onDeleteTrainingVideo: (videoId: string) => void;
+  ) => Promise<MutationResult>;
+  onUpsertChecklistItem: (
+    item: Omit<ChecklistItem, 'id'> & { id?: string | null }
+  ) => Promise<MutationResult>;
+  onDeleteChecklistItem: (itemId: string) => Promise<MutationResult>;
+  onUpsertTrainingVideo: (payload: {
+    id?: string | null;
+    episode: number;
+    title: string;
+    duration: string;
+    youtubeUrl: string;
+    summary: string;
+  }) => Promise<MutationResult>;
+  onDeleteTrainingVideo: (videoId: string) => Promise<MutationResult>;
   onUpdateTechnician: (
     technicianId: string,
     updates: { points?: number; tierName?: TechnicianTier }
-  ) => void;
+  ) => Promise<MutationResult>;
   onSwitchToTechnicianView: () => void;
   onLogout: () => void;
 }
@@ -107,6 +128,10 @@ const ADMIN_TABS: {
 export default function AdminDashboard({
   session,
   state,
+  isSupabaseConfigured,
+  isSyncing,
+  syncErrors,
+  onRefreshData,
   onUpdatePromoBanner,
   onUpsertRacModel,
   onDeleteRacModel,
@@ -125,9 +150,10 @@ export default function AdminDashboard({
   const [activeTab, setActiveTab] = useState<AdminTabId>('promo');
 
   // --- Tab 1: Promo Banner Form State ---
-  const [promoForm, setPromoForm] = useState<PromoBannerConfig>(
-    state.promoBanner
-  );
+  const [promoDraft, setPromoDraft] = useState<PromoBannerConfig | null>(null);
+  const promoForm = promoDraft ?? state.promoBanner;
+  const setPromoForm = (next: PromoBannerConfig) => setPromoDraft(next);
+  const [isSavingPromo, setIsSavingPromo] = useState(false);
 
   // --- Tab 2: RAC Models & Serials State ---
   const [editingModelId, setEditingModelId] = useState<string | null>(null);
@@ -139,6 +165,7 @@ export default function AdminDashboard({
   const [modelBonusPts, setModelBonusPts] = useState('150');
   const [modelPrefix, setModelPrefix] = useState('LG-VM');
   const [serialQuery, setSerialQuery] = useState('');
+  const [isSavingModel, setIsSavingModel] = useState(false);
 
   // --- Tab 3: Rewards & Redemptions State ---
   const [editingRewardId, setEditingRewardId] = useState<string | null>(null);
@@ -147,24 +174,37 @@ export default function AdminDashboard({
   const [rewPoints, setRewPoints] = useState('300');
   const [rewStock, setRewStock] = useState('25');
   const [rewCategory, setRewCategory] = useState<'apparel' | 'voucher' | 'gear'>('gear');
+  const [isSavingReward, setIsSavingReward] = useState(false);
 
   // --- Tab 4: Checklist & Video CMS State ---
   const [editingCheckId, setEditingCheckId] = useState<string | null>(null);
   const [checkTextKm, setCheckTextKm] = useState('');
   const [checkSpecNote, setCheckSpecNote] = useState('');
+  const [isSavingChecklist, setIsSavingChecklist] = useState(false);
 
   const [editingVideoId, setEditingVideoId] = useState<string | null>(null);
-  const [vidEpisode, setVidEpisode] = useState('6');
+  const [vidEpisode, setVidEpisode] = useState('1');
   const [vidTitleKm, setVidTitleKm] = useState('');
   const [vidDuration, setVidDuration] = useState('15 Min');
   const [vidCategory, setVidCategory] = useState('Technical Video');
   const [vidSummaryKm, setVidSummaryKm] = useState('');
   const [vidUrl, setVidUrl] = useState('');
   const [vidUrlError, setVidUrlError] = useState<string | null>(null);
+  const [isSavingVideo, setIsSavingVideo] = useState(false);
+  const [deletingVideoId, setDeletingVideoId] = useState<string | null>(null);
+  const [videoAlert, setVideoAlert] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
 
   // --- Tab 5: Technicians Management State ---
   const [techSearch, setTechSearch] = useState('');
   const [pointsDrafts, setPointsDrafts] = useState<Record<string, string>>({});
+
+  const handleSelectAdminTab = (nextTab: AdminTabId) => {
+    setActiveTab(nextTab);
+    void onRefreshData();
+  };
 
   // KPI metrics
   const pendingRedemptionsCount = useMemo(
@@ -199,16 +239,21 @@ export default function AdminDashboard({
   }, [state.technicians, techSearch]);
 
   // --- Handlers: Tab 1 ---
-  const handleSavePromo = (e: React.FormEvent) => {
+  const handleSavePromo = async (e: React.FormEvent) => {
     e.preventDefault();
-    onUpdatePromoBanner({
-      badgeKm: promoForm.badgeKm.trim() || state.promoBanner.badgeKm,
-      titleKm: promoForm.titleKm.trim() || state.promoBanner.titleKm,
-      subtitleKm: promoForm.subtitleKm.trim() || state.promoBanner.subtitleKm,
-      dateRangeKm: promoForm.dateRangeKm.trim() || state.promoBanner.dateRangeKm,
-      multiplierBadgeKm:
-        promoForm.multiplierBadgeKm.trim() || state.promoBanner.multiplierBadgeKm,
+    setIsSavingPromo(true);
+    const res = await onUpdatePromoBanner({
+      id: promoForm.id,
+      badgeKm: promoForm.badgeKm.trim(),
+      titleKm: promoForm.titleKm.trim(),
+      subtitleKm: promoForm.subtitleKm.trim(),
+      dateRangeKm: promoForm.dateRangeKm.trim(),
+      multiplierBadgeKm: promoForm.multiplierBadgeKm.trim(),
     });
+    setIsSavingPromo(false);
+    if (res.success) {
+      setPromoDraft(null);
+    }
   };
 
   // --- Handlers: Tab 2 ---
@@ -234,7 +279,7 @@ export default function AdminDashboard({
     setModelPrefix(model.serialPrefix);
   };
 
-  const handleSaveModel = (e: React.FormEvent) => {
+  const handleSaveModel = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanCode = modelCode.trim().toUpperCase();
     const cleanName = modelName.trim();
@@ -243,8 +288,9 @@ export default function AdminDashboard({
     const basePoints = Math.max(0, Math.min(10000, Number(modelBasePts) || 0));
     const bonusPoints = Math.max(0, Math.min(10000, Number(modelBonusPts) || 0));
 
-    onUpsertRacModel({
-      id: editingModelId ?? `mdl-${Date.now()}`,
+    setIsSavingModel(true);
+    const res = await onUpsertRacModel({
+      id: editingModelId,
       code: cleanCode,
       name: cleanName,
       series: modelSeries.trim() || 'VM Series',
@@ -254,7 +300,10 @@ export default function AdminDashboard({
       serialPrefix: modelPrefix.trim().toUpperCase() || `LG-${cleanCode.slice(0, 6)}`,
       isDoublePromo: bonusPoints > 0,
     });
-    resetModelForm();
+    setIsSavingModel(false);
+    if (res.success) {
+      resetModelForm();
+    }
   };
 
   // --- Handlers: Tab 3 ---
@@ -276,15 +325,16 @@ export default function AdminDashboard({
     setRewCategory(reward.category);
   };
 
-  const handleSaveReward = (e: React.FormEvent) => {
+  const handleSaveReward = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!rewTitleKm.trim()) return;
     const existing = editingRewardId
       ? state.rewards.find((r) => r.id === editingRewardId)
       : undefined;
 
-    onUpsertReward({
-      id: editingRewardId ?? `rew-${Date.now()}`,
+    setIsSavingReward(true);
+    const res = await onUpsertReward({
+      id: editingRewardId,
       titleKm: rewTitleKm.trim(),
       titleEn: existing?.titleEn ?? rewTitleKm.trim(),
       descriptionKm: rewDescKm.trim() || 'រង្វាន់ផ្លូវការ LG Master Installation Club',
@@ -297,7 +347,10 @@ export default function AdminDashboard({
       detailLabelKm: existing?.detailLabelKm,
       detailPlaceholder: existing?.detailPlaceholder,
     });
-    resetRewardForm();
+    setIsSavingReward(false);
+    if (res.success) {
+      resetRewardForm();
+    }
   };
 
   // --- Handlers: Tab 4 ---
@@ -313,20 +366,24 @@ export default function AdminDashboard({
     setCheckSpecNote(item.specNote);
   };
 
-  const handleSaveChecklist = (e: React.FormEvent) => {
+  const handleSaveChecklist = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!checkTextKm.trim()) return;
-    onUpsertChecklistItem({
-      id: editingCheckId ?? `chk-${Date.now()}`,
+    setIsSavingChecklist(true);
+    const res = await onUpsertChecklistItem({
+      id: editingCheckId,
       textKm: checkTextKm.trim(),
       specNote: checkSpecNote.trim() || 'LG R32 Installation Standard',
     });
-    resetChecklistForm();
+    setIsSavingChecklist(false);
+    if (res.success) {
+      resetChecklistForm();
+    }
   };
 
   const resetVideoForm = () => {
     setEditingVideoId(null);
-    setVidEpisode(String(state.trainingVideos.length + 3));
+    setVidEpisode(String(state.trainingVideos.length + 1));
     setVidTitleKm('');
     setVidDuration('15 Min');
     setVidCategory('Technical Video');
@@ -344,11 +401,13 @@ export default function AdminDashboard({
     setVidSummaryKm(video.summaryKm);
     setVidUrl(video.videoUrl);
     setVidUrlError(null);
+    setVideoAlert(null);
   };
 
-  const handleSaveVideo = (e: React.FormEvent) => {
+  const handleSaveVideo = async (e: React.FormEvent) => {
     e.preventDefault();
     setVidUrlError(null);
+    setVideoAlert(null);
     if (!vidTitleKm.trim()) return;
 
     const validated = parseSafeVideoUrl(vidUrl);
@@ -357,17 +416,60 @@ export default function AdminDashboard({
       return;
     }
 
-    onUpsertTrainingVideo({
-      id: editingVideoId ?? `vid-${Date.now()}`,
-      season: 1,
-      episodeNumber: Math.max(1, Number(vidEpisode) || 1),
-      titleKm: vidTitleKm.trim(),
-      durationLabel: vidDuration.trim() || '15 Min',
-      categoryLabel: vidCategory.trim() || 'Technical Video',
-      summaryKm: vidSummaryKm.trim(),
-      videoUrl: vidUrl.trim(),
+    const isUpdate = Boolean(editingVideoId);
+    setIsSavingVideo(true);
+    const res = await onUpsertTrainingVideo({
+      id: editingVideoId,
+      episode: Math.max(1, Number(vidEpisode) || 1),
+      title: vidTitleKm.trim(),
+      duration: vidDuration.trim() || '15 Min',
+      youtubeUrl: vidUrl.trim(),
+      summary: vidSummaryKm.trim(),
+    });
+    setIsSavingVideo(false);
+
+    if (!res.success) {
+      setVideoAlert({
+        type: 'error',
+        message:
+          res.error ??
+          'មិនអាចរក្សាទុកវីដេអូទៅ Supabase បានទេ (Failed to save video to Supabase).',
+      });
+      return;
+    }
+
+    setVideoAlert({
+      type: 'success',
+      message: isUpdate
+        ? 'បានកែប្រែវីដេអូក្នុង Supabase ដោយជោគជ័យ! (Updated in Supabase training_videos)'
+        : 'បានបន្ថែមវីដេអូថ្មីទៅ Supabase ដោយជោគជ័យ! (Inserted into Supabase training_videos)',
     });
     resetVideoForm();
+  };
+
+  const handleDeleteVideo = async (videoId: string) => {
+    setVideoAlert(null);
+    setDeletingVideoId(videoId);
+    const res = await onDeleteTrainingVideo(videoId);
+    setDeletingVideoId(null);
+
+    if (!res.success) {
+      setVideoAlert({
+        type: 'error',
+        message:
+          res.error ??
+          'មិនអាចលុបវីដេអូចេញពី Supabase បានទេ (Failed to delete video from Supabase).',
+      });
+      return;
+    }
+
+    if (editingVideoId === videoId) {
+      resetVideoForm();
+    }
+    setVideoAlert({
+      type: 'success',
+      message: 'បានលុបវីដេអូចេញពី Supabase ដោយជោគជ័យ! (Deleted from Supabase training_videos)',
+    });
   };
 
   return (
@@ -392,6 +494,23 @@ export default function AdminDashboard({
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
+              onClick={() => void onRefreshData()}
+              disabled={isSyncing}
+              title="ធ្វើបច្ចុប្បន្នភាពទិន្នន័យពី Supabase (Refresh Live Data)"
+              className="min-h-[40px] px-3 py-2 rounded-xl bg-[#151E32] hover:bg-[#1C2842] border border-[#1E293B] text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`w-4 h-4 text-emerald-400 shrink-0 ${
+                  isSyncing ? 'animate-spin' : ''
+                }`}
+              />
+              <span className="hidden md:inline">
+                {isSyncing ? 'កំពុងផ្ទុក...' : 'ធ្វើបច្ចុប្បន្នភាព'}
+              </span>
+            </button>
+
+            <button
+              type="button"
               onClick={onSwitchToTechnicianView}
               className="min-h-[40px] px-3 py-2 rounded-xl bg-[#151E32] hover:bg-[#1C2842] border border-[#1E293B] text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
@@ -413,6 +532,52 @@ export default function AdminDashboard({
       </header>
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        {/* Missing Supabase Environment Keys Warning Banner */}
+        {!isSupabaseConfigured && (
+          <div
+            role="alert"
+            className="rounded-2xl bg-amber-950/60 border border-amber-500/50 p-4 flex items-start gap-3"
+          >
+            <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+            <div className="space-y-1 text-xs">
+              <p className="font-bold text-amber-200">
+                មិនទាន់បានកំណត់ Supabase Environment Keys ទេ (Supabase Keys Missing)
+              </p>
+              <p className="text-amber-100/85 leading-relaxed">
+                សូមបន្ថែម{' '}
+                <code className="px-1.5 py-0.5 rounded bg-black/40 font-mono text-amber-200">
+                  NEXT_PUBLIC_SUPABASE_URL
+                </code>{' '}
+                និង{' '}
+                <code className="px-1.5 py-0.5 rounded bg-black/40 font-mono text-amber-200">
+                  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+                </code>{' '}
+                (ឬ <code className="px-1 py-0.5 rounded bg-black/40 font-mono text-amber-200">VITE_SUPABASE_*</code>) នៅក្នុង Environment Variables / Secrets ដើម្បីភ្ជាប់ទិន្នន័យផ្ទាល់ និង Realtime Sync ជាមួយ Telegram Mini App។
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Live Supabase Query Errors Banner */}
+        {isSupabaseConfigured && syncErrors.length > 0 && (
+          <div
+            role="alert"
+            className="rounded-2xl bg-[#2B121B] border border-[#E11D48]/50 p-4 flex items-start gap-3"
+          >
+            <AlertCircle className="w-5 h-5 text-[#E11D48] shrink-0 mt-0.5" />
+            <div className="space-y-1 text-xs min-w-0">
+              <p className="font-bold text-rose-200">
+                មានបញ្ហាក្នុងការទាញទិន្នន័យពី Supabase (Supabase Sync Error)
+              </p>
+              <ul className="list-disc pl-4 space-y-0.5 text-rose-100/85 font-mono text-[11px] break-all">
+                {syncErrors.map((err, idx) => (
+                  <li key={idx}>{err}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+
         {/* Summary KPI Strip */}
         <section
           aria-label="Platform summary KPIs"
@@ -456,7 +621,7 @@ export default function AdminDashboard({
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => handleSelectAdminTab(tab.id)}
                 className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 border transition-colors ${
                   active
                     ? 'bg-[#E11D48] border-[#E11D48] text-white'
@@ -481,7 +646,7 @@ export default function AdminDashboard({
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => handleSelectAdminTab(tab.id)}
                   className={`w-full text-left min-h-[46px] px-3 py-2.5 rounded-xl flex items-center gap-3 transition-colors ${
                     active
                       ? 'bg-[#A50034]/25 border border-[#E11D48]/50 text-white'
@@ -605,10 +770,19 @@ export default function AdminDashboard({
 
                   <button
                     type="submit"
-                    className="w-full min-h-[46px] rounded-xl bg-gradient-to-r from-[#A50034] to-[#E11D48] hover:brightness-110 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-all"
+                    disabled={isSavingPromo || !isSupabaseConfigured}
+                    className="w-full min-h-[46px] rounded-xl bg-gradient-to-r from-[#A50034] to-[#E11D48] hover:brightness-110 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60"
                   >
-                    <Save className="w-4 h-4" />
-                    <span>រក្សាទុកការផ្លាស់ប្តូរ (Save Promo Banner)</span>
+                    {isSavingPromo ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Save className="w-4 h-4" />
+                    )}
+                    <span>
+                      {isSavingPromo
+                        ? 'កំពុងរក្សាទុកទៅ Supabase...'
+                        : 'រក្សាទុកការផ្លាស់ប្តូរ (Save Promo Banner)'}
+                    </span>
                   </button>
                 </form>
 
@@ -739,13 +913,20 @@ export default function AdminDashboard({
 
                   <button
                     type="submit"
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] hover:brightness-110 text-white text-xs font-bold inline-flex items-center gap-2 transition-all"
+                    disabled={isSavingModel || !isSupabaseConfigured}
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] hover:brightness-110 text-white text-xs font-bold inline-flex items-center gap-2 transition-all disabled:opacity-60"
                   >
-                    <Plus className="w-4 h-4" />
+                    {isSavingModel ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Plus className="w-4 h-4" />
+                    )}
                     <span>
-                      {editingModelId
-                        ? 'រក្សាទុកម៉ូដែល (Update Model)'
-                        : 'បន្ថែមម៉ូដែល (Add Model)'}
+                      {isSavingModel
+                        ? 'កំពុងរក្សាទុក...'
+                        : editingModelId
+                          ? 'រក្សាទុកម៉ូដែល (Update Model)'
+                          : 'បន្ថែមម៉ូដែល (Add Model)'}
                     </span>
                   </button>
                 </form>
@@ -1114,13 +1295,20 @@ export default function AdminDashboard({
 
                   <button
                     type="submit"
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] hover:brightness-110 text-white text-xs font-bold inline-flex items-center gap-2"
+                    disabled={isSavingReward || !isSupabaseConfigured}
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] hover:brightness-110 text-white text-xs font-bold inline-flex items-center gap-2 disabled:opacity-60"
                   >
-                    <Plus className="w-4 h-4" />
+                    {isSavingReward ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Plus className="w-4 h-4" />
+                    )}
                     <span>
-                      {editingRewardId
-                        ? 'រក្សាទុករង្វាន់ (Update Reward)'
-                        : 'បន្ថែមរង្វាន់ (Add Reward)'}
+                      {isSavingReward
+                        ? 'កំពុងរក្សាទុក...'
+                        : editingRewardId
+                          ? 'រក្សាទុករង្វាន់ (Update Reward)'
+                          : 'បន្ថែមរង្វាន់ (Add Reward)'}
                     </span>
                   </button>
                 </form>
@@ -1292,55 +1480,97 @@ export default function AdminDashboard({
                       </div>
                     )}
 
+                    {videoAlert && (
+                      <div
+                        role={videoAlert.type === 'error' ? 'alert' : 'status'}
+                        className={`flex items-start gap-2 rounded-xl px-3 py-2.5 text-xs border ${
+                          videoAlert.type === 'success'
+                            ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+                            : 'bg-[#2B121B] border-[#E11D48]/50 text-rose-200'
+                        }`}
+                      >
+                        {videoAlert.type === 'success' ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                        ) : (
+                          <AlertCircle className="w-4 h-4 text-[#E11D48] shrink-0 mt-0.5" />
+                        )}
+                        <span>{videoAlert.message}</span>
+                      </div>
+                    )}
+
                     <button
                       type="submit"
-                      className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] hover:brightness-110 text-white text-xs font-bold inline-flex items-center gap-2"
+                      disabled={isSavingVideo || !isSupabaseConfigured}
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] hover:brightness-110 text-white text-xs font-bold inline-flex items-center gap-2 disabled:opacity-60"
                     >
-                      <Plus className="w-4 h-4" />
+                      {isSavingVideo ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Plus className="w-4 h-4" />
+                      )}
                       <span>
-                        {editingVideoId
-                          ? 'រក្សាទុកវីដេអូ (Update Video)'
-                          : 'បន្ថែមវីដេអូបង្រៀន (Add Video)'}
+                        {isSavingVideo
+                          ? 'កំពុងរក្សាទុកទៅ Supabase...'
+                          : editingVideoId
+                            ? 'រក្សាទុកវីដេអូ (Update Video)'
+                            : 'បន្ថែមវីដេអូបង្រៀន (Add Video)'}
                       </span>
                     </button>
                   </form>
 
                   <div className="divide-y divide-[#1E293B] border-t border-[#1E293B] pt-2">
-                    {state.trainingVideos.map((vid) => (
-                      <div
-                        key={vid.id}
-                        className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-white">{vid.titleKm}</p>
-                          <p className="text-[11px] text-slate-400 mt-0.5">
-                            Ep. {vid.episodeNumber} · {vid.durationLabel} ·{' '}
-                            {vid.categoryLabel}
-                          </p>
-                          <p className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
-                            {vid.videoUrl}
-                          </p>
-                        </div>
-                        <div className="inline-flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => handleEditVideo(vid)}
-                            aria-label={`Edit ${vid.titleKm}`}
-                            className="p-2 rounded-lg bg-[#0B1120] border border-[#1E293B] text-slate-300 hover:text-white"
+                    {state.trainingVideos.length === 0 ? (
+                      <p className="py-4 text-center text-xs text-slate-400">
+                        មិនទាន់មានវីដេអូក្នុងតារាង training_videos នៅឡើយទេ
+                      </p>
+                    ) : (
+                      state.trainingVideos.map((vid) => {
+                        const isDeletingThis = deletingVideoId === vid.id;
+                        return (
+                          <div
+                            key={vid.id}
+                            className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                           >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteTrainingVideo(vid.id)}
-                            aria-label={`Delete ${vid.titleKm}`}
-                            className="p-2 rounded-lg bg-[#2B121B] border border-[#E11D48]/30 text-rose-300 hover:text-white"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-white">
+                                {vid.titleKm}
+                              </p>
+                              <p className="text-[11px] text-slate-400 mt-0.5">
+                                Ep. {vid.episodeNumber} · {vid.durationLabel} ·{' '}
+                                {vid.categoryLabel}
+                              </p>
+                              <p className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
+                                {vid.videoUrl}
+                              </p>
+                            </div>
+                            <div className="inline-flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleEditVideo(vid)}
+                                disabled={isDeletingThis}
+                                aria-label={`Edit ${vid.titleKm}`}
+                                className="p-2 rounded-lg bg-[#0B1120] border border-[#1E293B] text-slate-300 hover:text-white disabled:opacity-50"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteVideo(vid.id)}
+                                disabled={isDeletingThis || !isSupabaseConfigured}
+                                aria-label={`Delete ${vid.titleKm}`}
+                                className="p-2 rounded-lg bg-[#2B121B] border border-[#E11D48]/30 text-rose-300 hover:text-white disabled:opacity-50"
+                              >
+                                {isDeletingThis ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
                   </div>
                 </div>
 
@@ -1396,13 +1626,20 @@ export default function AdminDashboard({
                     <div className="sm:col-span-3">
                       <button
                         type="submit"
-                        className="min-h-[42px] px-4 py-2 rounded-xl bg-[#10B981] text-[#051812] text-xs font-bold inline-flex items-center gap-1.5 hover:brightness-110"
+                        disabled={isSavingChecklist || !isSupabaseConfigured}
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-[#10B981] text-[#051812] text-xs font-bold inline-flex items-center gap-1.5 hover:brightness-110 disabled:opacity-60"
                       >
-                        <Plus className="w-4 h-4" />
+                        {isSavingChecklist ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Plus className="w-4 h-4" />
+                        )}
                         <span>
-                          {editingCheckId
-                            ? 'រក្សាទុកចំណុចត្រួតពិនិត្យ'
-                            : 'បន្ថែមចំណុចត្រួតពិនិត្យ'}
+                          {isSavingChecklist
+                            ? 'កំពុងរក្សាទុក...'
+                            : editingCheckId
+                              ? 'រក្សាទុកចំណុចត្រួតពិនិត្យ'
+                              : 'បន្ថែមចំណុចត្រួតពិនិត្យ'}
                         </span>
                       </button>
                     </div>

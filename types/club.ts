@@ -18,10 +18,17 @@ export interface AuthSession {
   technicianId?: string;
   email?: string;
   displayName: string;
-  isTelegramAuto?: boolean;
+}
+
+export interface AuthConfigStatus {
+  adminConfigured: boolean;
+  technicianConfigured: boolean;
+  supabaseConfigured: boolean;
+  adminEmailHint: string;
 }
 
 export interface PromoBannerConfig {
+  id?: string;
   badgeKm: string;
   titleKm: string;
   subtitleKm: string;

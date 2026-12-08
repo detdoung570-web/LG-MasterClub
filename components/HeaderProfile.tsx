@@ -1,16 +1,20 @@
 'use client';
 
-import { Award, LogOut, Send, ShieldCheck, Star, Wrench } from 'lucide-react';
+import { Award, LogOut, RefreshCw, Send, ShieldCheck, Star, Wrench } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { TechnicianProfile } from '@/types/club';
 
 interface HeaderProfileProps {
   profile: TechnicianProfile;
+  isSyncing?: boolean;
+  onRefresh?: () => void;
   onLogout: () => void;
 }
 
 export default function HeaderProfile({
   profile,
+  isSyncing = false,
+  onRefresh,
   onLogout,
 }: HeaderProfileProps) {
   return (
@@ -27,6 +31,22 @@ export default function HeaderProfile({
             <ShieldCheck className="w-3.5 h-3.5 text-[#E11D48]" strokeWidth={2} />
             <span>GGear Partner</span>
           </div>
+
+          {onRefresh && (
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={isSyncing}
+              aria-label="Refresh live data"
+              title="ធ្វើបច្ចុប្បន្នភាពទិន្នន័យ (Refresh)"
+              className="min-w-[32px] min-h-[32px] rounded-lg bg-[#151E32] border border-[#1E293B] hover:border-slate-600 text-emerald-400 hover:text-emerald-300 flex items-center justify-center transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48]"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`}
+                strokeWidth={2}
+              />
+            </button>
+          )}
 
           <button
             type="button"
