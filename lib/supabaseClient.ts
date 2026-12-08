@@ -22,6 +22,7 @@ import type {
   RedemptionStatus,
   RewardItem,
   TechnicianProfile,
+  TechnicianStatus,
   TechnicianTier,
   TrainingVideo,
 } from '@/types/club';
@@ -230,6 +231,12 @@ function mapTechnicianRow(row: DbRow): TechnicianProfile {
       ? rawTier
       : 'Silver';
 
+  const rawStatus = strVal(row, 'status').toLowerCase();
+  const status: TechnicianStatus =
+    rawStatus === 'pending' || rawStatus === 'rejected' || rawStatus === 'approved'
+      ? rawStatus
+      : 'approved';
+
   return {
     id: String(row.id ?? ''),
     telegramId: numVal(row, 0, 'telegram_id'),
@@ -243,6 +250,7 @@ function mapTechnicianRow(row: DbRow): TechnicianProfile {
     points: numVal(row, 0, 'points'),
     totalInstallations: numVal(row, 0, 'total_installations'),
     totalRedeemed: numVal(row, 0, 'total_redeemed'),
+    status,
   };
 }
 
@@ -557,6 +565,29 @@ export async function signInTechnician(params: {
     };
   }
 
+  // Check technician approval status if matched in loaded technicians list
+  const matchedTech = params.technicians.find(
+    (t) =>
+      t.phone.replace(/\s+/g, '') === cleanId.replace(/\s+/g, '') ||
+      t.id === cleanId ||
+      (t.username && t.username.toLowerCase() === cleanId.replace(/^@/, '').toLowerCase())
+  );
+
+  if (matchedTech && matchedTech.status === 'pending') {
+    return {
+      success: false,
+      error:
+        'គណនីរបស់អ្នកកំពុងរង់ចាំការអនុម័តពី Admin (Your account is pending Admin approval).',
+    };
+  }
+  if (matchedTech && matchedTech.status === 'rejected') {
+    return {
+      success: false,
+      error:
+        'សំណើចុះឈ្មោះគណនីរបស់អ្នកត្រូវបានបដិសេធ សូមទាក់ទងក្រុមការងារ GGear / LG។',
+    };
+  }
+
   try {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
@@ -740,13 +771,87 @@ export async function signOutSession(): Promise<void> {
 }
 
 // ============================================================================
-// Direct Supabase CRUD: Technician Operations
+// Direct Supabase CRUD: Technician Operations & Self-Registration
 // ============================================================================
 
 export interface MutationResult<T = undefined> {
   success: boolean;
   error?: string;
   data?: T;
+}
+
+export async function registerTechnicianInSupabase(payload: {
+  displayName: string;
+  phone: string;
+  username?: string;
+  telegramId?: number;
+}): Promise<MutationResult<TechnicianProfile>> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
+
+  const cleanPhone = payload.phone.trim();
+  const cleanName = payload.displayName.trim();
+
+  if (!cleanName || cleanPhone.length < 8) {
+    return {
+      success: false,
+      error: 'សូមបញ្ចូលឈ្មោះពេញ និង លេខទូរស័ព្ទឱ្យបានត្រឹមត្រូវ (Full name and valid phone required).',
+    };
+  }
+
+  const { data: existingRows, error: checkErr } = await supabase
+    .from('technicians')
+    .select('id, status')
+    .eq('phone', cleanPhone)
+    .limit(1);
+
+  if (checkErr) {
+    return { success: false, error: `Supabase error: ${checkErr.message}` };
+  }
+
+  if (existingRows && existingRows.length > 0) {
+    const existingStatus = String(existingRows[0].status ?? 'approved');
+    return {
+      success: false,
+      error:
+        existingStatus === 'pending'
+          ? 'លេខទូរស័ព្ទនេះបានចុះឈ្មោះរួចហើយ និងកំពុងរង់ចាំការអនុម័តពី Admin។'
+          : 'លេខទូរស័ព្ទនេះមានគណនីរួចហើយ សូមចូលប្រើប្រាស់ (Sign In)។',
+    };
+  }
+
+  const { data, error } = await supabase
+    .from('technicians')
+    .insert({
+      display_name: cleanName,
+      phone: cleanPhone,
+      username: payload.username?.trim().replace(/^@/, '') || null,
+      telegram_id:
+        payload.telegramId || Math.floor(100000000 + Math.random() * 900000000),
+      role_badge_km: 'ជាង',
+      tier: 'Silver',
+      tier_name: 'Silver',
+      tier_label_km: getTierLabelKm('Silver'),
+      points: 0,
+      total_installations: 0,
+      total_redeemed: 0,
+      status: 'pending',
+    })
+    .select()
+    .single();
+
+  if (error) {
+    return {
+      success: false,
+      error: `មិនអាចចុះឈ្មោះបានទេ៖ ${error.message}`,
+    };
+  }
+
+  return {
+    success: true,
+    data: data ? mapTechnicianRow(data as DbRow) : undefined,
+  };
 }
 
 export async function claimSerialNumber(
@@ -1364,10 +1469,85 @@ export async function deleteChecklistItemFromSupabase(
   return { success: true };
 }
 
+export async function adminCreateTechnicianInSupabase(payload: {
+  displayName: string;
+  phone: string;
+  username?: string;
+  tierName: TechnicianTier;
+  initialPoints?: number;
+}): Promise<MutationResult<TechnicianProfile>> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
+
+  const cleanName = payload.displayName.trim();
+  const cleanPhone = payload.phone.trim();
+  if (!cleanName || cleanPhone.length < 8) {
+    return {
+      success: false,
+      error: 'សូមបញ្ចូលឈ្មោះពេញ និង លេខទូរស័ព្ទឱ្យបានត្រឹមត្រូវ។',
+    };
+  }
+
+  const { data, error } = await supabase
+    .from('technicians')
+    .insert({
+      display_name: cleanName,
+      phone: cleanPhone,
+      username: payload.username?.trim().replace(/^@/, '') || null,
+      telegram_id: Math.floor(100000000 + Math.random() * 900000000),
+      role_badge_km: 'ជាង',
+      tier: payload.tierName,
+      tier_name: payload.tierName,
+      tier_label_km: getTierLabelKm(payload.tierName),
+      points: Math.max(0, Math.min(1000000, Math.round(payload.initialPoints ?? 0))),
+      total_installations: 0,
+      total_redeemed: 0,
+      status: 'approved',
+    })
+    .select()
+    .single();
+
+  if (error) {
+    return {
+      success: false,
+      error: `មិនអាចបន្ថែមគណនីជាងបានទេ៖ ${error.message}`,
+    };
+  }
+
+  return {
+    success: true,
+    data: data ? mapTechnicianRow(data as DbRow) : undefined,
+  };
+}
+
+export async function updateTechnicianApprovalStatusInSupabase(
+  technicianId: string,
+  status: TechnicianStatus
+): Promise<MutationResult> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
+
+  const { error } = await supabase
+    .from('technicians')
+    .update({ status })
+    .eq('id', technicianId);
+
+  if (error) {
+    return { success: false, error: `Supabase update error: ${error.message}` };
+  }
+  return { success: true };
+}
+
 export async function updateTechnicianAccountInSupabase(
   state: ClubState,
   technicianId: string,
-  updates: { points?: number; tierName?: TechnicianTier }
+  updates: {
+    points?: number;
+    tierName?: TechnicianTier;
+    status?: TechnicianStatus;
+  }
 ): Promise<MutationResult> {
   if (!supabase) {
     return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
@@ -1381,8 +1561,12 @@ export async function updateTechnicianAccountInSupabase(
     patch.points = Math.max(0, Math.min(1000000, Math.round(updates.points)));
   }
   if (updates.tierName) {
+    patch.tier = nextTier;
     patch.tier_name = nextTier;
     patch.tier_label_km = getTierLabelKm(nextTier);
+  }
+  if (updates.status) {
+    patch.status = updates.status;
   }
 
   const { error } = await supabase
