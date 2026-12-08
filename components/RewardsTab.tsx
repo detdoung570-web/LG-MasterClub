@@ -208,7 +208,7 @@ export default function RewardsTab({
                 className="rounded-xl bg-white border border-[#8da4bc]/50 shadow-sm px-3.5 py-3 flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-gradient-to-b from-[#dfe6ed] to-[#9fb3c8] border border-[#8da4bc] flex items-center justify-center shrink-0">
+                  <div className="w-8 h-8 rounded-lg bg-[#ebf0f4] border border-[#8da4bc] flex items-center justify-center shrink-0">
                     <Ticket className="w-4 h-4 text-[#2b5278]" />
                   </div>
                   <div className="min-w-0">
