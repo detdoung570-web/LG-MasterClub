@@ -91,7 +91,7 @@ export default function HeaderProfile({
 
         {/* Right: Points Counter Pill */}
         <div className="text-right shrink-0">
-          <div className="inline-flex flex-col items-end px-2.5 py-1.5 rounded-xl bg-slate-500border border-[#8da4bc] shadow-2xs">
+          <div className="inline-flex flex-col items-end px-2.5 py-1.5 rounded-xl bg-[#ebf0f4] border-[#8da4bc] shadow-2xs">
             <p className="text-[9.5px] font-bold text-[#2b5278] tracking-wide whitespace-nowrap leading-none">
               ពិន្ទុរបស់អ្នក (POINTS)
             </p>
