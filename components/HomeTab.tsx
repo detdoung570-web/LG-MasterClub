@@ -99,7 +99,7 @@ export default function HomeTab({
             <span className="text-xs font-medium text-slate-500">
               ដំឡើងសរុប
             </span>
-            <div className="w-8 h-8 rounded-lg bg-white border border-[#b8c7d9] flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-[white] border border-[#b8c7d9] flex items-center justify-center">
               <Wrench className="w-4 h-4 text-[#2b5278]" strokeWidth={2} />
             </div>
           </div>
@@ -155,7 +155,7 @@ export default function HomeTab({
         </div>
 
         {installations.length === 0 ? (
-          <div className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-6 text-center">
+          <div className="rounded-2xl bg-[#ebf0f4] border border-[#d5e0ec] shadow-sm p-6 text-center">
             <p className="text-sm font-medium text-slate-700">
               មិនទាន់មានប្រវត្តិដំឡើងនៅឡើយទេ
             </p>
@@ -171,7 +171,7 @@ export default function HomeTab({
                 className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm px-3.5 py-3.5 flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-white border border-[#b8c7d9] flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#ebf0f4] border border-[#b8c7d9] flex items-center justify-center shrink-0">
                     <AirVent
                       className="w-5 h-5 text-slate-700"
                       strokeWidth={1.8}
