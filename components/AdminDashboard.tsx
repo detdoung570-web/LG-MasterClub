@@ -473,19 +473,19 @@ export default function AdminDashboard({
   };
 
   return (
-    <div className="min-h-screen bg-[#0B1120] text-slate-100">
+    <div className="min-h-screen bg-slate-50 text-slate-900">
       {/* Top Admin Bar */}
-      <header className="sticky top-0 z-30 bg-[#0B1120]/95 backdrop-blur-md border-b border-[#1E293B]">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#A50034] to-[#E11D48] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#A50034] to-[#E11D48] flex items-center justify-center shrink-0 shadow-xs">
               <ShieldCheck className="w-5 h-5 text-white" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-bold text-white truncate">
+              <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate">
                 LG Master Club · Admin CMS
               </h1>
-              <p className="text-[11px] text-slate-400 truncate">
+              <p className="text-[11px] text-slate-500 truncate">
                 Signed in as {session.displayName}
               </p>
             </div>
@@ -497,10 +497,10 @@ export default function AdminDashboard({
               onClick={() => void onRefreshData()}
               disabled={isSyncing}
               title="ធ្វើបច្ចុប្បន្នភាពទិន្នន័យពី Supabase (Refresh Live Data)"
-              className="min-h-[40px] px-3 py-2 rounded-xl bg-[#151E32] hover:bg-[#1C2842] border border-[#1E293B] text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors disabled:opacity-60"
+              className="min-h-[40px] px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors disabled:opacity-60 shadow-2xs"
             >
               <RefreshCw
-                className={`w-4 h-4 text-emerald-400 shrink-0 ${
+                className={`w-4 h-4 text-emerald-600 shrink-0 ${
                   isSyncing ? 'animate-spin' : ''
                 }`}
               />
@@ -512,9 +512,9 @@ export default function AdminDashboard({
             <button
               type="button"
               onClick={onSwitchToTechnicianView}
-              className="min-h-[40px] px-3 py-2 rounded-xl bg-[#151E32] hover:bg-[#1C2842] border border-[#1E293B] text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              className="min-h-[40px] px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors shadow-2xs"
             >
-              <Smartphone className="w-4 h-4 text-[#FBBF24] shrink-0" />
+              <Smartphone className="w-4 h-4 text-amber-600 shrink-0" />
               <span className="hidden sm:inline">មើលកម្មវិធីជាង (Technician View)</span>
               <span className="sm:hidden">App View</span>
             </button>
@@ -522,7 +522,7 @@ export default function AdminDashboard({
             <button
               type="button"
               onClick={onLogout}
-              className="min-h-[40px] px-3 py-2 rounded-xl bg-[#2B121B] hover:bg-[#3A1724] border border-[#E11D48]/40 text-xs font-semibold text-rose-200 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              className="min-h-[40px] px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-semibold text-[#A50034] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
               <LogOut className="w-4 h-4 text-[#E11D48] shrink-0" />
               <span>ចាកចេញ</span>
@@ -536,23 +536,23 @@ export default function AdminDashboard({
         {!isSupabaseConfigured && (
           <div
             role="alert"
-            className="rounded-2xl bg-amber-950/60 border border-amber-500/50 p-4 flex items-start gap-3"
+            className="rounded-2xl bg-amber-50 border border-amber-300 p-4 flex items-start gap-3 shadow-xs"
           >
-            <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
             <div className="space-y-1 text-xs">
-              <p className="font-bold text-amber-200">
+              <p className="font-bold text-amber-900">
                 មិនទាន់បានកំណត់ Supabase Environment Keys ទេ (Supabase Keys Missing)
               </p>
-              <p className="text-amber-100/85 leading-relaxed">
+              <p className="text-amber-800 leading-relaxed">
                 សូមបន្ថែម{' '}
-                <code className="px-1.5 py-0.5 rounded bg-black/40 font-mono text-amber-200">
+                <code className="px-1.5 py-0.5 rounded bg-amber-100 border border-amber-200 font-mono text-amber-900">
                   NEXT_PUBLIC_SUPABASE_URL
                 </code>{' '}
                 និង{' '}
-                <code className="px-1.5 py-0.5 rounded bg-black/40 font-mono text-amber-200">
+                <code className="px-1.5 py-0.5 rounded bg-amber-100 border border-amber-200 font-mono text-amber-900">
                   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
                 </code>{' '}
-                (ឬ <code className="px-1 py-0.5 rounded bg-black/40 font-mono text-amber-200">VITE_SUPABASE_*</code>) នៅក្នុង Environment Variables / Secrets ដើម្បីភ្ជាប់ទិន្នន័យផ្ទាល់ និង Realtime Sync ជាមួយ Telegram Mini App។
+                (ឬ <code className="px-1 py-0.5 rounded bg-amber-100 border border-amber-200 font-mono text-amber-900">VITE_SUPABASE_*</code>) នៅក្នុង Environment Variables / Secrets ដើម្បីភ្ជាប់ទិន្នន័យផ្ទាល់ និង Realtime Sync ជាមួយ Telegram Mini App។
               </p>
             </div>
           </div>
@@ -562,14 +562,14 @@ export default function AdminDashboard({
         {isSupabaseConfigured && syncErrors.length > 0 && (
           <div
             role="alert"
-            className="rounded-2xl bg-[#2B121B] border border-[#E11D48]/50 p-4 flex items-start gap-3"
+            className="rounded-2xl bg-rose-50 border border-rose-200 p-4 flex items-start gap-3 shadow-xs"
           >
             <AlertCircle className="w-5 h-5 text-[#E11D48] shrink-0 mt-0.5" />
             <div className="space-y-1 text-xs min-w-0">
-              <p className="font-bold text-rose-200">
+              <p className="font-bold text-rose-900">
                 មានបញ្ហាក្នុងការទាញទិន្នន័យពី Supabase (Supabase Sync Error)
               </p>
-              <ul className="list-disc pl-4 space-y-0.5 text-rose-100/85 font-mono text-[11px] break-all">
+              <ul className="list-disc pl-4 space-y-0.5 text-rose-800 font-mono text-[11px] break-all">
                 {syncErrors.map((err, idx) => (
                   <li key={idx}>{err}</li>
                 ))}
@@ -583,27 +583,27 @@ export default function AdminDashboard({
           aria-label="Platform summary KPIs"
           className="grid grid-cols-2 lg:grid-cols-4 gap-3"
         >
-          <div className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-4">
-            <p className="text-xs text-slate-400">ជាងបច្ចេកទេសសរុប (Technicians)</p>
-            <p className="mt-2 text-2xl font-bold text-white font-mono tabular-nums">
+          <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-4">
+            <p className="text-xs font-medium text-slate-500">ជាងបច្ចេកទេសសរុប (Technicians)</p>
+            <p className="mt-2 text-2xl font-bold text-slate-900 font-mono tabular-nums">
               {state.technicians.length}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-4">
-            <p className="text-xs text-slate-400">ដំឡើងផ្ទៀងផ្ទាត់រួច (Verified)</p>
-            <p className="mt-2 text-2xl font-bold text-[#10B981] font-mono tabular-nums">
+          <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-4">
+            <p className="text-xs font-medium text-slate-500">ដំឡើងផ្ទៀងផ្ទាត់រួច (Verified)</p>
+            <p className="mt-2 text-2xl font-bold text-emerald-700 font-mono tabular-nums">
               {verifiedInstallsCount}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-4">
-            <p className="text-xs text-slate-400">សំណើរង្វាន់រង់ចាំ (Pending)</p>
-            <p className="mt-2 text-2xl font-bold text-[#FBBF24] font-mono tabular-nums">
+          <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-4">
+            <p className="text-xs font-medium text-slate-500">សំណើរង្វាន់រង់ចាំ (Pending)</p>
+            <p className="mt-2 text-2xl font-bold text-amber-700 font-mono tabular-nums">
               {pendingRedemptionsCount}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-4">
-            <p className="text-xs text-slate-400">វីដេអូបង្រៀន (Videos)</p>
-            <p className="mt-2 text-2xl font-bold text-white font-mono tabular-nums">
+          <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-4">
+            <p className="text-xs font-medium text-slate-500">វីដេអូបង្រៀន (Videos)</p>
+            <p className="mt-2 text-2xl font-bold text-slate-900 font-mono tabular-nums">
               {state.trainingVideos.length}
             </p>
           </div>
@@ -624,8 +624,8 @@ export default function AdminDashboard({
                 onClick={() => handleSelectAdminTab(tab.id)}
                 className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 border transition-colors ${
                   active
-                    ? 'bg-[#E11D48] border-[#E11D48] text-white'
-                    : 'bg-[#151E32] border-[#1E293B] text-slate-300 hover:text-white'
+                    ? 'bg-[#A50034] border-[#A50034] text-white shadow-sm'
+                    : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
@@ -638,7 +638,7 @@ export default function AdminDashboard({
         {/* Main Workspace: Desktop Left Sidebar + Content Area */}
         <div className="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-6 items-start">
           {/* Desktop Sidebar */}
-          <aside className="hidden lg:block sticky top-24 rounded-2xl bg-[#151E32] border border-[#1E293B] p-2.5 space-y-1">
+          <aside className="hidden lg:block sticky top-24 rounded-2xl bg-white border border-slate-200 shadow-sm p-2.5 space-y-1">
             {ADMIN_TABS.map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
@@ -649,8 +649,8 @@ export default function AdminDashboard({
                   onClick={() => handleSelectAdminTab(tab.id)}
                   className={`w-full text-left min-h-[46px] px-3 py-2.5 rounded-xl flex items-center gap-3 transition-colors ${
                     active
-                      ? 'bg-[#A50034]/25 border border-[#E11D48]/50 text-white'
-                      : 'border border-transparent text-slate-300 hover:bg-[#0B1120]/70 hover:text-white'
+                      ? 'bg-rose-50 border border-rose-200 text-[#A50034]'
+                      : 'border border-transparent text-slate-700 hover:bg-slate-50 hover:text-slate-900'
                   }`}
                 >
                   <Icon
@@ -662,7 +662,11 @@ export default function AdminDashboard({
                     <p className="text-xs font-bold leading-tight truncate">
                       {tab.labelKm}
                     </p>
-                    <p className="text-[10.5px] text-slate-400 truncate mt-0.5">
+                    <p
+                      className={`text-[10.5px] truncate mt-0.5 ${
+                        active ? 'text-[#A50034]/75' : 'text-slate-500'
+                      }`}
+                    >
                       {tab.labelEn}
                     </p>
                   </div>
@@ -680,19 +684,19 @@ export default function AdminDashboard({
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
                 <form
                   onSubmit={handleSavePromo}
-                  className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-5 space-y-4"
+                  className="rounded-2xl bg-white border border-slate-200 shadow-sm p-5 space-y-4"
                 >
                   <div>
-                    <h2 className="text-base font-bold text-white">
+                    <h2 className="text-base font-bold text-slate-900">
                       គ្រប់គ្រងទំព័រដើម (Home &amp; Promo Banner CMS)
                     </h2>
-                    <p className="text-xs text-slate-400 mt-0.5">
+                    <p className="text-xs text-slate-500 mt-0.5">
                       ការកែប្រែនឹងបង្ហាញភ្លាមៗនៅលើទំព័រដើមរបស់កម្មវិធីជាង
                     </p>
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-slate-300">
+                    <label className="block text-xs font-semibold text-slate-700">
                       អក្សរស្លាកប្រូម៉ូសិន (Badge Text)
                     </label>
                     <input
@@ -701,12 +705,12 @@ export default function AdminDashboard({
                       onChange={(e) =>
                         setPromoForm({ ...promoForm, badgeKm: e.target.value })
                       }
-                      className="w-full min-h-[44px] rounded-xl bg-[#0B1120] border border-[#1E293B] focus:border-[#E11D48] focus:outline-none px-3.5 text-sm text-white"
+                      className="w-full min-h-[44px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:bg-white focus:border-[#A50034] focus:outline-none focus:ring-1 focus:ring-[#A50034] px-3.5 text-sm transition-colors"
                     />
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-slate-300">
+                    <label className="block text-xs font-semibold text-slate-700">
                       ចំណងជើងធំ (Promo Banner Title)
                     </label>
                     <input
@@ -715,12 +719,12 @@ export default function AdminDashboard({
                       onChange={(e) =>
                         setPromoForm({ ...promoForm, titleKm: e.target.value })
                       }
-                      className="w-full min-h-[44px] rounded-xl bg-[#0B1120] border border-[#1E293B] focus:border-[#E11D48] focus:outline-none px-3.5 text-sm text-white"
+                      className="w-full min-h-[44px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:bg-white focus:border-[#A50034] focus:outline-none focus:ring-1 focus:ring-[#A50034] px-3.5 text-sm transition-colors"
                     />
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-slate-300">
+                    <label className="block text-xs font-semibold text-slate-700">
                       ការពិពណ៌នា (Subtitle)
                     </label>
                     <textarea
@@ -729,13 +733,13 @@ export default function AdminDashboard({
                       onChange={(e) =>
                         setPromoForm({ ...promoForm, subtitleKm: e.target.value })
                       }
-                      className="w-full rounded-xl bg-[#0B1120] border border-[#1E293B] focus:border-[#E11D48] focus:outline-none p-3.5 text-sm text-white"
+                      className="w-full rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:bg-white focus:border-[#A50034] focus:outline-none focus:ring-1 focus:ring-[#A50034] p-3.5 text-sm transition-colors"
                     />
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold text-slate-300">
+                      <label className="block text-xs font-semibold text-slate-700">
                         កាលបរិច្ឆេទ (Date Range)
                       </label>
                       <input
@@ -747,11 +751,11 @@ export default function AdminDashboard({
                             dateRangeKm: e.target.value,
                           })
                         }
-                        className="w-full min-h-[44px] rounded-xl bg-[#0B1120] border border-[#1E293B] focus:border-[#E11D48] focus:outline-none px-3.5 text-sm text-white"
+                        className="w-full min-h-[44px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:bg-white focus:border-[#A50034] focus:outline-none focus:ring-1 focus:ring-[#A50034] px-3.5 text-sm transition-colors"
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold text-slate-300">
+                      <label className="block text-xs font-semibold text-slate-700">
                         អត្រាពិន្ទុគុណ (Points Multiplier Text)
                       </label>
                       <input
@@ -763,7 +767,7 @@ export default function AdminDashboard({
                             multiplierBadgeKm: e.target.value,
                           })
                         }
-                        className="w-full min-h-[44px] rounded-xl bg-[#0B1120] border border-[#1E293B] focus:border-[#E11D48] focus:outline-none px-3.5 text-sm text-white"
+                        className="w-full min-h-[44px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:bg-white focus:border-[#A50034] focus:outline-none focus:ring-1 focus:ring-[#A50034] px-3.5 text-sm transition-colors"
                       />
                     </div>
                   </div>
@@ -771,7 +775,7 @@ export default function AdminDashboard({
                   <button
                     type="submit"
                     disabled={isSavingPromo || !isSupabaseConfigured}
-                    className="w-full min-h-[46px] rounded-xl bg-gradient-to-r from-[#A50034] to-[#E11D48] hover:brightness-110 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60"
+                    className="w-full min-h-[46px] rounded-xl bg-gradient-to-r from-[#A50034] to-[#E11D48] hover:brightness-105 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-all shadow-sm disabled:opacity-60"
                   >
                     {isSavingPromo ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -787,27 +791,27 @@ export default function AdminDashboard({
                 </form>
 
                 {/* Live Mobile Banner Preview */}
-                <div className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-5 space-y-3">
-                  <p className="text-xs font-semibold text-slate-400">
+                <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-5 space-y-3">
+                  <p className="text-xs font-semibold text-slate-500">
                     មើលជាមុនលើទូរស័ព្ទ (Live Technician App Preview)
                   </p>
-                  <div className="rounded-2xl border border-[#F59E0B]/45 bg-gradient-to-br from-[#1C253D] via-[#151E32] to-[#261B12] p-4 space-y-2.5">
+                  <div className="rounded-2xl border border-amber-300 bg-gradient-to-r from-amber-50 via-orange-50 to-rose-50 p-4 space-y-2.5 shadow-xs">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#FBBF24]">
-                        <Sparkles className="w-3.5 h-3.5 text-[#FBBF24]" />
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#A50034] text-[11px] font-semibold text-white">
+                        <Sparkles className="w-3 h-3 text-amber-200" />
                         <span>{promoForm.badgeKm}</span>
                       </span>
-                      <span className="text-[11.5px] font-bold text-[#FBBF24] font-mono">
+                      <span className="px-2 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-800 font-mono">
                         {promoForm.multiplierBadgeKm}
                       </span>
                     </div>
-                    <h3 className="text-lg font-bold text-white leading-snug">
+                    <h3 className="text-lg font-bold text-slate-900 leading-snug">
                       {promoForm.titleKm}
                     </h3>
-                    <p className="text-[13px] text-slate-300 leading-relaxed">
+                    <p className="text-[13px] text-slate-700 leading-relaxed">
                       {promoForm.subtitleKm}
                     </p>
-                    <div className="pt-2 border-t border-amber-500/20 text-[11.5px] text-slate-300">
+                    <div className="pt-2 border-t border-amber-200/80 text-[11.5px] font-medium text-slate-600">
                       {promoForm.dateRangeKm}
                     </div>
                   </div>
@@ -823,16 +827,16 @@ export default function AdminDashboard({
                 {/* Add / Edit RAC Model Form */}
                 <form
                   onSubmit={handleSaveModel}
-                  className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-5 space-y-4"
+                  className="rounded-2xl bg-white border border-slate-200 shadow-sm p-5 space-y-4"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <h2 className="text-base font-bold text-white">
+                      <h2 className="text-base font-bold text-slate-900">
                         {editingModelId
                           ? 'កែសម្រួលម៉ូដែលម៉ាស៊ីនត្រជាក់ (Edit RAC Model)'
                           : 'បន្ថែមម៉ូដែលម៉ាស៊ីនត្រជាក់ថ្មី (Add LG RAC Model)'}
                       </h2>
-                      <p className="text-xs text-slate-400 mt-0.5">
+                      <p className="text-xs text-slate-500 mt-0.5">
                         កំណត់ពិន្ទុគោល និង ពិន្ទុបន្ថែមសម្រាប់ទំព័រស្កេនបាកូដ
                       </p>
                     </div>
@@ -840,7 +844,7 @@ export default function AdminDashboard({
                       <button
                         type="button"
                         onClick={resetModelForm}
-                        className="text-xs text-slate-400 hover:text-white px-2.5 py-1.5 rounded-lg bg-[#0B1120]"
+                        className="text-xs font-medium text-slate-600 hover:text-slate-900 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 transition-colors"
                       >
                         បោះបង់ការកែ
                       </button>
@@ -849,7 +853,7 @@ export default function AdminDashboard({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     <div className="space-y-1">
-                      <label className="text-xs text-slate-300 font-medium">
+                      <label className="text-xs text-slate-700 font-semibold">
                         កូដម៉ូដែល (Model Code) *
                       </label>
                       <input
@@ -858,11 +862,11 @@ export default function AdminDashboard({
                         value={modelCode}
                         onChange={(e) => setModelCode(e.target.value)}
                         placeholder="VM092C8.J0"
-                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs font-mono text-white"
+                        className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#A50034] focus:outline-none px-3 text-xs font-mono"
                       />
                     </div>
                     <div className="space-y-1 sm:col-span-2">
-                      <label className="text-xs text-slate-300 font-medium">
+                      <label className="text-xs text-slate-700 font-semibold">
                         ឈ្មោះបង្ហាញ (Display Name) *
                       </label>
                       <input
@@ -871,22 +875,22 @@ export default function AdminDashboard({
                         value={modelName}
                         onChange={(e) => setModelName(e.target.value)}
                         placeholder="LG Inverter VM Series 1HP (VM092C8.J0)"
-                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs text-white"
+                        className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#A50034] focus:outline-none px-3 text-xs"
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-xs text-slate-300 font-medium">
+                      <label className="text-xs text-slate-700 font-semibold">
                         ស៊េរី (Series)
                       </label>
                       <input
                         type="text"
                         value={modelSeries}
                         onChange={(e) => setModelSeries(e.target.value)}
-                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs text-white"
+                        className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:bg-white focus:border-[#A50034] focus:outline-none px-3 text-xs"
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-xs text-slate-300 font-medium">
+                      <label className="text-xs text-slate-700 font-semibold">
                         ពិន្ទុគោល (Base Pts)
                       </label>
                       <input
@@ -894,11 +898,11 @@ export default function AdminDashboard({
                         min={0}
                         value={modelBasePts}
                         onChange={(e) => setModelBasePts(e.target.value)}
-                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs font-mono text-white"
+                        className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:bg-white focus:border-[#A50034] focus:outline-none px-3 text-xs font-mono"
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-xs text-slate-300 font-medium">
+                      <label className="text-xs text-slate-700 font-semibold">
                         ពិន្ទុបន្ថែម (Bonus Pts)
                       </label>
                       <input
@@ -906,7 +910,7 @@ export default function AdminDashboard({
                         min={0}
                         value={modelBonusPts}
                         onChange={(e) => setModelBonusPts(e.target.value)}
-                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs font-mono text-white"
+                        className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:bg-white focus:border-[#A50034] focus:outline-none px-3 text-xs font-mono"
                       />
                     </div>
                   </div>
@@ -914,7 +918,7 @@ export default function AdminDashboard({
                   <button
                     type="submit"
                     disabled={isSavingModel || !isSupabaseConfigured}
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] hover:brightness-110 text-white text-xs font-bold inline-flex items-center gap-2 transition-all disabled:opacity-60"
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#A50034] hover:bg-[#8C002C] text-white text-xs font-bold inline-flex items-center gap-2 transition-all disabled:opacity-60"
                   >
                     {isSavingModel ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -932,16 +936,16 @@ export default function AdminDashboard({
                 </form>
 
                 {/* RAC Models List */}
-                <section className="rounded-2xl bg-[#151E32] border border-[#1E293B] overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-[#1E293B] flex items-center justify-between">
-                    <h3 className="text-sm font-bold text-white">
+                <section className="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-slate-900">
                       បញ្ជីម៉ូដែល LG RAC ({state.racModels.length})
                     </h3>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
-                        <tr className="border-b border-[#1E293B] text-slate-400">
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
                           <th className="py-3 px-4 font-semibold">Code</th>
                           <th className="py-3 px-4 font-semibold">Model Name</th>
                           <th className="py-3 px-4 font-semibold text-right">Base</th>
@@ -949,20 +953,20 @@ export default function AdminDashboard({
                           <th className="py-3 px-4 font-semibold text-right">Actions</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#1E293B]">
+                      <tbody className="divide-y divide-slate-100">
                         {state.racModels.map((model) => (
                           <tr
                             key={model.id}
-                            className="hover:bg-[#0B1120]/50 transition-colors"
+                            className="hover:bg-slate-50 transition-colors"
                           >
-                            <td className="py-3 px-4 font-mono font-bold text-white whitespace-nowrap">
+                            <td className="py-3 px-4 font-mono font-bold text-slate-900 whitespace-nowrap">
                               {model.code}
                             </td>
-                            <td className="py-3 px-4 text-slate-200">{model.name}</td>
-                            <td className="py-3 px-4 font-mono text-right text-slate-200 tabular-nums">
+                            <td className="py-3 px-4 text-slate-700">{model.name}</td>
+                            <td className="py-3 px-4 font-mono text-right text-slate-700 tabular-nums">
                               +{model.basePoints}
                             </td>
-                            <td className="py-3 px-4 font-mono text-right text-[#FBBF24] tabular-nums">
+                            <td className="py-3 px-4 font-mono text-right text-amber-700 font-semibold tabular-nums">
                               +{model.bonusPoints}
                             </td>
                             <td className="py-3 px-4 text-right whitespace-nowrap">
@@ -971,7 +975,7 @@ export default function AdminDashboard({
                                   type="button"
                                   onClick={() => handleEditModel(model)}
                                   aria-label={`Edit ${model.code}`}
-                                  className="p-2 rounded-lg bg-[#0B1120] border border-[#1E293B] text-slate-300 hover:text-white"
+                                  className="p-2 rounded-lg bg-slate-50 border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100"
                                 >
                                   <Edit3 className="w-3.5 h-3.5" />
                                 </button>
@@ -979,7 +983,7 @@ export default function AdminDashboard({
                                   type="button"
                                   onClick={() => onDeleteRacModel(model.id)}
                                   aria-label={`Delete ${model.code}`}
-                                  className="p-2 rounded-lg bg-[#2B121B] border border-[#E11D48]/30 text-rose-300 hover:text-white"
+                                  className="p-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -993,9 +997,9 @@ export default function AdminDashboard({
                 </section>
 
                 {/* Scanned Serial History Table */}
-                <section className="rounded-2xl bg-[#151E32] border border-[#1E293B] overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-[#1E293B] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <h3 className="text-sm font-bold text-white">
+                <section className="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <h3 className="text-sm font-bold text-slate-900">
                       ប្រវត្តិស្កេនលេខស៊េរីទាំងអស់ (Scanned Serials)
                     </h3>
                     <div className="relative w-full sm:w-64">
@@ -1005,14 +1009,14 @@ export default function AdminDashboard({
                         value={serialQuery}
                         onChange={(e) => setSerialQuery(e.target.value)}
                         placeholder="ស្វែងរកលេខស៊េរី ឬ ឈ្មោះជាង..."
-                        className="w-full min-h-[36px] rounded-xl bg-[#0B1120] border border-[#1E293B] pl-8 pr-3 text-xs text-white placeholder:text-slate-500"
+                        className="w-full min-h-[36px] rounded-xl bg-slate-50 border border-slate-300 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#A50034] focus:outline-none"
                       />
                     </div>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
-                        <tr className="border-b border-[#1E293B] text-slate-400">
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
                           <th className="py-3 px-4 font-semibold">Serial</th>
                           <th className="py-3 px-4 font-semibold">Technician</th>
                           <th className="py-3 px-4 font-semibold">Model</th>
@@ -1021,40 +1025,40 @@ export default function AdminDashboard({
                           <th className="py-3 px-4 font-semibold text-right">Review</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#1E293B]">
+                      <tbody className="divide-y divide-slate-100">
                         {filteredSerials.map((inst) => (
                           <tr
                             key={inst.id}
-                            className="hover:bg-[#0B1120]/50 transition-colors"
+                            className="hover:bg-slate-50 transition-colors"
                           >
-                            <td className="py-3 px-4 font-mono text-white whitespace-nowrap">
+                            <td className="py-3 px-4 font-mono font-semibold text-slate-900 whitespace-nowrap">
                               {inst.serialNumber}
-                              <span className="block text-[10.5px] text-slate-400">
+                              <span className="block text-[10.5px] font-normal text-slate-500">
                                 {inst.installedAt}
                               </span>
                             </td>
-                            <td className="py-3 px-4 text-slate-200 whitespace-nowrap">
+                            <td className="py-3 px-4 text-slate-700 whitespace-nowrap">
                               {inst.technicianName}
                             </td>
-                            <td className="py-3 px-4 font-mono text-slate-300 whitespace-nowrap">
+                            <td className="py-3 px-4 font-mono text-slate-600 whitespace-nowrap">
                               {inst.modelCode}
                             </td>
-                            <td className="py-3 px-4 font-mono text-right text-[#FBBF24] font-bold tabular-nums">
+                            <td className="py-3 px-4 font-mono text-right text-amber-700 font-bold tabular-nums">
                               +{inst.totalPoints}
                             </td>
                             <td className="py-3 px-4 whitespace-nowrap">
                               {inst.status === 'verified' ? (
-                                <span className="inline-flex items-center gap-1 text-[#10B981] font-semibold">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">
                                   <CheckCircle2 className="w-3.5 h-3.5" />
                                   <span>Verified</span>
                                 </span>
                               ) : inst.status === 'pending' ? (
-                                <span className="inline-flex items-center gap-1 text-amber-400 font-semibold">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-700 font-semibold">
                                   <Clock className="w-3.5 h-3.5" />
                                   <span>Pending</span>
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 text-rose-400 font-semibold">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 font-semibold">
                                   <XCircle className="w-3.5 h-3.5" />
                                   <span>Rejected</span>
                                 </span>
@@ -1068,7 +1072,7 @@ export default function AdminDashboard({
                                     onClick={() =>
                                       onUpdateInstallationStatus(inst.id, 'verified')
                                     }
-                                    className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25 font-semibold"
+                                    className="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 font-semibold transition-colors"
                                   >
                                     Approve
                                   </button>
@@ -1079,7 +1083,7 @@ export default function AdminDashboard({
                                     onClick={() =>
                                       onUpdateInstallationStatus(inst.id, 'rejected')
                                     }
-                                    className="px-2.5 py-1.5 rounded-lg bg-[#2B121B] border border-[#E11D48]/40 text-rose-300 hover:bg-[#3A1724] font-semibold"
+                                    className="px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 font-semibold transition-colors"
                                   >
                                     Reject
                                   </button>
@@ -1101,13 +1105,13 @@ export default function AdminDashboard({
             {activeTab === 'rewards' && (
               <div className="space-y-6">
                 {/* Redemption Requests Approval Queue */}
-                <section className="rounded-2xl bg-[#151E32] border border-[#1E293B] overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-[#1E293B] flex items-center justify-between gap-2">
+                <section className="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
                     <div>
-                      <h2 className="text-base font-bold text-white">
+                      <h2 className="text-base font-bold text-slate-900">
                         សំណើដោះដូររង្វាន់របស់ជាង (Redemption Requests)
                       </h2>
-                      <p className="text-xs text-slate-400 mt-0.5">
+                      <p className="text-xs text-slate-500 mt-0.5">
                         អនុម័ត (Approved / Paid) ឬ បដិសេធសំណើដោះដូរ (សងពិន្ទុវិញដោយស្វ័យប្រវត្តិ)
                       </p>
                     </div>
@@ -1115,7 +1119,7 @@ export default function AdminDashboard({
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
-                        <tr className="border-b border-[#1E293B] text-slate-400">
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
                           <th className="py-3 px-4 font-semibold">Ref / Date</th>
                           <th className="py-3 px-4 font-semibold">Technician</th>
                           <th className="py-3 px-4 font-semibold">Reward &amp; Note</th>
@@ -1124,45 +1128,45 @@ export default function AdminDashboard({
                           <th className="py-3 px-4 font-semibold text-right">Actions</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#1E293B]">
+                      <tbody className="divide-y divide-slate-100">
                         {state.redemptions.map((req) => (
                           <tr
                             key={req.id}
-                            className="hover:bg-[#0B1120]/50 transition-colors"
+                            className="hover:bg-slate-50 transition-colors"
                           >
-                            <td className="py-3 px-4 font-mono text-white whitespace-nowrap">
+                            <td className="py-3 px-4 font-mono font-semibold text-slate-900 whitespace-nowrap">
                               {req.referenceCode}
-                              <span className="block text-[10.5px] text-slate-400">
+                              <span className="block text-[10.5px] font-normal text-slate-500">
                                 {req.redeemedAt}
                               </span>
                             </td>
-                            <td className="py-3 px-4 text-slate-200 whitespace-nowrap font-medium">
+                            <td className="py-3 px-4 text-slate-700 whitespace-nowrap font-medium">
                               {req.technicianName}
                             </td>
-                            <td className="py-3 px-4 text-slate-200">
+                            <td className="py-3 px-4 text-slate-800">
                               <span className="font-semibold block">{req.rewardTitle}</span>
                               {req.fulfillmentNote && (
-                                <span className="text-[11px] text-slate-400">
+                                <span className="text-[11px] text-slate-500">
                                   {req.fulfillmentNote}
                                 </span>
                               )}
                             </td>
-                            <td className="py-3 px-4 font-mono text-right text-[#FBBF24] font-bold tabular-nums whitespace-nowrap">
+                            <td className="py-3 px-4 font-mono text-right text-amber-700 font-bold tabular-nums whitespace-nowrap">
                               {req.pointsCost.toLocaleString('en-US')} Pts
                             </td>
                             <td className="py-3 px-4 whitespace-nowrap">
                               {req.status === 'approved' ? (
-                                <span className="inline-flex items-center gap-1 text-[#10B981] font-semibold">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">
                                   <CheckCircle2 className="w-3.5 h-3.5" />
                                   <span>Approved / Paid</span>
                                 </span>
                               ) : req.status === 'rejected' ? (
-                                <span className="inline-flex items-center gap-1 text-rose-400 font-semibold">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 font-semibold">
                                   <XCircle className="w-3.5 h-3.5" />
                                   <span>Rejected</span>
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 text-amber-400 font-semibold">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-700 font-semibold">
                                   <Clock className="w-3.5 h-3.5" />
                                   <span>Pending</span>
                                 </span>
@@ -1176,7 +1180,7 @@ export default function AdminDashboard({
                                     onClick={() =>
                                       onUpdateRedemptionStatus(req.id, 'approved')
                                     }
-                                    className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25 font-semibold"
+                                    className="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 font-semibold transition-colors"
                                   >
                                     Approve / Paid
                                   </button>
@@ -1187,7 +1191,7 @@ export default function AdminDashboard({
                                     onClick={() =>
                                       onUpdateRedemptionStatus(req.id, 'rejected')
                                     }
-                                    className="px-2.5 py-1.5 rounded-lg bg-[#2B121B] border border-[#E11D48]/40 text-rose-300 hover:bg-[#3A1724] font-semibold"
+                                    className="px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 font-semibold transition-colors"
                                   >
                                     Reject
                                   </button>
@@ -1204,10 +1208,10 @@ export default function AdminDashboard({
                 {/* Add / Edit Reward Form */}
                 <form
                   onSubmit={handleSaveReward}
-                  className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-5 space-y-4"
+                  className="rounded-2xl bg-white border border-slate-200 shadow-sm p-5 space-y-4"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-bold text-white">
+                    <h3 className="text-sm font-bold text-slate-900">
                       {editingRewardId
                         ? 'កែសម្រួលរង្វាន់ (Edit Reward)'
                         : 'បន្ថែមរង្វាន់ថ្មី (Add Reward to Catalog)'}
@@ -1216,7 +1220,7 @@ export default function AdminDashboard({
                       <button
                         type="button"
                         onClick={resetRewardForm}
-                        className="text-xs text-slate-400 hover:text-white px-2.5 py-1 rounded-lg bg-[#0B1120]"
+                        className="text-xs font-medium text-slate-600 hover:text-slate-900 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 transition-colors"
                       >
                         បោះបង់
                       </button>
@@ -1225,7 +1229,7 @@ export default function AdminDashboard({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div className="space-y-1 sm:col-span-2">
-                      <label className="text-xs text-slate-300 font-medium">
+                      <label className="text-xs text-slate-700 font-semibold">
                         ឈ្មោះរង្វាន់ (Reward Title) *
                       </label>
                       <input
@@ -1234,11 +1238,11 @@ export default function AdminDashboard({
                         value={rewTitleKm}
                         onChange={(e) => setRewTitleKm(e.target.value)}
                         placeholder="ឧ. កាស Bluetooth LG Tone Free"
-                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs text-white"
+                        className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#A50034] focus:outline-none px-3 text-xs"
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-xs text-slate-300 font-medium">
+                      <label className="text-xs text-slate-700 font-semibold">
                         ពិន្ទុត្រូវការ (Points)
                       </label>
                       <input
@@ -1246,11 +1250,11 @@ export default function AdminDashboard({
                         min={10}
                         value={rewPoints}
                         onChange={(e) => setRewPoints(e.target.value)}
-                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs font-mono text-white"
+                        className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:bg-white focus:border-[#A50034] focus:outline-none px-3 text-xs font-mono"
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-xs text-slate-300 font-medium">
+                      <label className="text-xs text-slate-700 font-semibold">
                         ចំនួនស្តុក (Stock)
                       </label>
                       <input
@@ -1258,11 +1262,11 @@ export default function AdminDashboard({
                         min={0}
                         value={rewStock}
                         onChange={(e) => setRewStock(e.target.value)}
-                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs font-mono text-white"
+                        className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:bg-white focus:border-[#A50034] focus:outline-none px-3 text-xs font-mono"
                       />
                     </div>
                     <div className="space-y-1 sm:col-span-3">
-                      <label className="text-xs text-slate-300 font-medium">
+                      <label className="text-xs text-slate-700 font-semibold">
                         ការពិពណ៌នា (Description)
                       </label>
                       <input
@@ -1270,11 +1274,11 @@ export default function AdminDashboard({
                         value={rewDescKm}
                         onChange={(e) => setRewDescKm(e.target.value)}
                         placeholder="ផ្ទេរតាមគណនី ABA ឬ មកទទួលនៅសាខា GGear"
-                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs text-white"
+                        className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#A50034] focus:outline-none px-3 text-xs"
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-xs text-slate-300 font-medium">
+                      <label className="text-xs text-slate-700 font-semibold">
                         ប្រភេទ (Category)
                       </label>
                       <select
@@ -1284,7 +1288,7 @@ export default function AdminDashboard({
                             e.target.value as 'apparel' | 'voucher' | 'gear'
                           )
                         }
-                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs text-white"
+                        className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:bg-white focus:border-[#A50034] focus:outline-none px-3 text-xs"
                       >
                         <option value="apparel">Apparel</option>
                         <option value="voucher">Cash Voucher</option>
@@ -1296,7 +1300,7 @@ export default function AdminDashboard({
                   <button
                     type="submit"
                     disabled={isSavingReward || !isSupabaseConfigured}
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] hover:brightness-110 text-white text-xs font-bold inline-flex items-center gap-2 disabled:opacity-60"
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#A50034] hover:bg-[#8C002C] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60"
                   >
                     {isSavingReward ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -1314,24 +1318,24 @@ export default function AdminDashboard({
                 </form>
 
                 {/* Rewards Catalog List */}
-                <section className="rounded-2xl bg-[#151E32] border border-[#1E293B] divide-y divide-[#1E293B]">
+                <section className="rounded-2xl bg-white border border-slate-200 shadow-sm divide-y divide-slate-100">
                   {state.rewards.map((reward) => (
                     <div
                       key={reward.id}
                       className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div className="min-w-0">
-                        <p className="text-sm font-bold text-white">{reward.titleKm}</p>
-                        <p className="text-xs text-slate-400 mt-0.5">
+                        <p className="text-sm font-bold text-slate-900">{reward.titleKm}</p>
+                        <p className="text-xs text-slate-600 mt-0.5">
                           {reward.descriptionKm}
                         </p>
                       </div>
                       <div className="flex items-center gap-4 shrink-0">
                         <div className="text-right font-mono tabular-nums">
-                          <p className="text-sm font-bold text-[#FBBF24]">
+                          <p className="text-sm font-bold text-amber-700">
                             {reward.pointsCost.toLocaleString('en-US')} Pts
                           </p>
-                          <p className="text-[11px] text-slate-400">
+                          <p className="text-[11px] text-slate-500">
                             Stock: {reward.stock}
                           </p>
                         </div>
@@ -1340,7 +1344,7 @@ export default function AdminDashboard({
                             type="button"
                             onClick={() => handleEditReward(reward)}
                             aria-label={`Edit ${reward.titleKm}`}
-                            className="p-2 rounded-lg bg-[#0B1120] border border-[#1E293B] text-slate-300 hover:text-white"
+                            className="p-2 rounded-lg bg-slate-50 border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
@@ -1348,7 +1352,7 @@ export default function AdminDashboard({
                             type="button"
                             onClick={() => onDeleteReward(reward.id)}
                             aria-label={`Delete ${reward.titleKm}`}
-                            className="p-2 rounded-lg bg-[#2B121B] border border-[#E11D48]/30 text-rose-300 hover:text-white"
+                            className="p-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1366,15 +1370,15 @@ export default function AdminDashboard({
             {activeTab === 'tech' && (
               <div className="space-y-6">
                 {/* Training Videos CMS */}
-                <div className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-5 space-y-5">
+                <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-5 space-y-5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <Video className="w-5 h-5 text-[#E11D48]" />
+                      <Video className="w-5 h-5 text-[#A50034]" />
                       <div>
-                        <h2 className="text-base font-bold text-white">
+                        <h2 className="text-base font-bold text-slate-900">
                           គ្រប់គ្រងវីដេអូបង្រៀន (LG RAC Video Training CMS)
                         </h2>
-                        <p className="text-xs text-slate-400 mt-0.5">
+                        <p className="text-xs text-slate-500 mt-0.5">
                           បន្ថែម ឬ កែប្រែតំណភ្ជាប់ YouTube, Vimeo ឬ ឯកសារ HTTPS .mp4
                         </p>
                       </div>
@@ -1383,7 +1387,7 @@ export default function AdminDashboard({
                       <button
                         type="button"
                         onClick={resetVideoForm}
-                        className="text-xs text-slate-400 hover:text-white px-2.5 py-1 rounded-lg bg-[#0B1120]"
+                        className="text-xs font-medium text-slate-600 hover:text-slate-900 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 transition-colors"
                       >
                         បោះបង់
                       </button>
@@ -1393,7 +1397,7 @@ export default function AdminDashboard({
                   <form onSubmit={handleSaveVideo} className="space-y-3">
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                       <div className="space-y-1">
-                        <label className="text-xs text-slate-300 font-medium">
+                        <label className="text-xs text-slate-700 font-semibold">
                           ភាគទី (Episode #)
                         </label>
                         <input
@@ -1401,11 +1405,11 @@ export default function AdminDashboard({
                           min={1}
                           value={vidEpisode}
                           onChange={(e) => setVidEpisode(e.target.value)}
-                          className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs font-mono text-white"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:bg-white focus:border-[#A50034] focus:outline-none px-3 text-xs font-mono"
                         />
                       </div>
                       <div className="space-y-1 sm:col-span-2">
-                        <label className="text-xs text-slate-300 font-medium">
+                        <label className="text-xs text-slate-700 font-semibold">
                           ចំណងជើងវីដេអូ (Khmer Title) *
                         </label>
                         <input
@@ -1414,11 +1418,11 @@ export default function AdminDashboard({
                           value={vidTitleKm}
                           onChange={(e) => setVidTitleKm(e.target.value)}
                           placeholder="Ep. 6 — ការសម្អាតម៉ាស៊ីនត្រជាក់ Inverter"
-                          className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs text-white"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#A50034] focus:outline-none px-3 text-xs"
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-xs text-slate-300 font-medium">
+                        <label className="text-xs text-slate-700 font-semibold">
                           រយៈពេល (Duration)
                         </label>
                         <input
@@ -1426,11 +1430,11 @@ export default function AdminDashboard({
                           value={vidDuration}
                           onChange={(e) => setVidDuration(e.target.value)}
                           placeholder="22 Min"
-                          className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs text-white"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#A50034] focus:outline-none px-3 text-xs"
                         />
                       </div>
                       <div className="space-y-1 sm:col-span-3">
-                        <label className="text-xs text-slate-300 font-medium">
+                        <label className="text-xs text-slate-700 font-semibold">
                           តំណភ្ជាប់វីដេអូ (YouTube / Vimeo / HTTPS MP4 URL) *
                         </label>
                         <input
@@ -1442,22 +1446,22 @@ export default function AdminDashboard({
                             setVidUrlError(null);
                           }}
                           placeholder="https://www.youtube.com/watch?v=aqz-KE-bpKQ"
-                          className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs font-mono text-white"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#A50034] focus:outline-none px-3 text-xs font-mono"
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-xs text-slate-300 font-medium">
+                        <label className="text-xs text-slate-700 font-semibold">
                           ប្រភេទ (Category)
                         </label>
                         <input
                           type="text"
                           value={vidCategory}
                           onChange={(e) => setVidCategory(e.target.value)}
-                          className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs text-white"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:bg-white focus:border-[#A50034] focus:outline-none px-3 text-xs"
                         />
                       </div>
                       <div className="space-y-1 sm:col-span-2 lg:col-span-4">
-                        <label className="text-xs text-slate-300 font-medium">
+                        <label className="text-xs text-slate-700 font-semibold">
                           សេចក្តីសង្ខេបបច្ចេកទេស (Technical Summary)
                         </label>
                         <input
@@ -1465,7 +1469,7 @@ export default function AdminDashboard({
                           value={vidSummaryKm}
                           onChange={(e) => setVidSummaryKm(e.target.value)}
                           placeholder="ការណែនាំអំពីជំហានសុវត្ថិភាព និង ឧបករណ៍ស្តង់ដារ LG"
-                          className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs text-white"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#A50034] focus:outline-none px-3 text-xs"
                         />
                       </div>
                     </div>
@@ -1473,7 +1477,7 @@ export default function AdminDashboard({
                     {vidUrlError && (
                       <div
                         role="alert"
-                        className="flex items-center gap-2 rounded-xl bg-[#2B121B] border border-[#E11D48]/50 px-3 py-2 text-xs text-rose-200"
+                        className="flex items-center gap-2 rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-800"
                       >
                         <AlertCircle className="w-4 h-4 text-[#E11D48] shrink-0" />
                         <span>{vidUrlError}</span>
@@ -1485,12 +1489,12 @@ export default function AdminDashboard({
                         role={videoAlert.type === 'error' ? 'alert' : 'status'}
                         className={`flex items-start gap-2 rounded-xl px-3 py-2.5 text-xs border ${
                           videoAlert.type === 'success'
-                            ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
-                            : 'bg-[#2B121B] border-[#E11D48]/50 text-rose-200'
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            : 'bg-rose-50 border-rose-200 text-rose-800'
                         }`}
                       >
                         {videoAlert.type === 'success' ? (
-                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                         ) : (
                           <AlertCircle className="w-4 h-4 text-[#E11D48] shrink-0 mt-0.5" />
                         )}
@@ -1501,7 +1505,7 @@ export default function AdminDashboard({
                     <button
                       type="submit"
                       disabled={isSavingVideo || !isSupabaseConfigured}
-                      className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E11D48] hover:brightness-110 text-white text-xs font-bold inline-flex items-center gap-2 disabled:opacity-60"
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-[#A50034] hover:bg-[#8C002C] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60"
                     >
                       {isSavingVideo ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -1518,9 +1522,9 @@ export default function AdminDashboard({
                     </button>
                   </form>
 
-                  <div className="divide-y divide-[#1E293B] border-t border-[#1E293B] pt-2">
+                  <div className="divide-y divide-slate-100 border-t border-slate-200 pt-2">
                     {state.trainingVideos.length === 0 ? (
-                      <p className="py-4 text-center text-xs text-slate-400">
+                      <p className="py-4 text-center text-xs text-slate-500">
                         មិនទាន់មានវីដេអូក្នុងតារាង training_videos នៅឡើយទេ
                       </p>
                     ) : (
@@ -1532,14 +1536,14 @@ export default function AdminDashboard({
                             className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                           >
                             <div className="min-w-0">
-                              <p className="text-xs font-bold text-white">
+                              <p className="text-xs font-bold text-slate-900">
                                 {vid.titleKm}
                               </p>
-                              <p className="text-[11px] text-slate-400 mt-0.5">
+                              <p className="text-[11px] text-slate-500 mt-0.5">
                                 Ep. {vid.episodeNumber} · {vid.durationLabel} ·{' '}
                                 {vid.categoryLabel}
                               </p>
-                              <p className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
+                              <p className="text-[11px] font-mono text-slate-400 truncate mt-0.5">
                                 {vid.videoUrl}
                               </p>
                             </div>
@@ -1549,7 +1553,7 @@ export default function AdminDashboard({
                                 onClick={() => handleEditVideo(vid)}
                                 disabled={isDeletingThis}
                                 aria-label={`Edit ${vid.titleKm}`}
-                                className="p-2 rounded-lg bg-[#0B1120] border border-[#1E293B] text-slate-300 hover:text-white disabled:opacity-50"
+                                className="p-2 rounded-lg bg-slate-50 border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-50"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
                               </button>
@@ -1558,7 +1562,7 @@ export default function AdminDashboard({
                                 onClick={() => void handleDeleteVideo(vid.id)}
                                 disabled={isDeletingThis || !isSupabaseConfigured}
                                 aria-label={`Delete ${vid.titleKm}`}
-                                className="p-2 rounded-lg bg-[#2B121B] border border-[#E11D48]/30 text-rose-300 hover:text-white disabled:opacity-50"
+                                className="p-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 disabled:opacity-50"
                               >
                                 {isDeletingThis ? (
                                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1575,11 +1579,11 @@ export default function AdminDashboard({
                 </div>
 
                 {/* R32 Installation Checklist CMS */}
-                <div className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-5 space-y-4">
+                <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-5 space-y-4">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <ClipboardCheck className="w-5 h-5 text-[#10B981]" />
-                      <h3 className="text-sm font-bold text-white">
+                      <ClipboardCheck className="w-5 h-5 text-emerald-600" />
+                      <h3 className="text-sm font-bold text-slate-900">
                         គ្រប់គ្រងបញ្ជីត្រួតពិនិត្យស្តង់ដារដំឡើង R32 (Checklist CMS)
                       </h3>
                     </div>
@@ -1587,7 +1591,7 @@ export default function AdminDashboard({
                       <button
                         type="button"
                         onClick={resetChecklistForm}
-                        className="text-xs text-slate-400 hover:text-white px-2.5 py-1 rounded-lg bg-[#0B1120]"
+                        className="text-xs font-medium text-slate-600 hover:text-slate-900 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 transition-colors"
                       >
                         បោះបង់
                       </button>
@@ -1599,7 +1603,7 @@ export default function AdminDashboard({
                     className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
                   >
                     <div className="space-y-1 sm:col-span-2">
-                      <label className="text-xs text-slate-300 font-medium">
+                      <label className="text-xs text-slate-700 font-semibold">
                         ចំណុចត្រួតពិនិត្យ (Checklist Text) *
                       </label>
                       <input
@@ -1608,11 +1612,11 @@ export default function AdminDashboard({
                         value={checkTextKm}
                         onChange={(e) => setCheckTextKm(e.target.value)}
                         placeholder="៤. ត្រួតពិនិត្យការលេចធ្លាយទុយោបង្ហូរទឹក (Drainage Test)"
-                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs text-white"
+                        className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#A50034] focus:outline-none px-3 text-xs"
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-xs text-slate-300 font-medium">
+                      <label className="text-xs text-slate-700 font-semibold">
                         កំណត់សម្គាល់បច្ចេកទេស (Spec Note)
                       </label>
                       <input
@@ -1620,14 +1624,14 @@ export default function AdminDashboard({
                         value={checkSpecNote}
                         onChange={(e) => setCheckSpecNote(e.target.value)}
                         placeholder="Gravity slope >= 1/100"
-                        className="w-full min-h-[42px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-3 text-xs font-mono text-white"
+                        className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#A50034] focus:outline-none px-3 text-xs font-mono"
                       />
                     </div>
                     <div className="sm:col-span-3">
                       <button
                         type="submit"
                         disabled={isSavingChecklist || !isSupabaseConfigured}
-                        className="min-h-[42px] px-4 py-2 rounded-xl bg-[#10B981] text-[#051812] text-xs font-bold inline-flex items-center gap-1.5 hover:brightness-110 disabled:opacity-60"
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors disabled:opacity-60"
                       >
                         {isSavingChecklist ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
@@ -1645,17 +1649,17 @@ export default function AdminDashboard({
                     </div>
                   </form>
 
-                  <div className="divide-y divide-[#1E293B] border-t border-[#1E293B] pt-2">
+                  <div className="divide-y divide-slate-100 border-t border-slate-200 pt-2">
                     {state.checklistItems.map((item) => (
                       <div
                         key={item.id}
                         className="py-3 flex items-center justify-between gap-3"
                       >
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold text-white">
+                          <p className="text-xs font-semibold text-slate-900">
                             {item.textKm}
                           </p>
-                          <p className="text-[11px] font-mono text-slate-400 mt-0.5">
+                          <p className="text-[11px] font-mono text-slate-500 mt-0.5">
                             {item.specNote}
                           </p>
                         </div>
@@ -1664,7 +1668,7 @@ export default function AdminDashboard({
                             type="button"
                             onClick={() => handleEditChecklist(item)}
                             aria-label={`Edit ${item.textKm}`}
-                            className="p-2 rounded-lg bg-[#0B1120] border border-[#1E293B] text-slate-300 hover:text-white"
+                            className="p-2 rounded-lg bg-slate-50 border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
@@ -1672,7 +1676,7 @@ export default function AdminDashboard({
                             type="button"
                             onClick={() => onDeleteChecklistItem(item.id)}
                             aria-label={`Delete ${item.textKm}`}
-                            className="p-2 rounded-lg bg-[#2B121B] border border-[#E11D48]/30 text-rose-300 hover:text-white"
+                            className="p-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1688,13 +1692,13 @@ export default function AdminDashboard({
             {/* TAB 5: TECHNICIANS MANAGEMENT                                   */}
             {/* =============================================================== */}
             {activeTab === 'technicians' && (
-              <section className="rounded-2xl bg-[#151E32] border border-[#1E293B] overflow-hidden">
-                <div className="px-5 py-4 border-b border-[#1E293B] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <section className="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
+                <div className="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-base font-bold text-white">
+                    <h2 className="text-base font-bold text-slate-900">
                       គ្រប់គ្រងគណនីជាង (Technicians Management)
                     </h2>
-                    <p className="text-xs text-slate-400 mt-0.5">
+                    <p className="text-xs text-slate-500 mt-0.5">
                       កែសម្រួលពិន្ទុ និង តំឡើង/បន្ថយកម្រិតសមាជិក (Silver / Gold / VIP)
                     </p>
                   </div>
@@ -1705,31 +1709,31 @@ export default function AdminDashboard({
                       value={techSearch}
                       onChange={(e) => setTechSearch(e.target.value)}
                       placeholder="ស្វែងរកឈ្មោះ ឬ លេខទូរស័ព្ទ..."
-                      className="w-full min-h-[38px] rounded-xl bg-[#0B1120] border border-[#1E293B] pl-8 pr-3 text-xs text-white placeholder:text-slate-500"
+                      className="w-full min-h-[38px] rounded-xl bg-slate-50 border border-slate-300 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#A50034] focus:outline-none"
                     />
                   </div>
                 </div>
 
-                <div className="divide-y divide-[#1E293B]">
+                <div className="divide-y divide-slate-100">
                   {filteredTechnicians.map((tech) => {
                     const draftValue = pointsDrafts[tech.id] ?? String(tech.points);
 
                     return (
                       <div
                         key={tech.id}
-                        className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                        className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors"
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <p className="text-sm font-bold text-white">
+                            <p className="text-sm font-bold text-slate-900">
                               {tech.displayName}
                             </p>
-                            <span className="text-[11px] font-mono text-amber-300 inline-flex items-center gap-1">
-                              <Award className="w-3.5 h-3.5 text-[#FBBF24]" />
+                            <span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[11px] font-mono font-semibold text-amber-700 inline-flex items-center gap-1">
+                              <Award className="w-3 h-3 text-amber-600" />
                               {tech.tierName}
                             </span>
                           </div>
-                          <p className="text-xs text-slate-400 font-mono mt-0.5">
+                          <p className="text-xs text-slate-500 font-mono mt-1">
                             {tech.phone} · @{tech.username || 'technician'} ·{' '}
                             {tech.totalInstallations} installs · {tech.totalRedeemed}{' '}
                             redeemed
@@ -1746,7 +1750,7 @@ export default function AdminDashboard({
                                 tierName: e.target.value as TechnicianTier,
                               })
                             }
-                            className="min-h-[38px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-2.5 text-xs font-semibold text-amber-300"
+                            className="min-h-[38px] rounded-xl bg-amber-50 border border-amber-200 px-2.5 text-xs font-semibold text-amber-800 focus:bg-white focus:border-[#A50034] focus:outline-none"
                           >
                             <option value="Silver">Silver</option>
                             <option value="Gold">Gold</option>
@@ -1765,7 +1769,7 @@ export default function AdminDashboard({
                                 }));
                                 onUpdateTechnician(tech.id, { points: next });
                               }}
-                              className="min-h-[38px] px-2.5 rounded-xl bg-[#0B1120] border border-[#1E293B] text-xs font-mono text-rose-300 hover:border-rose-500/50"
+                              className="min-h-[38px] px-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-mono font-semibold text-rose-700 hover:bg-rose-100 transition-colors"
                             >
                               -100
                             </button>
@@ -1781,7 +1785,7 @@ export default function AdminDashboard({
                                   [tech.id]: e.target.value,
                                 }))
                               }
-                              className="w-24 min-h-[38px] rounded-xl bg-[#0B1120] border border-[#1E293B] px-2.5 text-xs font-mono font-bold text-[#FBBF24] text-right tabular-nums"
+                              className="w-24 min-h-[38px] rounded-xl bg-slate-50 border border-slate-300 px-2.5 text-xs font-mono font-bold text-amber-700 text-right tabular-nums focus:bg-white focus:border-[#A50034] focus:outline-none"
                             />
 
                             <button
@@ -1794,7 +1798,7 @@ export default function AdminDashboard({
                                 }));
                                 onUpdateTechnician(tech.id, { points: next });
                               }}
-                              className="min-h-[38px] px-2.5 rounded-xl bg-[#0B1120] border border-[#1E293B] text-xs font-mono text-emerald-300 hover:border-emerald-500/50"
+                              className="min-h-[38px] px-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-mono font-semibold text-emerald-700 hover:bg-emerald-100 transition-colors"
                             >
                               +100
                             </button>
@@ -1806,7 +1810,7 @@ export default function AdminDashboard({
                                   points: Math.max(0, Number(draftValue) || 0),
                                 })
                               }
-                              className="min-h-[38px] px-3 rounded-xl bg-[#E11D48] text-white text-xs font-bold hover:brightness-110"
+                              className="min-h-[38px] px-3 rounded-xl bg-[#A50034] hover:bg-[#8C002C] text-white text-xs font-bold transition-colors"
                             >
                               Save
                             </button>

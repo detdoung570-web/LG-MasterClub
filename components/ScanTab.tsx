@@ -335,10 +335,10 @@ export default function ScanTab({
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-[17px] font-bold text-white leading-snug">
+        <h2 className="text-[17px] font-bold text-slate-900 leading-snug">
           ស្កេនលេខស៊េរីម៉ាស៊ីន LG RAC
         </h2>
-        <p className="mt-1 text-xs text-slate-400 leading-relaxed">
+        <p className="mt-1 text-xs text-slate-500 leading-relaxed">
           Scan barcode on LG Indoor/Outdoor Unit box or nameplate
         </p>
       </div>
@@ -346,8 +346,9 @@ export default function ScanTab({
       {/* Live HTML5 Camera / Telegram QR Scanner Viewport */}
       <section
         aria-label="Barcode camera scanner viewport"
-        className="rounded-2xl bg-[#070C17] border border-[#1E293B] p-4 space-y-3.5"
+        className="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 space-y-3.5"
       >
+        {/* Keep camera stream viewfinder box dark (bg-slate-900) so barcode brackets remain clearly visible */}
         <div
           onClick={() => {
             if (!isCameraActive && !isStartingCamera) {
@@ -369,9 +370,9 @@ export default function ScanTab({
           aria-label={
             !isCameraActive ? 'បើកកាមេរ៉ាស្កេន (Open Camera Scan)' : undefined
           }
-          className={`relative h-56 rounded-xl bg-[#0B1120] border border-slate-800/80 overflow-hidden flex flex-col items-center justify-center text-center ${
+          className={`relative h-56 rounded-xl bg-slate-900 border border-slate-800 overflow-hidden flex flex-col items-center justify-center text-center ${
             !isCameraActive
-              ? 'cursor-pointer hover:border-[#E11D48]/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48]'
+              ? 'cursor-pointer hover:border-[#E11D48]/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48]'
               : ''
           }`}
         >
@@ -405,7 +406,7 @@ export default function ScanTab({
           <div
             aria-hidden="true"
             className={`pointer-events-none z-20 absolute inset-x-6 top-6 bottom-6 overflow-hidden transition-opacity duration-200 ${
-              isCameraActive || isSimulatingScan ? 'opacity-100' : 'opacity-40'
+              isCameraActive || isSimulatingScan ? 'opacity-100' : 'opacity-45'
             }`}
           >
             <div className="h-full w-full relative">
@@ -420,7 +421,7 @@ export default function ScanTab({
                 className={`w-12 h-12 rounded-2xl flex items-center justify-center border transition-colors ${
                   isStartingCamera || isSimulatingScan
                     ? 'bg-[#E11D48]/20 border-[#E11D48]/60 text-[#E11D48]'
-                    : 'bg-[#151E32] border-[#1E293B] text-slate-300'
+                    : 'bg-slate-800 border-slate-700 text-slate-200'
                 }`}
               >
                 <Camera className="w-6 h-6" strokeWidth={1.8} />
@@ -449,7 +450,7 @@ export default function ScanTab({
         {cameraError && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-xl bg-[#2B121B] border border-[#E11D48]/50 px-3 py-2.5 text-xs text-rose-200"
+            className="flex items-start gap-2.5 rounded-xl bg-rose-50 border border-rose-200 px-3 py-2.5 text-xs text-rose-800"
           >
             <AlertCircle className="w-4 h-4 text-[#E11D48] shrink-0 mt-0.5" />
             <span className="leading-relaxed">{cameraError}</span>
@@ -458,8 +459,8 @@ export default function ScanTab({
 
         {/* Decoded Success Banner */}
         {scanSuccessNote && !cameraError && (
-          <div className="flex items-center gap-2 rounded-xl bg-emerald-500/10 border border-emerald-500/35 px-3 py-2 text-xs font-medium text-emerald-300">
-            <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0" />
+          <div className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-medium text-emerald-800">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span className="font-mono truncate">{scanSuccessNote}</span>
           </div>
         )}
@@ -472,13 +473,13 @@ export default function ScanTab({
             disabled={isStartingCamera}
             className={`w-full min-h-[48px] px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] ${
               isCameraActive
-                ? 'bg-[#2B121B] border border-[#E11D48]/60 text-rose-100 hover:bg-[#3A1724]'
-                : 'bg-gradient-to-r from-[#A50034] to-[#E11D48] text-white shadow-md shadow-[#A50034]/25 hover:brightness-110'
+                ? 'bg-rose-50 border border-rose-300 text-[#A50034] hover:bg-rose-100'
+                : 'bg-gradient-to-r from-[#A50034] to-[#E11D48] text-white shadow-md shadow-[#A50034]/20 hover:brightness-105'
             }`}
           >
             {isCameraActive ? (
               <>
-                <CameraOff className="w-4 h-4 text-rose-300 shrink-0" />
+                <CameraOff className="w-4 h-4 text-[#E11D48] shrink-0" />
                 <span>បិទកាមេរ៉ាស្កេន (Stop Camera)</span>
               </>
             ) : (
@@ -497,15 +498,15 @@ export default function ScanTab({
             type="button"
             onClick={handleSimulateBarcodeScan}
             disabled={isSimulatingScan || racModels.length === 0}
-            className={`w-full min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] ${
+            className={`w-full min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
               cameraError
-                ? 'bg-[#F59E0B]/15 hover:bg-[#F59E0B]/25 border border-[#F59E0B]/50 text-amber-200'
-                : 'bg-[#151E32] hover:bg-[#1B2640] border border-[#1E293B] text-slate-300'
+                ? 'bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-800'
+                : 'bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700'
             }`}
           >
             <ScanBarcode
               className={`w-4 h-4 shrink-0 ${
-                cameraError ? 'text-[#FBBF24]' : 'text-slate-400'
+                cameraError ? 'text-amber-600' : 'text-slate-500'
               }`}
             />
             <span>
@@ -520,12 +521,12 @@ export default function ScanTab({
       {/* Manual Entry Form */}
       <form
         onSubmit={handleSubmit}
-        className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-4 space-y-4"
+        className="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 space-y-4"
       >
         <div className="space-y-1.5">
           <label
             htmlFor="rac-model-select"
-            className="block text-xs font-semibold text-slate-200"
+            className="block text-xs font-semibold text-slate-700"
           >
             ១. ជ្រើសរើសម៉ូដែលម៉ាស៊ីនត្រជាក់ (Select RAC Model) *
           </label>
@@ -537,13 +538,13 @@ export default function ScanTab({
                 setSelectedModelCode(e.target.value);
                 setErrorMessage(null);
               }}
-              className="w-full min-h-[48px] appearance-none rounded-xl bg-[#0B1120] border border-[#1E293B] focus:border-[#E11D48] focus:outline-none focus:ring-1 focus:ring-[#E11D48] pl-3.5 pr-10 py-2.5 text-xs font-medium text-white transition-colors"
+              className="w-full min-h-[48px] appearance-none rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#A50034] focus:outline-none focus:ring-1 focus:ring-[#A50034] pl-3.5 pr-10 py-2.5 text-xs font-medium text-slate-900 transition-colors"
             >
               {racModels.map((model) => (
                 <option
                   key={model.id}
                   value={model.code}
-                  className="bg-[#0B1120] text-white"
+                  className="bg-white text-slate-900"
                 >
                   {formatRacModelOptionLabel(model)}
                 </option>
@@ -551,18 +552,18 @@ export default function ScanTab({
             </select>
             <ChevronDown
               aria-hidden="true"
-              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400"
+              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500"
             />
           </div>
 
           {selectedModel && (
             <div className="flex items-center justify-between text-[11px] pt-0.5">
-              <span className="text-slate-400">
+              <span className="text-slate-500">
                 {selectedModel.bonusPoints > 0
                   ? `ពិន្ទុគោល ${selectedModel.basePoints} + បន្ថែម ${selectedModel.bonusPoints} Pts`
                   : 'ពិន្ទុស្តង់ដារប្រចាំម៉ូដែល'}
               </span>
-              <span className="font-mono font-bold text-[#FBBF24] tabular-nums">
+              <span className="font-mono font-bold text-amber-700 tabular-nums">
                 +{totalPreviewPoints} Pts
               </span>
             </div>
@@ -572,7 +573,7 @@ export default function ScanTab({
         <div className="space-y-1.5">
           <label
             htmlFor="serial-number-input"
-            className="block text-xs font-semibold text-slate-200"
+            className="block text-xs font-semibold text-slate-700"
           >
             ២. លេខស៊េរី (Serial Number) *
           </label>
@@ -589,10 +590,10 @@ export default function ScanTab({
               placeholder="LG-VM092C8-20278891"
               autoComplete="off"
               spellCheck={false}
-              className={`w-full min-h-[48px] rounded-xl bg-[#0B1120] border pl-3.5 pr-11 py-2.5 text-sm font-mono uppercase tracking-wide text-white placeholder:text-slate-500 focus:outline-none focus:ring-1 transition-colors ${
+              className={`w-full min-h-[48px] rounded-xl bg-slate-50 border pl-3.5 pr-11 py-2.5 text-sm font-mono uppercase tracking-wide text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-1 transition-colors ${
                 errorMessage || isDuplicatePreview
                   ? 'border-[#E11D48] focus:border-[#E11D48] focus:ring-[#E11D48]'
-                  : 'border-[#1E293B] focus:border-[#E11D48] focus:ring-[#E11D48]'
+                  : 'border-slate-300 focus:border-[#A50034] focus:ring-[#A50034]'
               }`}
             />
             {serialNumber && (
@@ -604,7 +605,7 @@ export default function ScanTab({
                   setScanSuccessNote(null);
                 }}
                 aria-label="Clear serial number"
-                className="absolute right-1 min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-white transition-colors"
+                className="absolute right-1 min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-slate-700 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -615,7 +616,7 @@ export default function ScanTab({
         {(errorMessage || isDuplicatePreview) && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-xl bg-[#2B121B] border border-[#E11D48]/50 px-3 py-2.5 text-xs text-rose-200"
+            className="flex items-start gap-2.5 rounded-xl bg-rose-50 border border-rose-200 px-3 py-2.5 text-xs text-rose-800"
           >
             <AlertCircle className="w-4 h-4 text-[#E11D48] shrink-0 mt-0.5" />
             <span className="leading-relaxed">
@@ -633,7 +634,7 @@ export default function ScanTab({
             isDuplicatePreview ||
             !selectedModel
           }
-          className="w-full min-h-[50px] px-4 py-3 rounded-xl bg-gradient-to-r from-[#A50034] to-[#E11D48] hover:brightness-110 active:scale-[0.98] transition-all text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-[#A50034]/25 disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#151E32] focus-visible:ring-[#E11D48]"
+          className="w-full min-h-[50px] px-4 py-3 rounded-xl bg-gradient-to-r from-[#A50034] to-[#E11D48] hover:brightness-105 active:scale-[0.98] transition-all text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md shadow-[#A50034]/20 disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-white focus-visible:ring-[#E11D48]"
         >
           <span>
             {isSubmitting
@@ -650,7 +651,7 @@ export default function ScanTab({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-4"
             onClick={() => setConfirmedClaim(null)}
           >
             <motion.div
@@ -662,48 +663,48 @@ export default function ScanTab({
               role="dialog"
               aria-modal="true"
               aria-labelledby="claim-success-title"
-              className="w-full max-w-sm rounded-3xl bg-[#151E32] border border-[#1E293B] p-5 shadow-2xl space-y-4"
+              className="w-full max-w-sm rounded-3xl bg-white border border-slate-200 p-5 shadow-2xl space-y-4"
             >
               <div className="flex flex-col items-center text-center">
-                <div className="w-14 h-14 rounded-2xl bg-[#10B981]/15 border border-[#10B981]/40 flex items-center justify-center">
-                  <CheckCircle2 className="w-8 h-8 text-[#10B981]" />
+                <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center">
+                  <CheckCircle2 className="w-8 h-8 text-emerald-600" />
                 </div>
                 <h3
                   id="claim-success-title"
-                  className="mt-3 text-lg font-bold text-white"
+                  className="mt-3 text-lg font-bold text-slate-900"
                 >
                   ផ្ទៀងផ្ទាត់ជោគជ័យ!
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-slate-500 mt-0.5">
                   Serial Verified &amp; Points Added
                 </p>
               </div>
 
-              <div className="rounded-2xl bg-[#0B1120] border border-[#1E293B] p-3.5 space-y-2.5 text-xs">
+              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-2.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-400">ម៉ូដែល (Model)</span>
-                  <span className="font-mono font-semibold text-white">
+                  <span className="text-slate-500">ម៉ូដែល (Model)</span>
+                  <span className="font-mono font-semibold text-slate-900">
                     {confirmedClaim.record.modelCode}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-400">លេខស៊េរី (Serial)</span>
-                  <span className="font-mono text-slate-200">
+                  <span className="text-slate-500">លេខស៊េរី (Serial)</span>
+                  <span className="font-mono text-slate-700">
                     {confirmedClaim.record.serialNumber}
                   </span>
                 </div>
-                <div className="border-t border-[#1E293B] pt-2.5 flex items-center justify-between gap-2">
-                  <span className="text-slate-400 inline-flex items-center gap-1">
-                    <Sparkles className="w-3.5 h-3.5 text-[#FBBF24]" />
+                <div className="border-t border-slate-200 pt-2.5 flex items-center justify-between gap-2">
+                  <span className="text-slate-600 inline-flex items-center gap-1">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                     <span>ពិន្ទុទទួលបាន</span>
                   </span>
-                  <span className="font-mono text-base font-bold text-[#FBBF24] tabular-nums">
+                  <span className="font-mono text-base font-bold text-amber-700 tabular-nums">
                     +{confirmedClaim.record.totalPoints} Pts
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
                   <span>ពិន្ទុសរុបបច្ចុប្បន្ន (New Balance)</span>
-                  <span className="font-mono font-semibold text-emerald-400 tabular-nums">
+                  <span className="font-mono font-semibold text-emerald-700 tabular-nums">
                     {confirmedClaim.newBalance.toLocaleString('en-US')} Pts
                   </span>
                 </div>
@@ -713,7 +714,7 @@ export default function ScanTab({
                 <button
                   type="button"
                   onClick={() => setConfirmedClaim(null)}
-                  className="min-h-[44px] px-3 py-2.5 rounded-xl bg-[#0B1120] border border-[#1E293B] text-slate-200 text-xs font-semibold hover:bg-slate-800 transition-colors"
+                  className="min-h-[44px] px-3 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-200 transition-colors"
                 >
                   ស្កេនបន្ថែម
                 </button>
@@ -723,7 +724,7 @@ export default function ScanTab({
                     setConfirmedClaim(null);
                     onNavigateHome();
                   }}
-                  className="min-h-[44px] px-3 py-2.5 rounded-xl bg-[#E11D48] text-white text-xs font-semibold hover:brightness-110 transition-all"
+                  className="min-h-[44px] px-3 py-2.5 rounded-xl bg-[#A50034] hover:bg-[#8C002C] text-white text-xs font-semibold transition-all"
                 >
                   ទៅទំព័រដើម
                 </button>

@@ -9,31 +9,31 @@
 
 @layer base {
   html {
-    background-color: #060A14;
-    color: #F1F5F9;
-    color-scheme: dark;
+    background-color: #F8FAFC;
+    color: #0F172A;
+    color-scheme: light;
     -webkit-tap-highlight-color: transparent;
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: #060A14;
-    color: #F1F5F9;
+    background-color: #F8FAFC;
+    color: #0F172A;
     overflow-x: hidden;
   }
 
-  /* Custom dark scrollbar for Telegram WebView */
+  /* Custom light scrollbar for Telegram WebView */
   ::-webkit-scrollbar {
     width: 4px;
     height: 4px;
   }
 
   ::-webkit-scrollbar-track {
-    background: #0B1120;
+    background: #F1F5F9;
   }
 
   ::-webkit-scrollbar-thumb {
-    background: #1E293B;
+    background: #CBD5E1;
     border-radius: 9999px;
   }
 }

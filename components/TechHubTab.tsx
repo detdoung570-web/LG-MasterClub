@@ -49,10 +49,10 @@ export default function TechHubTab({
     <div className="space-y-5">
       {/* Screen Header */}
       <div>
-        <h2 className="text-[17px] font-bold text-white leading-snug">
+        <h2 className="text-[17px] font-bold text-slate-900 leading-snug">
           មជ្ឈមណ្ឌលបច្ចេកទេស &amp; វីដេអូបង្រៀន
         </h2>
-        <p className="mt-1 text-xs text-slate-400">
+        <p className="mt-1 text-xs text-slate-600">
           ស្តង់ដារដំឡើងហ្គាស R32 និង វីដេអូបណ្តុះបណ្តាលបច្ចេកទេស LG RAC
         </p>
       </div>
@@ -60,18 +60,18 @@ export default function TechHubTab({
       {/* Dynamic Interactive Installation Standard Checklist */}
       <section
         aria-label="R32 installation standard checklist"
-        className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-4 space-y-3.5"
+        className="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 space-y-3.5"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
-              <ClipboardCheck className="w-5 h-5 text-[#10B981]" />
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
+              <ClipboardCheck className="w-5 h-5 text-emerald-600" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-bold text-white leading-snug">
+              <h3 className="text-sm font-bold text-slate-900 leading-snug">
                 បញ្ជីត្រួតពិនិត្យស្តង់ដារដំឡើង R32
               </h3>
-              <p className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
+              <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
                 {allCompleted
                   ? 'ត្រួតពិនិត្យគ្រប់ស្តង់ដាររួចរាល់ (Ready for Handover)'
                   : `បានបញ្ចប់ ${completedCount}/${totalCount} ជំហាន`}
@@ -86,7 +86,7 @@ export default function TechHubTab({
                 onHapticSelection();
                 onResetChecklist();
               }}
-              className="text-[11px] font-medium text-slate-400 hover:text-white px-2 py-1 rounded-lg hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+              className="text-[11px] font-medium text-slate-500 hover:text-slate-900 px-2 py-1 rounded-lg hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0"
             >
               កំណត់ឡើងវិញ
             </button>
@@ -94,16 +94,16 @@ export default function TechHubTab({
         </div>
 
         {/* Progress Bar */}
-        <div className="h-1.5 w-full rounded-full bg-[#0B1120] overflow-hidden">
+        <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-[#10B981] to-emerald-400 transition-all duration-200"
+            className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-600 transition-all duration-200"
             style={{ width: `${checklistPercent}%` }}
           />
         </div>
 
         {/* Checkable Rows */}
         {checklistItems.length === 0 ? (
-          <p className="text-xs text-slate-400 text-center py-3">
+          <p className="text-xs text-slate-500 text-center py-3">
             មិនទាន់មានធាតុត្រួតពិនិត្យនៅឡើយទេ
           </p>
         ) : (
@@ -120,18 +120,18 @@ export default function TechHubTab({
                     onHapticSelection();
                     onToggleChecklist(item.id);
                   }}
-                  className={`w-full text-left min-h-[60px] rounded-xl border p-3.5 flex items-start gap-3 transition-all active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981] ${
+                  className={`w-full text-left min-h-[60px] rounded-xl border p-3.5 flex items-start gap-3 transition-all active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
                     isChecked
-                      ? 'bg-[#0F2622] border-[#10B981]/45'
-                      : 'bg-[#0B1120] border-[#1E293B] hover:border-slate-700'
+                      ? 'bg-emerald-50 border-emerald-300'
+                      : 'bg-slate-50 border-slate-200 hover:border-slate-300'
                   }`}
                 >
                   <span
                     aria-hidden="true"
                     className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
                       isChecked
-                        ? 'bg-[#10B981] border-[#10B981] text-[#061310]'
-                        : 'border-slate-600 bg-transparent'
+                        ? 'bg-emerald-600 border-emerald-600 text-white'
+                        : 'border-slate-300 bg-white'
                     }`}
                   >
                     {isChecked && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
@@ -141,14 +141,18 @@ export default function TechHubTab({
                     <p
                       className={`text-[13px] font-medium leading-snug transition-colors ${
                         isChecked
-                          ? 'text-emerald-100 line-through decoration-emerald-500/60'
-                          : 'text-slate-100'
+                          ? 'text-emerald-900 line-through decoration-emerald-500/60'
+                          : 'text-slate-900'
                       }`}
                     >
                       {item.textKm}
                     </p>
                     {item.specNote && (
-                      <p className="mt-1 text-[11px] font-mono text-slate-400">
+                      <p
+                        className={`mt-1 text-[11px] font-mono ${
+                          isChecked ? 'text-emerald-700/80' : 'text-slate-500'
+                        }`}
+                      >
                         {item.specNote}
                       </p>
                     )}
@@ -160,8 +164,8 @@ export default function TechHubTab({
         )}
 
         {allCompleted && (
-          <div className="flex items-center gap-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 text-xs font-medium text-emerald-300">
-            <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0" />
+          <div className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-medium text-emerald-800">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>ស្តង់ដារដំឡើង R32 ពេញលេញ ១០០% សម្រាប់ការធានាគុណភាព LG!</span>
           </div>
         )}
@@ -174,22 +178,22 @@ export default function TechHubTab({
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Video className="w-4 h-4 text-[#E11D48]" />
-            <h3 className="text-[15px] font-bold text-white">
+            <Video className="w-4 h-4 text-[#A50034]" />
+            <h3 className="text-[15px] font-bold text-slate-900">
               LG RAC Video Training Season 1
             </h3>
           </div>
-          <span className="text-xs text-slate-400 tabular-nums">
+          <span className="text-xs text-slate-500 tabular-nums">
             {trainingVideos.length} វីដេអូ
           </span>
         </div>
 
         {isSyncing && trainingVideos.length === 0 ? (
-          <div className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-6 text-center text-xs text-slate-400">
+          <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-6 text-center text-xs text-slate-500">
             កំពុងទាញយកវីដេអូបង្រៀនពី Supabase... (Loading videos...)
           </div>
         ) : trainingVideos.length === 0 ? (
-          <div className="rounded-2xl bg-[#151E32] border border-[#1E293B] p-6 text-center text-xs text-slate-400">
+          <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-6 text-center text-xs text-slate-500">
             មិនទាន់មានវីដេអូបង្រៀននៅឡើយទេ
           </div>
         ) : (
@@ -202,13 +206,13 @@ export default function TechHubTab({
               return (
                 <article
                   key={video.id}
-                  className={`rounded-2xl bg-[#151E32] border overflow-hidden transition-colors ${
-                    isOpen ? 'border-[#E11D48]/50' : 'border-[#1E293B]'
+                  className={`rounded-2xl bg-white border shadow-sm overflow-hidden transition-colors ${
+                    isOpen ? 'border-[#E11D48]/60' : 'border-slate-200'
                   }`}
                 >
                   {/* Embedded Responsive Player inside Active Card */}
                   {isOpen && (
-                    <div className="bg-black border-b border-[#1E293B]">
+                    <div className="bg-slate-950 border-b border-slate-200">
                       {youtubeEmbed ? (
                         <div className="relative w-full aspect-video">
                           <iframe
@@ -241,12 +245,12 @@ export default function TechHubTab({
                           className="w-full aspect-video bg-black"
                         />
                       ) : (
-                        <div className="aspect-video flex flex-col items-center justify-center p-4 text-center bg-[#070B14] text-slate-300">
+                        <div className="aspect-video flex flex-col items-center justify-center p-4 text-center bg-slate-50 text-slate-700">
                           <AlertCircle className="w-6 h-6 text-[#E11D48] mb-2" />
-                          <p className="text-xs font-semibold">
+                          <p className="text-xs font-semibold text-slate-900">
                             មិនអាចបើកតំណភ្ជាប់វីដេអូនេះបានទេ
                           </p>
-                          <p className="text-[11px] text-slate-400 mt-1">
+                          <p className="text-[11px] text-slate-500 mt-1">
                             {parsedSource.kind === 'invalid'
                               ? parsedSource.reason
                               : 'តំណភ្ជាប់វីដេអូមិនត្រឹមត្រូវទេ'}
@@ -267,7 +271,7 @@ export default function TechHubTab({
                             setPlayingVideoId(video.id);
                           }}
                           aria-label={`Play ${video.titleKm}`}
-                          className="relative w-20 h-16 rounded-xl overflow-hidden border border-[#1E293B] bg-[#0B1120] shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48]"
+                          className="relative w-20 h-16 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48]"
                         >
                           {video.coverImage ? (
                             <Image
@@ -279,12 +283,12 @@ export default function TechHubTab({
                               className="object-cover group-hover:scale-105 transition-transform"
                             />
                           ) : (
-                            <div className="w-full h-full flex items-center justify-center text-slate-500">
+                            <div className="w-full h-full flex items-center justify-center text-slate-400">
                               <Film className="w-6 h-6" />
                             </div>
                           )}
-                          <div className="absolute inset-0 bg-black/45 flex items-center justify-center">
-                            <span className="w-8 h-8 rounded-full bg-[#E11D48] text-white flex items-center justify-center shadow-md">
+                          <div className="absolute inset-0 bg-slate-900/35 flex items-center justify-center">
+                            <span className="w-8 h-8 rounded-full bg-[#A50034] text-white flex items-center justify-center shadow-md">
                               <Play className="w-3.5 h-3.5 fill-white ml-0.5" />
                             </span>
                           </div>
@@ -299,7 +303,7 @@ export default function TechHubTab({
                               onHapticSelection();
                               setPlayingVideoId(isOpen ? null : video.id);
                             }}
-                            className="text-left text-[13.5px] font-bold text-white hover:text-rose-200 leading-snug transition-colors"
+                            className="text-left text-[13.5px] font-bold text-slate-900 hover:text-[#A50034] leading-snug transition-colors"
                           >
                             {video.titleKm}
                           </button>
@@ -309,15 +313,15 @@ export default function TechHubTab({
                               type="button"
                               onClick={() => setPlayingVideoId(null)}
                               aria-label="Close video player"
-                              className="min-w-[32px] min-h-[32px] rounded-lg bg-[#0B1120] border border-[#1E293B] text-slate-400 hover:text-white flex items-center justify-center shrink-0"
+                              className="min-w-[32px] min-h-[32px] rounded-lg bg-slate-100 border border-slate-200 text-slate-500 hover:text-slate-900 flex items-center justify-center shrink-0"
                             >
                               <X className="w-4 h-4" />
                             </button>
                           )}
                         </div>
 
-                        <div className="mt-1 flex items-center gap-2 text-[11.5px] text-slate-400">
-                          <span className="inline-flex items-center gap-1 text-amber-300/90 font-medium">
+                        <div className="mt-1 flex items-center gap-2 text-[11.5px] text-slate-500">
+                          <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
                             <Clock className="w-3 h-3" />
                             <span>{video.durationLabel}</span>
                           </span>
@@ -328,7 +332,7 @@ export default function TechHubTab({
                     </div>
 
                     {video.summaryKm && (
-                      <p className="text-xs text-slate-300/90 leading-relaxed">
+                      <p className="text-xs text-slate-600 leading-relaxed">
                         {video.summaryKm}
                       </p>
                     )}
@@ -340,7 +344,7 @@ export default function TechHubTab({
                           onHapticSelection();
                           setPlayingVideoId(video.id);
                         }}
-                        className="w-full min-h-[40px] rounded-xl bg-[#0B1120] hover:bg-slate-900 border border-[#1E293B] hover:border-[#E11D48]/50 text-xs font-semibold text-rose-200 flex items-center justify-center gap-1.5 transition-colors"
+                        className="w-full min-h-[40px] rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-semibold text-[#A50034] flex items-center justify-center gap-1.5 transition-colors"
                       >
                         <Play className="w-3.5 h-3.5 fill-current text-[#E11D48]" />
                         <span>ទស្សនាវីដេអូបង្រៀន (Watch Video)</span>

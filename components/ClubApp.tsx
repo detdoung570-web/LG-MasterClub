@@ -595,14 +595,14 @@ export default function ClubApp() {
   }
 
   return (
-    <div className="min-h-screen bg-[#060A14]">
+    <div className="min-h-screen bg-slate-50 text-slate-900">
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
 
-      <div className="max-w-md mx-auto min-h-screen flex flex-col bg-[#0B1120] border-x border-slate-800 shadow-2xl shadow-black/60">
+      <div className="max-w-md mx-auto min-h-screen flex flex-col bg-white border-x border-slate-200 shadow-sm">
         {currentUser.role === 'admin' && isAdminPreviewingTech && (
-          <div className="px-4 py-2 bg-[#2B121B] border-b border-[#E11D48]/40 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-rose-200">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#E11D48] shrink-0" />
+          <div className="px-4 py-2 bg-rose-50 border-b border-rose-200 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-rose-800">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#A50034] shrink-0" />
               <span>Admin Preview Mode</span>
             </div>
             <button
@@ -611,7 +611,7 @@ export default function ClubApp() {
                 setIsAdminPreviewingTech(false);
                 void refreshLiveData();
               }}
-              className="px-2.5 py-1 rounded-lg bg-[#E11D48] hover:brightness-110 text-[11px] font-bold text-white transition-colors"
+              className="px-2.5 py-1 rounded-lg bg-[#A50034] hover:bg-[#8C002C] text-[11px] font-bold text-white transition-colors"
             >
               ត្រឡប់ទៅ Admin CMS
             </button>

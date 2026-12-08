@@ -66,8 +66,8 @@ export function useTelegram() {
       webApp.ready();
       if (isInTelegram) {
         webApp.expand();
-        webApp.setHeaderColor?.('#0B1120');
-        webApp.setBackgroundColor?.('#0B1120');
+        webApp.setHeaderColor?.('#FFFFFF');
+        webApp.setBackgroundColor?.('#F8FAFC');
       }
     } catch {
       // Safely ignore unsupported WebApp version methods

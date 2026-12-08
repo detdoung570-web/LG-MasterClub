@@ -29,7 +29,7 @@ export default function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
       aria-label="Primary navigation"
       className="fixed bottom-0 left-0 right-0 z-40"
     >
-      <div className="max-w-md mx-auto bg-[#0F172A]/95 backdrop-blur-md border-t border-[#1E293B] pb-safe">
+      <div className="max-w-md mx-auto bg-white/95 backdrop-blur-md border-t border-slate-200 pb-safe shadow-[0_-2px_10px_rgba(15,23,42,0.04)]">
         <div className="grid grid-cols-4 h-16">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -41,7 +41,7 @@ export default function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
                 onClick={() => onSelectTab(item.id)}
                 aria-current={isActive ? 'page' : undefined}
                 className={`relative flex flex-col items-center justify-center min-h-[48px] px-1 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#E11D48] ${
-                  isActive ? 'text-[#E11D48]' : 'text-slate-400 hover:text-slate-200'
+                  isActive ? 'text-[#E11D48]' : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
                 {isActive && (
