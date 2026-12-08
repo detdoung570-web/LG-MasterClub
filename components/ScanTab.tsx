@@ -563,7 +563,7 @@ export default function ScanTab({
                   ? `ពិន្ទុគោល ${selectedModel.basePoints} + បន្ថែម ${selectedModel.bonusPoints} Pts`
                   : 'ពិន្ទុស្តង់ដារប្រចាំម៉ូដែល'}
               </span>
-              <span className="px-2 py-0.5 rounded-md bg-gradient-to-b from-[#dfe6ed] to-[#9fb3c8] border border-[#8da4bc] font-mono font-bold text-[#1e293b] tabular-nums">
+              <span className="px-2 py-0.5 rounded-md border border-[#8da4bc] font-mono font-bold text-[#1e293b] tabular-nums">
                 +{totalPreviewPoints} Pts
               </span>
             </div>
