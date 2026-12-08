@@ -38,7 +38,7 @@ export default function HomeTab({
       {/* Dynamic Admin-Managed Double Points Promo Banner */}
       <section
         aria-label="Double Points Promotion"
-        className="relative overflow-hidden rounded-2xl border border-[#8da4bc] bg-gradient-to-b from-[#dfe6ed] via-[#c3d1e0] to-[#9fb3c8] p-4 shadow-sm"
+        className="relative overflow-hidden rounded-2xl border border-[#eef6ff] p-4 shadow-sm"
       >
         <div
           aria-hidden="true"
@@ -51,7 +51,7 @@ export default function HomeTab({
               <Sparkles className="w-3 h-3 text-[#dfe6ed] shrink-0" />
               <span>{promoBanner.badgeKm}</span>
             </span>
-            <span className="px-2 py-0.5 rounded-md bg-gradient-to-b from-[#dfe6ed] to-[#9fb3c8] border border-[#8da4bc] text-[11px] font-bold text-[#1e293b] font-mono tabular-nums whitespace-nowrap shadow-2xs">
+            <span className="px-2 py-0.5 rounded-md bg-gradient-to-b border border-[#8da4bc] text-[11px] font-bold text-[#1e293b] font-mono tabular-nums whitespace-nowrap shadow-2xs">
               {promoBanner.multiplierBadgeKm}
             </span>
           </div>
