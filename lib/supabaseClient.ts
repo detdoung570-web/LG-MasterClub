@@ -1206,7 +1206,8 @@ export async function saveRewardToSupabase(
     stock: Math.max(0, Math.min(10000, Math.round(reward.stock))),
     category: reward.category,
     image_key: reward.imageKey ?? null,
-    image_url: reward.image?.trim() || null,
+    image_url:
+      typeof reward.image === 'string' ? reward.image.trim() || null : null,
     requires_detail: reward.requiresDetail ?? null,
     detail_label_km: reward.detailLabelKm ?? null,
     detail_placeholder: reward.detailPlaceholder ?? null,
