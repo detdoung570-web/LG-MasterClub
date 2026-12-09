@@ -2,6 +2,7 @@
 
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import type { ToastMessage } from '@/types/club';
 
 interface ToastStackProps {
@@ -58,8 +59,9 @@ export default function ToastStack({ toasts, onDismiss }: ToastStackProps) {
                 <button
                   type="button"
                   onClick={() => onDismiss(toast.id)}
+                  onDoubleClick={() => scrollMainViewToTop()}
                   aria-label="Dismiss notification"
-                  className="p-1 -m-1 text-slate-500 hover:text-[#2b5278] transition-colors"
+                  className="touch-manipulation p-1 -m-1 text-slate-500 hover:text-[#2b5278] transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
