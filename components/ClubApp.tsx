@@ -27,6 +27,7 @@ import ToastStack from '@/components/ToastStack';
 import { useAuth } from '@/hooks/useAuth';
 import { useTelegram } from '@/hooks/useTelegram';
 import { getTierLabelKm } from '@/lib/clubData';
+import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import {
   claimInitialRolePassword,
   claimSerialNumber,
@@ -103,6 +104,64 @@ export default function ClubApp() {
 
   const checkedChecklistRef = useRef<Record<string, string[]>>({});
   const realtimeDebounceRef = useRef<number | null>(null);
+  const mainContainerRef = useRef<HTMLDivElement | null>(null);
+  const lastButtonTapRef = useRef<{
+    time: number;
+    x: number;
+    y: number;
+    el: Element | null;
+  } | null>(null);
+
+  const handleGlobalButtonDoubleClick = useCallback(
+    (e: React.MouseEvent<HTMLElement>) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (target.closest('button, [role="button"]')) {
+        scrollMainViewToTop(mainContainerRef.current);
+      }
+    },
+    []
+  );
+
+  const handleGlobalButtonClickCapture = useCallback(
+    (e: React.MouseEvent<HTMLElement>) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+
+      const now = Date.now();
+      const buttonEl = target.closest('button, [role="button"]');
+      const prev = lastButtonTapRef.current;
+
+      // Also catch rapid second click/tap at the same spot when click #1 unmounts or shifts the button (e.g. Watch Video)
+      if (prev && now - prev.time <= 400) {
+        const hasCoords = e.clientX !== 0 || e.clientY !== 0;
+        const prevHasCoords = prev.x !== 0 || prev.y !== 0;
+        const withinRadius =
+          hasCoords &&
+          prevHasCoords &&
+          Math.hypot(e.clientX - prev.x, e.clientY - prev.y) <= 28;
+        const isSameButton = Boolean(buttonEl && prev.el === buttonEl);
+
+        if (isSameButton || withinRadius) {
+          lastButtonTapRef.current = null;
+          scrollMainViewToTop(mainContainerRef.current);
+          return;
+        }
+      }
+
+      if (buttonEl) {
+        lastButtonTapRef.current = {
+          time: now,
+          x: e.clientX,
+          y: e.clientY,
+          el: buttonEl,
+        };
+      } else {
+        lastButtonTapRef.current = null;
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     checkedChecklistRef.current = clubState.checkedChecklistByTech;
@@ -738,7 +797,11 @@ export default function ClubApp() {
 
   if (!currentUser) {
     return (
-      <>
+      <div
+        onDoubleClick={handleGlobalButtonDoubleClick}
+        onClickCapture={handleGlobalButtonClickCapture}
+        className="touch-manipulation"
+      >
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
         <LoginForm
           authStatus={authStatus}
@@ -748,13 +811,17 @@ export default function ClubApp() {
           onAdminSubmit={handleAdminSubmit}
           onClaimInitialPassword={handleClaimInitialPassword}
         />
-      </>
+      </div>
     );
   }
 
   if (currentUser.role === 'admin' && !isAdminPreviewingTech) {
     return (
-      <>
+      <div
+        onDoubleClick={handleGlobalButtonDoubleClick}
+        onClickCapture={handleGlobalButtonClickCapture}
+        className="touch-manipulation"
+      >
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
         <AdminDashboard
           session={currentUser}
@@ -786,12 +853,17 @@ export default function ClubApp() {
           }}
           onLogout={handleLogout}
         />
-      </>
+      </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#f4f7fa] text-slate-900">
+    <div
+      ref={mainContainerRef}
+      onDoubleClick={handleGlobalButtonDoubleClick}
+      onClickCapture={handleGlobalButtonClickCapture}
+      className="min-h-screen bg-[#f4f7fa] text-slate-900 touch-manipulation"
+    >
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
 
       <div className="max-w-md mx-auto min-h-screen flex flex-col bg-white border-x border-[#d5e0ec] shadow-sm">
@@ -807,7 +879,8 @@ export default function ClubApp() {
                 setIsAdminPreviewingTech(false);
                 void refreshLiveData();
               }}
-              className="px-2.5 py-1 rounded-lg bg-[#2b5278] hover:bg-[#1e3a5f] text-[11px] font-bold text-white shadow-xs transition-all"
+              onDoubleClick={() => scrollMainViewToTop(mainContainerRef.current)}
+              className="touch-manipulation px-2.5 py-1 rounded-lg bg-[#2b5278] hover:bg-[#1e3a5f] text-[11px] font-bold text-white shadow-xs transition-all"
             >
               ត្រឡប់ទៅ Admin CMS
             </button>
