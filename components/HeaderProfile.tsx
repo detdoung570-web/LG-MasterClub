@@ -2,6 +2,7 @@
 
 import { Award, LogOut, RefreshCw, Send, ShieldCheck, Star, User } from 'lucide-react';
 import { motion } from 'motion/react';
+import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import type { TechnicianProfile } from '@/types/club';
 
 interface HeaderProfileProps {
@@ -38,10 +39,11 @@ export default function HeaderProfile({
             <button
               type="button"
               onClick={onRefresh}
+              onDoubleClick={() => scrollMainViewToTop()}
               disabled={isSyncing}
               aria-label="Refresh live data"
               title="ធ្វើបច្ចុប្បន្នភាពទិន្នន័យ (Refresh)"
-              className="min-w-[32px] min-h-[32px] rounded-lg bg-white border border-[#8da4bc]/60 hover:border-[#2b5278] hover:bg-slate-50 text-[#2b5278] flex items-center justify-center transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
+              className="touch-manipulation min-w-[32px] min-h-[32px] rounded-lg bg-white border border-[#8da4bc]/60 hover:border-[#2b5278] hover:bg-slate-50 text-[#2b5278] flex items-center justify-center transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`}
@@ -53,9 +55,10 @@ export default function HeaderProfile({
           <button
             type="button"
             onClick={onLogout}
+            onDoubleClick={() => scrollMainViewToTop()}
             aria-label="Log out or switch account"
             title="ចាកចេញ (Logout)"
-            className="min-w-[32px] min-h-[32px] rounded-lg bg-white border border-[#8da4bc]/60 hover:border-slate-400 hover:bg-slate-50 text-slate-600 hover:text-slate-900 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
+            className="touch-manipulation min-w-[32px] min-h-[32px] rounded-lg bg-white border border-[#8da4bc]/60 hover:border-slate-400 hover:bg-slate-50 text-slate-600 hover:text-slate-900 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
           >
             <LogOut className="w-3.5 h-3.5" strokeWidth={2} />
           </button>
