@@ -868,6 +868,80 @@ export async function registerTechnicianInSupabase(payload: {
   };
 }
 
+export async function adminCreateTechnicianInSupabase(payload: {
+  displayName: string;
+  phone: string;
+  username?: string;
+  tierName: TechnicianTier;
+  initialPoints?: number;
+}): Promise<MutationResult<TechnicianProfile>> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
+
+  const cleanName = payload.displayName.trim();
+  const cleanPhone = payload.phone.trim();
+
+  if (!cleanName || cleanPhone.length < 8) {
+    return {
+      success: false,
+      error:
+        'សូមបញ្ចូលឈ្មោះពេញ និង លេខទូរស័ព្ទឱ្យបានត្រឹមត្រូវ (Full name and valid phone required).',
+    };
+  }
+
+  const { data: existingRows, error: checkErr } = await supabase
+    .from('technicians')
+    .select('id')
+    .eq('phone', cleanPhone)
+    .limit(1);
+
+  if (checkErr) {
+    return { success: false, error: `Supabase error: ${checkErr.message}` };
+  }
+
+  if (existingRows && existingRows.length > 0) {
+    return {
+      success: false,
+      error:
+        'លេខទូរស័ព្ទនេះមានគណនីជាងរួចហើយនៅក្នុងប្រព័ន្ធ (Phone already exists).',
+    };
+  }
+
+  const startPoints = Math.max(0, Math.round(payload.initialPoints ?? 0));
+
+  const { data, error } = await supabase
+    .from('technicians')
+    .insert({
+      display_name: cleanName,
+      phone: cleanPhone,
+      username: payload.username?.trim().replace(/^@/, '') || null,
+      telegram_id: Math.floor(100000000 + Math.random() * 900000000),
+      role_badge_km: 'ជាង',
+      tier: payload.tierName,
+      tier_name: payload.tierName,
+      tier_label_km: getTierLabelKm(payload.tierName),
+      points: startPoints,
+      total_installations: 0,
+      total_redeemed: 0,
+      status: 'approved',
+    })
+    .select()
+    .single();
+
+  if (error) {
+    return {
+      success: false,
+      error: `មិនអាចបង្កើតគណនីជាងបានទេ៖ ${error.message}`,
+    };
+  }
+
+  return {
+    success: true,
+    data: data ? mapTechnicianRow(data as DbRow) : undefined,
+  };
+}
+
 export async function claimSerialNumber(
   state: ClubState,
   payload: {
