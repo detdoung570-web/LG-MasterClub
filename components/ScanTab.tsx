@@ -7,6 +7,8 @@ import {
   CameraOff,
   CheckCircle2,
   ChevronDown,
+  ImageUp,
+  Loader2,
   ScanBarcode,
   Sparkles,
   X,
@@ -40,6 +42,42 @@ interface ScanTabProps {
 }
 
 const READER_ELEMENT_ID = 'lg-qr-reader';
+const PHOTO_READER_ELEMENT_ID = 'lg-photo-qr-reader';
+const AUTO_SELECT_VALUE = '__AUTO__';
+
+/**
+ * Extract clean Serial Number from raw barcode / QR / OCR text
+ * Example: "S/N: 408KTHK00141" or "408KTHK00141" -> "408KTHK00141"
+ */
+function extractSerialNumber(rawValue: string): string {
+  const upper = rawValue.trim().toUpperCase();
+  if (!upper) return '';
+
+  // Match explicit S/N or SERIAL label if present
+  const labeledMatch = upper.match(
+    /(?:S\/N|SN|SERIAL(?:\s*NO)?|SER)\s*[:#=-]?\s*([A-Z0-9-]{6,30})/i
+  );
+  if (labeledMatch?.[1]) {
+    return labeledMatch[1].trim();
+  }
+
+  // If separated by newline, comma, pipe, or slash, pick the token that looks like a serial
+  const parts = upper
+    .split(/[\r\n,|;]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  for (const part of parts) {
+    const tokenMatch = part.match(
+      /\b([0-9]{2,3}[A-Z]{2,6}[A-Z0-9-]{4,20}|LG-[A-Z0-9-]{5,24}|[A-Z0-9-]{8,26})\b/
+    );
+    if (tokenMatch?.[1]) {
+      return tokenMatch[1];
+    }
+  }
+
+  return upper.replace(/\s+/g, '');
+}
 
 export default function ScanTab({
   racModels,
@@ -49,12 +87,12 @@ export default function ScanTab({
   onHapticImpact,
   onNavigateHome,
 }: ScanTabProps) {
-  const [selectedModelCode, setSelectedModelCode] = useState<string>(
-    racModels[0]?.code ?? ''
-  );
+  const [selectedModelCode, setSelectedModelCode] =
+    useState<string>(AUTO_SELECT_VALUE);
   const [serialNumber, setSerialNumber] = useState<string>('');
   const [isCameraActive, setIsCameraActive] = useState<boolean>(false);
   const [isStartingCamera, setIsStartingCamera] = useState<boolean>(false);
+  const [isScanningPhoto, setIsScanningPhoto] = useState<boolean>(false);
   const [isSimulatingScan, setIsSimulatingScan] = useState<boolean>(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [scanSuccessNote, setScanSuccessNote] = useState<string | null>(null);
@@ -66,15 +104,44 @@ export default function ScanTab({
   } | null>(null);
 
   const html5QrRef = useRef<Html5Qrcode | null>(null);
+  const photoScannerRef = useRef<Html5Qrcode | null>(null);
+  const photoFileInputRef = useRef<HTMLInputElement | null>(null);
+  const serialInputRef = useRef<HTMLInputElement | null>(null);
   const isMountedRef = useRef<boolean>(true);
   const hasDecodedRef = useRef<boolean>(false);
 
-  const selectedModel: RacModel | undefined = useMemo(
-    () =>
-      racModels.find((m) => m.code === selectedModelCode) ?? racModels[0],
-    [racModels, selectedModelCode]
-  );
+  const isAutoMode = selectedModelCode === AUTO_SELECT_VALUE;
 
+  // Find matching RAC model automatically when serialNumber is entered or scanned
+  const autoMatchedModel: RacModel | undefined = useMemo(() => {
+    const cleanSerial = serialNumber.trim().toUpperCase();
+    if (!cleanSerial || racModels.length === 0) return undefined;
+
+    return racModels.find((model) => {
+      const prefix = model.serialPrefix.trim().toUpperCase();
+      const code = model.code.trim().toUpperCase();
+      const codeRoot = code.split('.')[0]?.trim().toUpperCase();
+
+      const matchesPrefix =
+        prefix.length >= 3 &&
+        (cleanSerial.startsWith(prefix) || cleanSerial.includes(prefix));
+      const matchesCode =
+        code.length >= 3 &&
+        (cleanSerial.includes(code) ||
+          (codeRoot && codeRoot.length >= 3 && cleanSerial.includes(codeRoot)));
+
+      return matchesPrefix || matchesCode;
+    });
+  }, [serialNumber, racModels]);
+
+  const selectedModel: RacModel | undefined = useMemo(() => {
+    if (isAutoMode) {
+      return autoMatchedModel ?? racModels[0];
+    }
+    return racModels.find((m) => m.code === selectedModelCode) ?? racModels[0];
+  }, [isAutoMode, autoMatchedModel, racModels, selectedModelCode]);
+
+  // គណនាពិន្ទុតាម basePoints + bonusPoints ពី Excel / Database ជានិច្ច
   const totalPreviewPoints = selectedModel
     ? selectedModel.basePoints + selectedModel.bonusPoints
     : 0;
@@ -113,27 +180,42 @@ export default function ScanTab({
     return () => {
       isMountedRef.current = false;
       void stopCameraScanner();
+      if (photoScannerRef.current) {
+        try {
+          photoScannerRef.current.clear();
+        } catch {
+          // Ignore cleanup error
+        }
+      }
     };
   }, [stopCameraScanner]);
 
   const applyScannedValue = useCallback(
     (rawValue: string) => {
-      const cleaned = rawValue.trim().toUpperCase();
-      setSerialNumber(cleaned);
+      const parsedSerial = extractSerialNumber(rawValue);
+      const upperRaw = rawValue.trim().toUpperCase();
+      setSerialNumber(parsedSerial);
       setErrorMessage(null);
       setCameraError(null);
-      setScanSuccessNote(`បានស្កេនជោគជ័យ: ${cleaned}`);
-
-      const matched = racModels.find(
-        (model) =>
-          cleaned.includes(model.serialPrefix) ||
-          cleaned.includes(model.code.split('.')[0])
+      setScanSuccessNote(
+        parsedSerial === upperRaw
+          ? `បានស្កេនជោគជ័យ: ${parsedSerial}`
+          : `បានស្កេន Serial: ${parsedSerial} (ពីកូដ: ${upperRaw})`
       );
-      if (matched) {
-        setSelectedModelCode(matched.code);
+
+      if (!isAutoMode) {
+        const matched = racModels.find(
+          (model) =>
+            upperRaw.includes(model.serialPrefix.toUpperCase()) ||
+            upperRaw.includes(model.code.toUpperCase()) ||
+            upperRaw.includes(model.code.split('.')[0].toUpperCase())
+        );
+        if (matched) {
+          setSelectedModelCode(matched.code);
+        }
       }
     },
-    [racModels]
+    [racModels, isAutoMode]
   );
 
   const handleOpenCameraScan = async () => {
@@ -147,9 +229,8 @@ export default function ScanTab({
       return;
     }
 
-    // 1. Inside Telegram WebView with initData -> open native Telegram QR popup
     const openedNative = onTriggerNativeScanner(
-      'ដាក់បាកូដលេខស៊េរីម៉ាស៊ីន LG ក្នុងប្រអប់ដើម្បីស្កេន',
+      'ដាក់ Barcode ឬ QR Code លេខស៊េរីម៉ាស៊ីន LG (ឧ. 408KTHK00141) ក្នុងប្រអប់ដើម្បីស្កេន',
       (scannedCode) => {
         applyScannedValue(scannedCode);
         onHapticImpact('light');
@@ -160,13 +241,12 @@ export default function ScanTab({
       return;
     }
 
-    // 2. Regular browser (Safari / Chrome / mobile web) -> live rear camera via html5-qrcode
     if (
       typeof navigator === 'undefined' ||
       !navigator.mediaDevices?.getUserMedia
     ) {
       setCameraError(
-        'កម្មវិធីរុករកនេះមិនគាំទ្រការបើកកាមេរ៉ាផ្ទាល់ទេ — សូមប្រើប៊ូតុងស្កេនគំរូ ឬ បញ្ចូលលេខស៊េរីដោយដៃ (Camera API unavailable).'
+        'កម្មវិធីរុករកនេះមិនគាំទ្រការបើកកាមេរ៉ាផ្ទាល់ទេ — សូមប្រើ «ស្កេនពីរូបភាព» ឬ បញ្ចូលលេខស៊េរីដោយដៃ។'
       );
       return;
     }
@@ -183,10 +263,15 @@ export default function ScanTab({
 
       const scanner = new Html5Qrcode(READER_ELEMENT_ID, {
         verbose: false,
+        experimentalFeatures: {
+          useBarCodeDetectorIfSupported: true,
+        },
         formatsToSupport: [
-          Html5QrcodeSupportedFormats.QR_CODE,
           Html5QrcodeSupportedFormats.CODE_128,
           Html5QrcodeSupportedFormats.CODE_39,
+          Html5QrcodeSupportedFormats.CODE_93,
+          Html5QrcodeSupportedFormats.QR_CODE,
+          Html5QrcodeSupportedFormats.DATA_MATRIX,
           Html5QrcodeSupportedFormats.EAN_13,
           Html5QrcodeSupportedFormats.EAN_8,
           Html5QrcodeSupportedFormats.UPC_A,
@@ -201,15 +286,15 @@ export default function ScanTab({
       await scanner.start(
         { facingMode: 'environment' },
         {
-          fps: 10,
+          fps: 12,
           qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
             const width = Math.min(
-              260,
-              Math.max(160, Math.floor(viewfinderWidth * 0.82))
+              310,
+              Math.max(190, Math.floor(viewfinderWidth * 0.88))
             );
             const height = Math.min(
-              150,
-              Math.max(100, Math.floor(viewfinderHeight * 0.65))
+              155,
+              Math.max(95, Math.floor(viewfinderHeight * 0.62))
             );
             return { width, height };
           },
@@ -246,7 +331,7 @@ export default function ScanTab({
         errMsg.toLowerCase().includes('permission')
       ) {
         setCameraError(
-          'សិទ្ធិប្រើកាមេរ៉ាត្រូវបានបដិសេធ — សូមអនុញ្ញាតកាមេរ៉ាក្នុង Browser ឬ ប្រើប៊ូតុង «ស្កេនគំរូ» ខាងក្រោម (Camera permission denied).'
+          'សិទ្ធិប្រើកាមេរ៉ាត្រូវបានបដិសេធ — សូមអនុញ្ញាតកាមេរ៉ាក្នុង Browser ឬ ប្រើប៊ូតុង «ស្កេនពីរូបភាព» ខាងក្រោម។'
         );
       } else if (
         errName === 'NotFoundError' ||
@@ -254,12 +339,111 @@ export default function ScanTab({
         errMsg.toLowerCase().includes('no camera')
       ) {
         setCameraError(
-          'រកមិនឃើញកាមេរ៉ានៅលើឧបករណ៍នេះទេ — សូមប្រើប៊ូតុង «ស្កេនគំរូ» ឬ បញ្ចូលលេខស៊េរីដោយដៃ (No camera found).'
+          'រកមិនឃើញកាមេរ៉ានៅលើឧបករណ៍នេះទេ — សូមប្រើប៊ូតុង «ស្កេនពីរូបភាព» ខាងក្រោម។'
         );
       } else {
         setCameraError(
-          'មិនអាចបើកកាមេរ៉ាផ្ទាល់បានទេ — សូមប្រើប៊ូតុង «ស្កេនគំរូ» ខាងក្រោមដើម្បីសាកល្បង (Could not start live camera).'
+          'មិនអាចបើកកាមេរ៉ាផ្ទាល់បានទេ — សូមប្រើប៊ូតុង «ស្កេនពីរូបភាព» ខាងក្រោមដើម្បីស្កេន Barcode/Serial ពីរូបភាព។'
         );
+      }
+    }
+  };
+
+  // Scan Barcode / QR first, then fallback to OCR (tesseract.js) for text serials
+  const handlePhotoFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (photoFileInputRef.current) {
+      photoFileInputRef.current.value = '';
+    }
+    if (!file) return;
+
+    onHapticImpact('medium');
+    setErrorMessage(null);
+    setCameraError(null);
+    setScanSuccessNote(null);
+
+    if (isCameraActive) {
+      await stopCameraScanner();
+    }
+
+    if (!file.type.startsWith('image/')) {
+      setCameraError(
+        'សូមជ្រើសរើសឯកសាររូបភាព (JPG, PNG, WebP) ដែលមាន Barcode ឬ Serial Number លើម៉ាស៊ីនត្រជាក់។'
+      );
+      return;
+    }
+
+    setIsScanningPhoto(true);
+    try {
+      const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import(
+        'html5-qrcode'
+      );
+
+      if (!photoScannerRef.current) {
+        photoScannerRef.current = new Html5Qrcode(PHOTO_READER_ELEMENT_ID, {
+          verbose: false,
+          experimentalFeatures: {
+            useBarCodeDetectorIfSupported: true,
+          },
+          formatsToSupport: [
+            Html5QrcodeSupportedFormats.CODE_128,
+            Html5QrcodeSupportedFormats.CODE_39,
+            Html5QrcodeSupportedFormats.CODE_93,
+            Html5QrcodeSupportedFormats.QR_CODE,
+            Html5QrcodeSupportedFormats.DATA_MATRIX,
+            Html5QrcodeSupportedFormats.EAN_13,
+            Html5QrcodeSupportedFormats.EAN_8,
+            Html5QrcodeSupportedFormats.UPC_A,
+            Html5QrcodeSupportedFormats.UPC_E,
+            Html5QrcodeSupportedFormats.ITF,
+            Html5QrcodeSupportedFormats.CODABAR,
+          ],
+        });
+      }
+
+      const decodedText = await photoScannerRef.current.scanFile(file, true);
+      if (!isMountedRef.current) return;
+
+      applyScannedValue(decodedText);
+      onHapticImpact('light');
+    } catch {
+      // Fallback OCR for text-based serials (e.g. "S/N: 408KTHK00141")
+      try {
+        const { createWorker } = await import('tesseract.js');
+        const worker = await createWorker('eng');
+        const {
+          data: { text },
+        } = await worker.recognize(file);
+        await worker.terminate();
+
+        if (!isMountedRef.current) return;
+
+        const extracted = extractSerialNumber(text);
+        if (extracted && extracted.length >= 6) {
+          applyScannedValue(extracted);
+          onHapticImpact('light');
+        } else {
+          setCameraError(
+            'មិនអាចអាន Barcode/Serial ពីរូបភាពនេះបានទេ — សូមថតឱ្យច្បាស់ ឃើញបន្ទាត់បាកូដពេញលេញ ឬ វាយបញ្ចូល Serial Number (ឧ. 408KTHK00141) ដោយផ្ទាល់។'
+          );
+          window.setTimeout(() => {
+            serialInputRef.current?.focus();
+          }, 100);
+        }
+      } catch {
+        if (!isMountedRef.current) return;
+        setCameraError(
+          'មិនអាចអាន Barcode/Serial ពីរូបភាពនេះបានទេ — សូមថតឱ្យច្បាស់ ឃើញបន្ទាត់បាកូដពេញលេញ ឬ វាយបញ្ចូល Serial Number (ឧ. 408KTHK00141) ដោយផ្ទាល់។'
+        );
+        window.setTimeout(() => {
+          serialInputRef.current?.focus();
+        }, 100);
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setIsScanningPhoto(false);
       }
     }
   };
@@ -278,8 +462,8 @@ export default function ScanTab({
     setIsSimulatingScan(true);
     window.setTimeout(() => {
       if (!isMountedRef.current) return;
-      const randomSuffix = Math.floor(10000000 + Math.random() * 89999999);
-      const generatedSerial = `${selectedModel.serialPrefix || 'LG-RAC'}-${randomSuffix}`;
+      const randomDigits = Math.floor(100 + Math.random() * 899);
+      const generatedSerial = `408KTHK00${randomDigits}`;
       applyScannedValue(generatedSerial);
       setIsSimulatingScan(false);
       onHapticImpact('light');
@@ -295,7 +479,7 @@ export default function ScanTab({
       return;
     }
 
-    const trimmed = serialNumber.trim().toUpperCase();
+    const trimmed = extractSerialNumber(serialNumber);
     if (!trimmed) {
       setErrorMessage(
         'សូមបញ្ចូល ឬ ស្កេនលេខស៊េរីម៉ាស៊ីនត្រជាក់ជាមុនសិន (Serial required).'
@@ -334,21 +518,32 @@ export default function ScanTab({
 
   return (
     <div className="space-y-5">
+      {/* Hidden DOM container required by html5-qrcode.scanFile */}
+      <div id={PHOTO_READER_ELEMENT_ID} className="hidden" aria-hidden="true" />
+
+      {/* Hidden File Input for Scan from Photo */}
+      <input
+        ref={photoFileInputRef}
+        type="file"
+        accept="image/*"
+        onChange={(e) => void handlePhotoFileChange(e)}
+        className="hidden"
+      />
+
       <div>
         <h2 className="text-[17px] font-bold text-slate-900 leading-snug">
-          ស្កេនលេខស៊េរីម៉ាស៊ីន LG RAC
+          ស្កេន Barcode &amp; Serial Number ម៉ាស៊ីន LG RAC
         </h2>
         <p className="mt-1 text-xs text-slate-500 leading-relaxed">
-          Scan barcode on LG Indoor/Outdoor Unit box or nameplate
+          Scan barcode or serial nameplate on LG unit (ឧ. 408KTHK00141) · ស្កេនបានតែ ១ ដងគត់
         </p>
       </div>
 
-      {/* Live HTML5 Camera / Telegram QR Scanner Viewport */}
+      {/* Live HTML5 Camera / Telegram QR & Barcode Scanner Viewport */}
       <section
         aria-label="Barcode camera scanner viewport"
         className="rounded-2xl bg-white border border-[#8da4bc]/50 shadow-sm p-4 space-y-3.5"
       >
-        {/* Keep camera stream viewfinder box dark (bg-slate-900) so barcode brackets remain clearly visible */}
         <div
           onClick={() => {
             if (!isCameraActive && !isStartingCamera) {
@@ -368,7 +563,9 @@ export default function ScanTab({
             }
           }}
           aria-label={
-            !isCameraActive ? 'បើកកាមេរ៉ាស្កេន (Open Camera Scan)' : undefined
+            !isCameraActive
+              ? 'បើកកាមេរ៉ាស្កេន Barcode និង Serial Number'
+              : undefined
           }
           className={`relative h-56 rounded-xl bg-slate-900 border border-slate-800 overflow-hidden flex flex-col items-center justify-center text-center ${
             !isCameraActive
@@ -376,7 +573,6 @@ export default function ScanTab({
               : ''
           }`}
         >
-          {/* Live html5-qrcode Video Stream Target */}
           <div
             id={READER_ELEMENT_ID}
             className={`absolute inset-0 w-full h-full ${
@@ -384,7 +580,6 @@ export default function ScanTab({
             }`}
           />
 
-          {/* Optical Corner Brackets */}
           <span
             aria-hidden="true"
             className="pointer-events-none z-20 absolute top-3.5 left-3.5 w-6 h-6 border-t-2 border-l-2 border-[#7dd3fc] rounded-tl-md"
@@ -402,11 +597,12 @@ export default function ScanTab({
             className="pointer-events-none z-20 absolute bottom-3.5 right-3.5 w-6 h-6 border-b-2 border-r-2 border-[#7dd3fc] rounded-br-md"
           />
 
-          {/* Laser Scan Beam */}
           <div
             aria-hidden="true"
-            className={`pointer-events-none z-20 absolute inset-x-6 top-6 bottom-6 overflow-hidden transition-opacity duration-200 ${
-              isCameraActive || isSimulatingScan ? 'opacity-100' : 'opacity-45'
+            className={`pointer-events-none z-20 absolute inset-x-5 top-7 bottom-7 overflow-hidden transition-opacity duration-200 ${
+              isCameraActive || isSimulatingScan || isScanningPhoto
+                ? 'opacity-100'
+                : 'opacity-45'
             }`}
           >
             <div className="h-full w-full relative">
@@ -414,39 +610,43 @@ export default function ScanTab({
             </div>
           </div>
 
-          {/* Idle / Starting Overlay */}
           {!isCameraActive && (
             <div className="relative z-10 flex flex-col items-center px-6">
               <div
                 className={`w-12 h-12 rounded-2xl flex items-center justify-center border transition-colors ${
-                  isStartingCamera || isSimulatingScan
+                  isStartingCamera || isSimulatingScan || isScanningPhoto
                     ? 'bg-[#2b5278]/40 border-[#7dd3fc]/60 text-[#7dd3fc]'
                     : 'bg-slate-800 border-slate-700 text-slate-200'
                 }`}
               >
-                <Camera className="w-6 h-6" strokeWidth={1.8} />
+                {isScanningPhoto ? (
+                  <Loader2 className="w-6 h-6 animate-spin" />
+                ) : (
+                  <ScanBarcode className="w-6 h-6" strokeWidth={1.8} />
+                )}
               </div>
-              <p className="mt-3 text-xs font-medium text-slate-200 max-w-[240px] leading-relaxed">
+              <p className="mt-3 text-xs font-medium text-slate-200 max-w-[260px] leading-relaxed">
                 {isStartingCamera
                   ? 'កំពុងស្នើសុំបើកកាមេរ៉ាក្រោយ... (Starting rear camera)'
-                  : isSimulatingScan
-                    ? 'កំពុងស្កេនលេខស៊េរីបាកូដ...'
-                    : 'ចុចទីនេះ ឬ ដាក់បាកូដក្នុងប្រអប់ដើម្បីស្កេនស្វ័យប្រវត្តិ'}
+                  : isScanningPhoto
+                    ? 'កំពុងអាន Barcode / Serial ពីរូបភាព...'
+                    : isSimulatingScan
+                      ? 'កំពុងស្កេនលេខស៊េរីបាកូដ...'
+                      : 'ចុចដើម្បី Scan Barcode ផ្ទាល់ ឬ ជ្រើសរូបភាពស្លាកម៉ាស៊ីន'}
               </p>
             </div>
           )}
 
-          {/* Active Camera Hint Pill */}
           {isCameraActive && (
             <div className="pointer-events-none z-20 absolute bottom-2.5 inset-x-4 flex justify-center">
               <span className="px-3 py-1 rounded-full bg-black/70 backdrop-blur-sm text-[11px] font-medium text-white border border-white/15">
-                តម្រង់កាមេរ៉ាលើ QR ឬ Barcode ម៉ាស៊ីន LG
+                តម្រង់កាមេរ៉ាលើ Barcode (1D) ឬ QR ម៉ាស៊ីន LG
               </span>
             </div>
           )}
         </div>
 
-        {/* Camera Permission / Device Error Banner */}
+        {/* Camera / Photo Scan Error Banner */}
         {cameraError && (
           <div
             role="alert"
@@ -465,12 +665,12 @@ export default function ScanTab({
           </div>
         )}
 
-        {/* Primary Camera Action + Fallback Simulate Button */}
+        {/* Camera + Scan from Photo + Simulate Buttons */}
         <div className="space-y-2">
           <button
             type="button"
             onClick={() => void handleOpenCameraScan()}
-            disabled={isStartingCamera}
+            disabled={isStartingCamera || isScanningPhoto}
             className={`w-full min-h-[48px] px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278] ${
               isCameraActive
                 ? 'bg-gradient-to-b from-[#dfe6ed] to-[#c3d1e0] border border-[#8da4bc] text-[#1e293b] hover:brightness-95'
@@ -488,37 +688,65 @@ export default function ScanTab({
                 <span>
                   {isStartingCamera
                     ? 'កំពុងបើកកាមេរ៉ា... (Opening Camera)'
-                    : 'បើកកាមេរ៉ាស្កេន (Open Camera Scan)'}
+                    : 'ស្កេន Barcode / QR ផ្ទាល់ (Open Camera)'}
                 </span>
               </>
             )}
           </button>
 
-          <button
-            type="button"
-            onClick={handleSimulateBarcodeScan}
-            disabled={isSimulatingScan || racModels.length === 0}
-            className={`w-full min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278] ${
-              cameraError
-                ? 'bg-gradient-to-b from-[#dfe6ed] to-[#9fb3c8] hover:brightness-95 border border-[#8da4bc] text-[#1e293b]'
-                : 'bg-gradient-to-b from-[#dfe6ed]/60 to-[#c3d1e0]/40 hover:from-[#dfe6ed] hover:to-[#c3d1e0]/70 border border-[#8da4bc]/50 text-[#2b5278]'
-            }`}
-          >
-            <ScanBarcode
-              className={`w-4 h-4 shrink-0 ${
-                cameraError ? 'text-[#2b5278]' : 'text-[#2b5278]/80'
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {/* Scan from Photo Button */}
+            <button
+              type="button"
+              onClick={() => {
+                onHapticImpact('light');
+                photoFileInputRef.current?.click();
+              }}
+              disabled={isScanningPhoto || isStartingCamera}
+              className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#e8eff5] border border-[#8da4bc] text-[#1e293b] text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
+            >
+              {isScanningPhoto ? (
+                <>
+                  <Loader2 className="w-4 h-4 text-[#2b5278] animate-spin shrink-0" />
+                  <span>កំពុងអានរូបភាព...</span>
+                </>
+              ) : (
+                <>
+                  <ImageUp className="w-4 h-4 text-[#2b5278] shrink-0" />
+                  <span>ស្កេនពីរូបភាព (Scan Photo)</span>
+                </>
+              )}
+            </button>
+
+            {/* Simulate Barcode Scan Button */}
+            <button
+              type="button"
+              onClick={handleSimulateBarcodeScan}
+              disabled={
+                isSimulatingScan || isScanningPhoto || racModels.length === 0
+              }
+              className={`w-full min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278] ${
+                cameraError
+                  ? 'bg-gradient-to-b from-[#dfe6ed] to-[#9fb3c8] hover:brightness-95 border border-[#8da4bc] text-[#1e293b]'
+                  : 'bg-gradient-to-b from-[#dfe6ed]/60 to-[#c3d1e0]/40 hover:from-[#dfe6ed] hover:to-[#c3d1e0]/70 border border-[#8da4bc]/50 text-[#2b5278]'
               }`}
-            />
-            <span>
-              {isSimulatingScan
-                ? 'កំពុងស្កេនគំរូ... (Simulating)'
-                : 'ស្កេនគំរូ (Simulate Barcode Scan)'}
-            </span>
-          </button>
+            >
+              <ScanBarcode
+                className={`w-4 h-4 shrink-0 ${
+                  cameraError ? 'text-[#2b5278]' : 'text-[#2b5278]/80'
+                }`}
+              />
+              <span>
+                {isSimulatingScan
+                  ? 'កំពុងស្កេនគំរូ...'
+                  : 'ស្កេនគំរូ (Simulate)'}
+              </span>
+            </button>
+          </div>
         </div>
       </section>
 
-      {/* Manual Entry Form */}
+      {/* Manual / Scanned Serial Entry Form */}
       <form
         onSubmit={handleSubmit}
         className="rounded-2xl bg-white border border-[#8da4bc]/50 shadow-sm p-4 space-y-4"
@@ -533,13 +761,19 @@ export default function ScanTab({
           <div className="relative">
             <select
               id="rac-model-select"
-              value={selectedModel?.code ?? ''}
+              value={selectedModelCode}
               onChange={(e) => {
                 setSelectedModelCode(e.target.value);
                 setErrorMessage(null);
               }}
               className="w-full min-h-[48px] appearance-none rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-3.5 pr-10 py-2.5 text-xs font-medium text-slate-900 transition-colors"
             >
+              <option
+                value={AUTO_SELECT_VALUE}
+                className="bg-white text-slate-900 font-bold"
+              >
+                Auto Select
+              </option>
               {racModels.map((model) => (
                 <option
                   key={model.id}
@@ -559,9 +793,13 @@ export default function ScanTab({
           {selectedModel && (
             <div className="flex items-center justify-between text-[11px] pt-0.5">
               <span className="text-slate-500">
-                {selectedModel.bonusPoints > 0
-                  ? `ពិន្ទុគោល ${selectedModel.basePoints} + បន្ថែម ${selectedModel.bonusPoints} Pts`
-                  : 'ពិន្ទុស្តង់ដារប្រចាំម៉ូដែល'}
+                {isAutoMode
+                  ? autoMatchedModel
+                    ? `Auto Select: ${autoMatchedModel.code} (${selectedModel.basePoints} + ${selectedModel.bonusPoints} Pts)`
+                    : 'Auto Select: វាយ ឬ Scan S/N ដើម្បីរកម៉ូដែលស្វ័យប្រវត្តិ'
+                  : selectedModel.bonusPoints > 0
+                    ? `ពិន្ទុគោល ${selectedModel.basePoints} + បន្ថែម ${selectedModel.bonusPoints} Pts`
+                    : `ពិន្ទុគោល ${selectedModel.basePoints} Pts (ស្តង់ដារ)`}
               </span>
               <span className="px-2 py-0.5 rounded-md border border-[#8da4bc] font-mono font-bold text-[#1e293b] tabular-nums">
                 +{totalPreviewPoints} Pts
@@ -579,6 +817,7 @@ export default function ScanTab({
           </label>
           <div className="relative flex items-center">
             <input
+              ref={serialInputRef}
               id="serial-number-input"
               type="text"
               value={serialNumber}
@@ -587,7 +826,7 @@ export default function ScanTab({
                 setErrorMessage(null);
                 setScanSuccessNote(null);
               }}
-              placeholder="LG-VM092C8-20278891"
+              placeholder="408KTHK00141"
               autoComplete="off"
               spellCheck={false}
               className={`w-full min-h-[48px] rounded-xl bg-slate-50 border pl-3.5 pr-11 py-2.5 text-sm font-mono uppercase tracking-wide text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-1 transition-colors ${
@@ -639,7 +878,7 @@ export default function ScanTab({
           <span>
             {isSubmitting
               ? 'កំពុងផ្ទៀងផ្ទាត់...'
-              : `បញ្ជាក់ និង ទទួល +${totalPreviewPoints} Pts (Claim Points)`}
+              : `បញ្ជាក់ និង ទទួលបាន +${totalPreviewPoints} Pts`}
           </span>
         </button>
       </form>
