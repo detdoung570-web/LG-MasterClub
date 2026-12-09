@@ -2,6 +2,7 @@
 
 import { BookOpenCheck, Gift, Home, ScanBarcode } from 'lucide-react';
 import { motion } from 'motion/react';
+import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import type { TabId } from '@/types/club';
 
 interface BottomNavProps {
@@ -39,8 +40,9 @@ export default function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
                 key={item.id}
                 type="button"
                 onClick={() => onSelectTab(item.id)}
+                onDoubleClick={() => scrollMainViewToTop()}
                 aria-current={isActive ? 'page' : undefined}
-                className={`relative flex flex-col items-center justify-center min-h-[48px] px-1 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2b5278] ${
+                className={`touch-manipulation relative flex flex-col items-center justify-center min-h-[48px] px-1 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2b5278] ${
                   isActive
                     ? 'text-[#2b5278]'
                     : 'text-slate-500 hover:text-[#2b5278]/80'
