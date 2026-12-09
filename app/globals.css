@@ -22,6 +22,11 @@
     overflow-x: hidden;
   }
 
+  button,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+
   /* Custom light scrollbar for Telegram WebView */
   ::-webkit-scrollbar {
     width: 4px;
