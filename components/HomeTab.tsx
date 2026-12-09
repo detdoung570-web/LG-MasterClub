@@ -186,56 +186,71 @@ export default function HomeTab({
           </div>
         ) : (
           <div className="space-y-2.5">
-            {installations.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setCopiedSerial(false);
-                  setSelectedInstallation(item);
-                }}
-                className="w-full text-left rounded-2xl bg-white border border-[#d5e0ec] hover:border-[#2b5278]/60 active:scale-[0.99] transition-all shadow-sm px-3.5 py-3.5 flex items-center justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-white border border-[#b8c7d9] flex items-center justify-center shrink-0">
-                    <AirVent
-                      className="w-5 h-5 text-slate-700"
-                      strokeWidth={1.8}
-                    />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-slate-900 font-mono tracking-tight truncate">
-                      {item.modelCode}
-                    </p>
-                    <p className="text-[11.5px] text-slate-500 font-mono truncate mt-0.5">
-                      {item.serialNumber} • {item.installedAt}
-                    </p>
-                  </div>
-                </div>
+            {installations.map((item) => {
+              const rawStatus = String(item.status ?? '')
+                .toLowerCase()
+                .trim();
 
-                <div className="text-right shrink-0 flex flex-col items-end">
-                  <p className="text-sm font-bold text-[#2b5278] font-mono tabular-nums">
-                    +{item.totalPoints} Pts
-                  </p>
-                  {item.status === "verified" ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-emerald-300 text-[10.5px] font-semibold text-emerald-700 mt-1 whitespace-nowrap">
-                      <CheckCircle2 className="w-3 h-3 shrink-0" />
-                      <span>ផ្ទៀងផ្ទាត់រួច</span>
-                    </span>
-                  ) : item.status === "pending" ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#b8c7d9] text-[10.5px] font-semibold text-[#1e293b] mt-1 whitespace-nowrap">
-                      <Clock className="w-3 h-3 shrink-0" />
-                      <span>កំពុងពិនិត្យ</span>
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-rose-300 text-[10.5px] font-semibold text-rose-700 mt-1 whitespace-nowrap">
-                      <XCircle className="w-3 h-3 shrink-0" />
-                      <span>បដិសេធ</span>
-                    </span>
-                  )}
-                </div>
-              </button>
-            ))}
+              const isApproved =
+                rawStatus === 'successed' ||
+                rawStatus === 'succeeded' ||
+                rawStatus === 'verified' ||
+                rawStatus === 'approved' ||
+                rawStatus === 'accepted';
+
+              const isPending = rawStatus === 'pending' || rawStatus === '';
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setCopiedSerial(false);
+                    setSelectedInstallation(item);
+                  }}
+                  className="w-full text-left rounded-2xl bg-white border border-[#d5e0ec] hover:border-[#2b5278]/60 active:scale-[0.99] transition-all shadow-sm px-3.5 py-3.5 flex items-center justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-white border border-[#b8c7d9] flex items-center justify-center shrink-0">
+                      <AirVent
+                        className="w-5 h-5 text-slate-700"
+                        strokeWidth={1.8}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-slate-900 font-mono tracking-tight truncate">
+                        {item.modelCode}
+                      </p>
+                      <p className="text-[11.5px] text-slate-500 font-mono truncate mt-0.5">
+                        {item.serialNumber} • {item.installedAt}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="text-right shrink-0 flex flex-col items-end">
+                    <p className="text-sm font-bold text-[#2b5278] font-mono tabular-nums">
+                      +{item.totalPoints} Pts
+                    </p>
+                    {isApproved ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 border border-blue-300 text-[10.5px] font-semibold text-blue-700 mt-1 whitespace-nowrap">
+                        <CheckCircle2 className="w-3 h-3 shrink-0 text-blue-600" />
+                        <span>ត្រូវបានអនុម័ត</span>
+                      </span>
+                    ) : isPending ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#b8c7d9] text-[10.5px] font-semibold text-[#1e293b] mt-1 whitespace-nowrap">
+                        <Clock className="w-3 h-3 shrink-0" />
+                        <span>កំពុងពិនិត្យ</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-rose-300 text-[10.5px] font-semibold text-rose-700 mt-1 whitespace-nowrap">
+                        <XCircle className="w-3 h-3 shrink-0" />
+                        <span>បដិសេធ</span>
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         )}
       </section>

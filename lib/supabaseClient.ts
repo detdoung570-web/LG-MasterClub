@@ -264,14 +264,16 @@ function mapInstallationRow(
   techNameMap: Map<string, string>
 ): InstallationRecord {
   const technicianId = strVal(row, 'technician_id');
-  const rawStatus = strVal(row, 'status').toLowerCase();
+  const rawStatus = strVal(row, 'status').toLowerCase().trim();
   const status: InstallationStatus =
     rawStatus === 'successed' ||
-    rawStatus === 'verified' ||
-    rawStatus === 'pending' ||
-    rawStatus === 'rejected'
-      ? rawStatus
-      : 'pending';
+    rawStatus === 'succeeded' ||
+    rawStatus === 'approved' ||
+    rawStatus === 'verified'
+      ? 'verified'
+      : rawStatus === 'rejected'
+        ? 'rejected'
+        : 'pending';
 
   const basePoints = numVal(row, 0, 'base_points');
   const bonusPoints = numVal(row, 0, 'bonus_points');
