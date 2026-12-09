@@ -922,7 +922,6 @@ export default function ClubApp() {
                   existingSerials={clubState.installations.map(
                     (i) => i.serialNumber
                   )}
-                  installations={technicianInstallations}
                   onClaimSerial={handleClaimSerial}
                   onTriggerNativeScanner={openNativeQrScanner}
                   onHapticImpact={hapticImpact}
