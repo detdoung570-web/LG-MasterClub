@@ -19,6 +19,7 @@ import RegisterAndSetPassword, {
   readPendingRegIdentifier,
   writePendingRegIdentifier,
 } from '@/components/RegisterAndSetPassword';
+import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import type { MutationResult } from '@/lib/supabaseClient';
 import type {
   AuthConfigStatus,
@@ -456,7 +457,8 @@ export default function LoginForm({
               role="tab"
               aria-selected={roleTab === 'technician'}
               onClick={() => handleTabSwitch('technician')}
-              className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+              onDoubleClick={() => scrollMainViewToTop()}
+              className={`touch-manipulation min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                 roleTab === 'technician'
                   ? 'bg-[#2b5278] text-white shadow-xs'
                   : 'text-slate-700 hover:text-[#2b5278]'
@@ -471,7 +473,8 @@ export default function LoginForm({
               role="tab"
               aria-selected={roleTab === 'admin'}
               onClick={() => handleTabSwitch('admin')}
-              className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+              onDoubleClick={() => scrollMainViewToTop()}
+              className={`touch-manipulation min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                 roleTab === 'admin'
                   ? 'bg-[#2b5278] text-white shadow-xs'
                   : 'text-slate-700 hover:text-[#2b5278]'
@@ -506,7 +509,8 @@ export default function LoginForm({
                 <button
                   type="button"
                   onClick={() => handleTechModeSwitch('login')}
-                  className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                  onDoubleClick={() => scrollMainViewToTop()}
+                  className={`touch-manipulation min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
                     techAuthMode === 'login'
                       ? 'bg-[#e8eff5] border-[#2b5278] text-[#2b5278]'
                       : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
@@ -517,7 +521,8 @@ export default function LoginForm({
                 <button
                   type="button"
                   onClick={() => handleTechModeSwitch('register')}
-                  className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold border inline-flex items-center justify-center gap-1.5 transition-colors ${
+                  onDoubleClick={() => scrollMainViewToTop()}
+                  className={`touch-manipulation min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold border inline-flex items-center justify-center gap-1.5 transition-colors ${
                     techAuthMode === 'register'
                       ? 'bg-[#e8eff5] border-[#2b5278] text-[#2b5278]'
                       : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
@@ -628,10 +633,11 @@ export default function LoginForm({
                       <button
                         type="button"
                         onClick={() => setShowPassword((prev) => !prev)}
+                        onDoubleClick={() => scrollMainViewToTop()}
                         aria-label={
                           showPassword ? 'Hide password' : 'Show password'
                         }
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-[#2b5278] transition-colors"
+                        className="touch-manipulation absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-[#2b5278] transition-colors"
                       >
                         {showPassword ? (
                           <EyeOff className="w-4 h-4" />
@@ -690,10 +696,11 @@ export default function LoginForm({
                       <button
                         type="button"
                         onClick={() => setShowPassword((prev) => !prev)}
+                        onDoubleClick={() => scrollMainViewToTop()}
                         aria-label={
                           showPassword ? 'Hide password' : 'Show password'
                         }
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-[#2b5278] transition-colors"
+                        className="touch-manipulation absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-[#2b5278] transition-colors"
                       >
                         {showPassword ? (
                           <EyeOff className="w-4 h-4" />
@@ -725,7 +732,8 @@ export default function LoginForm({
                         setTechAuthMode('register');
                         setErrorMessage(null);
                       }}
-                      className="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                      onDoubleClick={() => scrollMainViewToTop()}
+                      className="touch-manipulation w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
                     >
                       <KeyRound className="w-3.5 h-3.5" />
                       <span>បង្កើតពាក្យសម្ងាត់ថ្មី (Create Password)</span>
@@ -747,7 +755,8 @@ export default function LoginForm({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#2b5278] hover:bg-[#224261] active:scale-[0.98] transition-all text-white text-sm font-bold shadow-md shadow-[#2b5278]/20 disabled:opacity-60"
+                onDoubleClick={() => scrollMainViewToTop()}
+                className="touch-manipulation w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#2b5278] hover:bg-[#224261] active:scale-[0.98] transition-all text-white text-sm font-bold shadow-md shadow-[#2b5278]/20 disabled:opacity-60"
               >
                 {isSubmitting ? 'កំពុងផ្ទៀងផ្ទាត់...' : 'ចូលប្រើប្រាស់ / Login'}
               </button>
@@ -829,7 +838,8 @@ export default function LoginForm({
               <button
                 type="submit"
                 disabled={isSavingSetup}
-                className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-[#2b5278] hover:bg-[#224261] text-xs font-bold text-white transition-colors disabled:opacity-60"
+                onDoubleClick={() => scrollMainViewToTop()}
+                className="touch-manipulation w-full min-h-[42px] px-3 py-2 rounded-xl bg-[#2b5278] hover:bg-[#224261] text-xs font-bold text-white transition-colors disabled:opacity-60"
               >
                 {isSavingSetup
                   ? 'កំពុងរក្សាទុក...'
