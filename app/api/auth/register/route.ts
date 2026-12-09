@@ -33,8 +33,8 @@ export async function POST(req: NextRequest) {
 
     if (
       typeof fullName !== 'string' ||
-      typeof email !== 'string' ||
       typeof phone !== 'string' ||
+      (email !== undefined && typeof email !== 'string') ||
       (department !== undefined && typeof department !== 'string') ||
       (telegramUsername !== undefined && typeof telegramUsername !== 'string')
     ) {

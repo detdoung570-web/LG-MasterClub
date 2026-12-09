@@ -32,15 +32,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { email, password, activationToken, supabaseAccessToken } =
-      body as Record<string, unknown>;
+    const { identifier, email, password } = body as Record<string, unknown>;
+    const resolvedIdentifier =
+      typeof identifier === 'string' && identifier.trim()
+        ? identifier
+        : typeof email === 'string'
+          ? email
+          : '';
 
     if (
-      typeof email !== 'string' ||
-      typeof password !== 'string' ||
-      (activationToken !== undefined && typeof activationToken !== 'string') ||
-      (supabaseAccessToken !== undefined &&
-        typeof supabaseAccessToken !== 'string')
+      !resolvedIdentifier.trim() ||
+      typeof password !== 'string'
     ) {
       return NextResponse.json(
         { success: false, error: 'Invalid password setup parameters.' },
@@ -49,15 +51,13 @@ export async function POST(req: NextRequest) {
     }
 
     const result = await completeSetPasswordOnServer({
-      email,
+      identifier: resolvedIdentifier,
       password,
-      activationToken,
-      supabaseAccessToken,
     });
 
     if (!result.ok || !result.session) {
       console.error('[POST /api/auth/set-password] Password setup rejected:', {
-        email,
+        identifier: resolvedIdentifier,
         status: result.status ?? 403,
         error: result.error,
       });

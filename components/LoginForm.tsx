@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  Clock,
   Eye,
   EyeOff,
   KeyRound,
@@ -14,7 +15,10 @@ import {
   UserPlus,
   Wrench,
 } from 'lucide-react';
-import RegisterAndSetPassword from '@/components/RegisterAndSetPassword';
+import RegisterAndSetPassword, {
+  readPendingRegIdentifier,
+  writePendingRegIdentifier,
+} from '@/components/RegisterAndSetPassword';
 import type { MutationResult } from '@/lib/supabaseClient';
 import type {
   AuthConfigStatus,
@@ -22,6 +26,7 @@ import type {
   AuthSession,
   TechnicianProfile,
   UserApprovalStatus,
+  UserRegistrationRecord,
 } from '@/types/club';
 
 export interface LoginSubmitOutcome {
@@ -56,24 +61,6 @@ interface LoginFormProps {
   }) => Promise<{ success: boolean; error?: string }>;
 }
 
-function readActivationQueryParams(): {
-  hasParams: boolean;
-  email: string;
-  token: string;
-} {
-  if (typeof window === 'undefined') {
-    return { hasParams: false, email: '', token: '' };
-  }
-  const params = new URLSearchParams(window.location.search);
-  const token = params.get('setup_token') ?? '';
-  const email = params.get('email') ?? '';
-  return {
-    hasParams: Boolean(token || email),
-    email,
-    token,
-  };
-}
-
 export default function LoginForm({
   authStatus,
   onTechnicianSubmit,
@@ -83,27 +70,29 @@ export default function LoginForm({
   onClaimInitialPassword,
 }: LoginFormProps) {
   void onTechnicianRegister;
-  const [initialActivation] = useState(() => readActivationQueryParams());
   const [roleTab, setRoleTab] = useState<AuthRole>('technician');
-  const [techAuthMode, setTechAuthMode] = useState<'login' | 'register'>(() =>
-    initialActivation.hasParams ? 'register' : 'login'
+  const [techAuthMode, setTechAuthMode] = useState<'login' | 'register'>(
+    'login'
   );
 
   // Technician Login State
   const [techIdentifier, setTechIdentifier] = useState('');
   const [techPassword, setTechPassword] = useState('');
+  const [loginLookupNotice, setLoginLookupNotice] = useState<{
+    status: 'pending' | 'rejected';
+    message: string;
+  } | null>(null);
 
-  // Registration & Set Password handoff state
-  const [regInitialEmail, setRegInitialEmail] = useState(
-    () => initialActivation.email
-  );
-  const [regInitialToken] = useState(() => initialActivation.token);
+  // Registration & Direct Password Creation handoff state
+  const [regInitialIdentifier, setRegInitialIdentifier] = useState('');
+  const [regInitialRecord, setRegInitialRecord] =
+    useState<UserRegistrationRecord | null>(null);
   const [regInitialMode, setRegInitialMode] = useState<'signup' | 'status'>(
-    () => (initialActivation.hasParams ? 'status' : 'signup')
+    'signup'
   );
-  const [pendingSetupEmail, setPendingSetupEmail] = useState<string | null>(
-    null
-  );
+  const [pendingSetupIdentifier, setPendingSetupIdentifier] = useState<
+    string | null
+  >(null);
 
   // Admin Login State
   const [adminEmail, setAdminEmail] = useState('');
@@ -121,17 +110,193 @@ export default function LoginForm({
   const [setupConfirmPassword, setSetupConfirmPassword] = useState('');
   const [isSavingSetup, setIsSavingSetup] = useState(false);
 
+  const lastCheckedIdRef = useRef<string>('');
+
   const isCurrentRoleConfigured =
     roleTab === 'admin'
       ? Boolean(authStatus?.adminConfigured)
       : Boolean(authStatus?.technicianConfigured);
+
+  const checkTechnicianIdentifierStatus = useCallback(
+    async (rawId: string, isMountAutoCheck = false) => {
+      const clean = rawId.trim();
+      if (clean.length < 4) {
+        if (!isMountAutoCheck) {
+          setLoginLookupNotice(null);
+        }
+        return;
+      }
+
+      if (!isMountAutoCheck && lastCheckedIdRef.current === clean) {
+        return;
+      }
+      lastCheckedIdRef.current = clean;
+
+      try {
+        const res = await fetch('/api/auth/registration-status', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'LGMasterClub',
+          },
+          body: JSON.stringify({ identifier: clean }),
+        });
+        if (!res.ok) return;
+
+        const data = (await res.json()) as {
+          found?: boolean;
+          record?: UserRegistrationRecord;
+        };
+
+        if (!data.found || !data.record) {
+          if (!isMountAutoCheck) {
+            setLoginLookupNotice(null);
+          }
+          return;
+        }
+
+        const rec = data.record;
+
+        if (rec.status === 'approved' && !rec.passwordSet) {
+          // Automatically display the "Create Your Password" form directly in the app
+          setLoginLookupNotice(null);
+          setErrorMessage(null);
+          setRegInitialRecord(rec);
+          setRegInitialIdentifier(rec.phone || rec.email || clean);
+          setRegInitialMode('status');
+          setTechAuthMode('register');
+          return;
+        }
+
+        if (rec.status === 'pending') {
+          if (isMountAutoCheck) {
+            setTechIdentifier(rec.phone || clean);
+          }
+          setLoginLookupNotice({
+            status: 'pending',
+            message:
+              'គណនីរបស់អ្នកកំពុងរង់ចាំ Admin អនុម័ត សូមរង់ចាំការអនុម័តជាមុនសិន មុនពេលកំណត់ពាក្យសម្ងាត់។',
+          });
+          return;
+        }
+
+        if (rec.status === 'rejected') {
+          if (isMountAutoCheck) {
+            writePendingRegIdentifier(null);
+          }
+          setLoginLookupNotice({
+            status: 'rejected',
+            message: rec.rejectionReason
+              ? `គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin៖ ${rec.rejectionReason}`
+              : 'គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin (Registration Rejected).',
+          });
+          return;
+        }
+
+        // Already approved & password set -> show standard Login screen
+        if (rec.status === 'active' || rec.passwordSet) {
+          if (isMountAutoCheck) {
+            writePendingRegIdentifier(null);
+            setTechIdentifier(rec.phone || rec.telegramUsername || clean);
+          }
+          setLoginLookupNotice(null);
+        }
+      } catch {
+        // Silent background check failure
+      }
+    },
+    []
+  );
+
+  // When an approved technician returns/opens the app after registering, check status automatically
+  useEffect(() => {
+    const savedId = readPendingRegIdentifier().trim();
+    if (savedId.length < 4) return;
+
+    let mounted = true;
+    void fetch('/api/auth/registration-status', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'LGMasterClub',
+      },
+      body: JSON.stringify({ identifier: savedId }),
+    })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return (await res.json()) as {
+          found?: boolean;
+          record?: UserRegistrationRecord;
+        };
+      })
+      .then((data) => {
+        if (!mounted || !data?.found || !data.record) return;
+        const rec = data.record;
+
+        if (rec.status === 'approved' && !rec.passwordSet) {
+          setLoginLookupNotice(null);
+          setErrorMessage(null);
+          setRegInitialRecord(rec);
+          setRegInitialIdentifier(rec.phone || rec.email || savedId);
+          setRegInitialMode('status');
+          setTechAuthMode('register');
+        } else if (rec.status === 'pending') {
+          setTechIdentifier(rec.phone || savedId);
+          setLoginLookupNotice({
+            status: 'pending',
+            message:
+              'គណនីរបស់អ្នកកំពុងរង់ចាំ Admin អនុម័ត សូមរង់ចាំការអនុម័តជាមុនសិន មុនពេលកំណត់ពាក្យសម្ងាត់។',
+          });
+        } else if (rec.status === 'rejected') {
+          writePendingRegIdentifier(null);
+          setLoginLookupNotice({
+            status: 'rejected',
+            message: rec.rejectionReason
+              ? `គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin៖ ${rec.rejectionReason}`
+              : 'គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin (Registration Rejected).',
+          });
+        } else if (rec.status === 'active' || rec.passwordSet) {
+          writePendingRegIdentifier(null);
+          setTechIdentifier(rec.phone || rec.telegramUsername || savedId);
+          setLoginLookupNotice(null);
+        }
+      })
+      .catch(() => {
+        // Silent background check failure
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Debounced status check while typing Phone Number / Username on the Login screen
+  useEffect(() => {
+    if (roleTab !== 'technician' || techAuthMode !== 'login') return;
+    const clean = techIdentifier.trim();
+    if (clean.length < 4) return;
+
+    const timer = window.setTimeout(() => {
+      void checkTechnicianIdentifierStatus(clean, false);
+    }, 550);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    roleTab,
+    techAuthMode,
+    techIdentifier,
+    checkTechnicianIdentifierStatus,
+  ]);
 
   const handleTabSwitch = (nextRole: AuthRole) => {
     setRoleTab(nextRole);
     setTechAuthMode('login');
     setErrorMessage(null);
     setSuccessMessage(null);
-    setPendingSetupEmail(null);
+    setLoginLookupNotice(null);
+    setPendingSetupIdentifier(null);
     setShowSetupForm(false);
     setShowPassword(false);
   };
@@ -139,11 +304,14 @@ export default function LoginForm({
   const handleTechModeSwitch = (mode: 'login' | 'register') => {
     setTechAuthMode(mode);
     if (mode === 'register') {
+      setRegInitialRecord(null);
+      setRegInitialIdentifier('');
       setRegInitialMode('signup');
     }
     setErrorMessage(null);
     setSuccessMessage(null);
-    setPendingSetupEmail(null);
+    setLoginLookupNotice(null);
+    setPendingSetupIdentifier(null);
     setShowSetupForm(false);
   };
 
@@ -151,13 +319,25 @@ export default function LoginForm({
     e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);
-    setPendingSetupEmail(null);
+    setPendingSetupIdentifier(null);
 
     if (roleTab === 'technician') {
-      if (!techIdentifier.trim() || !techPassword.trim()) {
+      const cleanId = techIdentifier.trim();
+      if (!cleanId) {
         setErrorMessage(
-          'សូមបញ្ចូលលេខទូរស័ព្ទ/លេខសម្គាល់ជាង និង ពាក្យសម្ងាត់ (Phone/Technician ID and password are required).'
+          'សូមបញ្ចូលលេខទូរស័ព្ទ ឬ ឈ្មោះគណនី (Phone/Username is required).'
         );
+        return;
+      }
+
+      // If technician submits without typing password yet, check if they are approved & need password setup
+      if (!techPassword.trim()) {
+        await checkTechnicianIdentifierStatus(cleanId, false);
+        if (!techPassword.trim()) {
+          setErrorMessage(
+            'សូមបញ្ចូលពាក្យសម្ងាត់របស់អ្នក (Password is required).'
+          );
+        }
         return;
       }
     } else {
@@ -179,13 +359,23 @@ export default function LoginForm({
     setIsSubmitting(false);
 
     if (outcome.error) {
-      setErrorMessage(outcome.error);
       if (outcome.approvalStatus === 'approved' && outcome.canSetPassword) {
-        setPendingSetupEmail(outcome.email || techIdentifier.trim());
+        // Automatically open the "Create Your Password" screen directly
+        setPendingSetupIdentifier(outcome.email || techIdentifier.trim());
+        setRegInitialRecord(null);
+        setRegInitialIdentifier(techIdentifier.trim() || outcome.email || '');
+        setRegInitialMode('status');
+        setTechAuthMode('register');
+        setErrorMessage(null);
+        return;
       }
+
+      setErrorMessage(outcome.error);
       if (outcome.setupRequired) {
         setShowSetupForm(true);
       }
+    } else {
+      writePendingRegIdentifier(null);
     }
   };
 
@@ -299,15 +489,15 @@ export default function LoginForm({
                 {roleTab === 'admin'
                   ? 'ចូលប្រើជាអ្នកគ្រប់គ្រង (Admin Login)'
                   : techAuthMode === 'register'
-                    ? 'ចុះឈ្មោះគណនីជាងថ្មី (Technician Registration)'
+                    ? 'ចុះឈ្មោះ និង បង្កើតពាក្យសម្ងាត់ (Register & Setup)'
                     : 'ចូលប្រើជាជាងបច្ចេកទេស (Technician Login)'}
               </h2>
               <p className="text-xs text-slate-600 mt-0.5">
                 {roleTab === 'admin'
                   ? 'គ្រប់គ្រងប្រូម៉ូសិន ម៉ូដែល រង្វាន់ វីដេអូបង្រៀន និងគណនីជាងទាំងអស់'
                   : techAuthMode === 'register'
-                    ? 'បំពេញព័ត៌មានខាងក្រោមដើម្បីស្នើសុំបើកគណនីជាងបច្ចេកទេស LG Master Club'
-                    : 'ប្រើលេខទូរស័ព្ទ ឬ លេខសម្គាល់ជាង ដើម្បីស្កេនយកពិន្ទុ និងដោះដូររង្វាន់'}
+                    ? 'បំពេញព័ត៌មានដើម្បីចុះឈ្មោះ ឬ ពិនិត្យស្ថានភាពអនុម័ត និងបង្កើតពាក្យសម្ងាត់'
+                    : 'ប្រើលេខទូរស័ព្ទ ឬ ឈ្មោះគណនី ដើម្បីចូលប្រើប្រាស់ ឬ បង្កើតពាក្យសម្ងាត់ថ្មីបន្ទាប់ពីអនុម័ត'}
               </p>
             </div>
 
@@ -340,16 +530,22 @@ export default function LoginForm({
             )}
           </div>
 
-          {/* TECHNICIAN REGISTRATION & SET PASSWORD FLOW */}
+          {/* TECHNICIAN REGISTRATION & DIRECT CREATE PASSWORD FLOW */}
           {roleTab === 'technician' && techAuthMode === 'register' ? (
             <RegisterAndSetPassword
-              initialEmail={regInitialEmail}
-              initialToken={regInitialToken}
+              initialIdentifier={regInitialIdentifier}
+              initialRecord={regInitialRecord}
               initialMode={regInitialMode}
               onAuthSuccess={(session, token) => {
+                writePendingRegIdentifier(null);
                 onRegistrationAuthSuccess?.(session, token);
               }}
-              onBackToLogin={() => handleTechModeSwitch('login')}
+              onBackToLogin={(prefillId) => {
+                if (prefillId) {
+                  setTechIdentifier(prefillId);
+                }
+                handleTechModeSwitch('login');
+              }}
             />
           ) : (
             /* LOGIN FORM (TECHNICIAN OR ADMIN) */
@@ -361,7 +557,7 @@ export default function LoginForm({
                       htmlFor="tech-id-input"
                       className="block text-xs font-semibold text-slate-700"
                     >
-                      លេខទូរស័ព្ទ ឬ លេខសម្គាល់ជាង (Phone / Technician ID)
+                      លេខទូរស័ព្ទ ឬ ឈ្មោះគណនី (Phone / Username)
                     </label>
                     <div className="relative">
                       <Phone className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
@@ -369,14 +565,46 @@ export default function LoginForm({
                         id="tech-id-input"
                         type="text"
                         value={techIdentifier}
-                        onChange={(e) => setTechIdentifier(e.target.value)}
-                        placeholder="012 882 419 ឬ tech-sokha-8820419"
+                        onChange={(e) => {
+                          setTechIdentifier(e.target.value);
+                          if (!e.target.value.trim()) {
+                            setLoginLookupNotice(null);
+                          }
+                        }}
+                        onBlur={() =>
+                          void checkTechnicianIdentifierStatus(
+                            techIdentifier,
+                            false
+                          )
+                        }
+                        placeholder="012 882 419 ឬ sokha_aircon"
                         autoComplete="username"
                         required
                         className="w-full min-h-[46px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-10 pr-3.5 text-sm transition-colors"
                       />
                     </div>
                   </div>
+
+                  {/* Inline Pending / Rejected Notice if detected while typing Phone/Username */}
+                  {loginLookupNotice && (
+                    <div
+                      role="status"
+                      className={`rounded-xl border px-3 py-2.5 text-xs flex items-start gap-2 ${
+                        loginLookupNotice.status === 'pending'
+                          ? 'bg-amber-50 border-amber-300 text-amber-900'
+                          : 'bg-rose-50 border-rose-200 text-rose-800'
+                      }`}
+                    >
+                      <Clock
+                        className={`w-4 h-4 shrink-0 mt-0.5 ${
+                          loginLookupNotice.status === 'pending'
+                            ? 'text-amber-700'
+                            : 'text-rose-600'
+                        }`}
+                      />
+                      <span>{loginLookupNotice.message}</span>
+                    </div>
+                  )}
 
                   <div className="space-y-1.5">
                     <label
@@ -487,11 +715,12 @@ export default function LoginForm({
                     <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                     <span>{errorMessage}</span>
                   </div>
-                  {pendingSetupEmail && (
+                  {pendingSetupIdentifier && (
                     <button
                       type="button"
                       onClick={() => {
-                        setRegInitialEmail(pendingSetupEmail);
+                        setRegInitialRecord(null);
+                        setRegInitialIdentifier(pendingSetupIdentifier);
                         setRegInitialMode('status');
                         setTechAuthMode('register');
                         setErrorMessage(null);
@@ -499,7 +728,7 @@ export default function LoginForm({
                       className="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
                     >
                       <KeyRound className="w-3.5 h-3.5" />
-                      <span>ទៅកាន់ទំព័រកំណត់ពាក្យសម្ងាត់ (Set Password)</span>
+                      <span>បង្កើតពាក្យសម្ងាត់ថ្មី (Create Password)</span>
                     </button>
                   )}
                 </div>

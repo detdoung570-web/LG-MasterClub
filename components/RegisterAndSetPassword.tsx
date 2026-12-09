@@ -24,28 +24,45 @@ import {
 import { supabase } from '@/lib/supabaseClient';
 import type { AuthSession, UserRegistrationRecord } from '@/types/club';
 
-interface RegisterAndSetPasswordProps {
-  initialEmail?: string;
-  initialToken?: string;
-  initialMode?: 'signup' | 'status';
-  onAuthSuccess: (session: AuthSession, token?: string) => void;
-  onBackToLogin?: () => void;
+export const PENDING_REG_IDENTIFIER_KEY = 'lg_pending_reg_identifier';
+
+export function writePendingRegIdentifier(identifier: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (identifier && identifier.trim()) {
+      window.sessionStorage.setItem(
+        PENDING_REG_IDENTIFIER_KEY,
+        identifier.trim()
+      );
+    } else {
+      window.sessionStorage.removeItem(PENDING_REG_IDENTIFIER_KEY);
+    }
+  } catch {
+    // Ignore storage restriction
+  }
 }
 
-const DEPARTMENT_OPTIONS = [
-  'AC Installation & Service',
-  'HVAC Maintenance & Cleaning',
-  'Authorized Partner Technician',
-  'Dealer / Showroom Technical',
-];
+export function readPendingRegIdentifier(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.sessionStorage.getItem(PENDING_REG_IDENTIFIER_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+interface RegisterAndSetPasswordProps {
+  initialIdentifier?: string;
+  initialRecord?: UserRegistrationRecord | null;
+  initialMode?: 'signup' | 'status';
+  onAuthSuccess: (session: AuthSession, token?: string) => void;
+  onBackToLogin?: (prefillIdentifier?: string) => void;
+}
 
 function evaluatePasswordStrength(password: string): {
   score: number;
   labelKm: string;
   barClass: string;
-  hasMinLength: boolean;
-  hasLetter: boolean;
-  hasNumberOrSymbol: boolean;
 } {
   const hasMinLength = password.length >= 8;
   const hasLetter = /[a-zA-Z]/.test(password);
@@ -64,9 +81,6 @@ function evaluatePasswordStrength(password: string): {
       score: 0,
       labelKm: 'សូមបញ្ចូលយ៉ាងតិច ៨ តួអក្សរ',
       barClass: 'bg-slate-200',
-      hasMinLength,
-      hasLetter,
-      hasNumberOrSymbol,
     };
   }
   if (!hasMinLength || score <= 1) {
@@ -74,9 +88,6 @@ function evaluatePasswordStrength(password: string): {
       score: 1,
       labelKm: 'ខ្សោយ (Weak) — ត្រូវការយ៉ាងតិច ៨ តួអក្សរ',
       barClass: 'bg-rose-500',
-      hasMinLength,
-      hasLetter,
-      hasNumberOrSymbol,
     };
   }
   if (score === 2) {
@@ -84,18 +95,12 @@ function evaluatePasswordStrength(password: string): {
       score: 2,
       labelKm: 'មធ្យម (Medium)',
       barClass: 'bg-amber-500',
-      hasMinLength,
-      hasLetter,
-      hasNumberOrSymbol,
     };
   }
   return {
     score: 3,
     labelKm: 'រឹងមាំល្អ (Strong)',
     barClass: 'bg-emerald-600',
-    hasMinLength,
-    hasLetter,
-    hasNumberOrSymbol,
   };
 }
 
@@ -113,41 +118,36 @@ function formatReadableDate(iso?: string): string {
 }
 
 export default function RegisterAndSetPassword({
-  initialEmail = '',
-  initialToken = '',
+  initialIdentifier = '',
+  initialRecord = null,
   initialMode = 'signup',
   onAuthSuccess,
   onBackToLogin,
 }: RegisterAndSetPasswordProps) {
   const [viewMode, setViewMode] = useState<'signup' | 'status'>(
-    initialToken || initialEmail ? 'status' : initialMode
+    initialRecord || initialIdentifier ? 'status' : initialMode
   );
 
   // Registration Form State
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState(initialEmail);
   const [phone, setPhone] = useState('');
-  const [department, setDepartment] = useState(DEPARTMENT_OPTIONS[0]);
   const [telegramUsername, setTelegramUsername] = useState('');
+  const [email, setEmail] = useState('');
+  const [shopLocation, setShopLocation] = useState('');
   const [isRegistering, setIsRegistering] = useState(false);
 
-  // Status Lookup & Verification State
-  const [lookupIdentifier, setLookupIdentifier] = useState(initialEmail);
+  // Status Lookup State
+  const [lookupIdentifier, setLookupIdentifier] = useState(
+    initialRecord?.phone ||
+      initialRecord?.telegramUsername ||
+      initialIdentifier
+  );
   const [isCheckingStatus, setIsCheckingStatus] = useState(false);
-  const [record, setRecord] = useState<UserRegistrationRecord | null>(null);
-  const [activationToken, setActivationToken] = useState(initialToken);
+  const [record, setRecord] = useState<UserRegistrationRecord | null>(
+    initialRecord
+  );
 
-  // Optional Supabase OTP verification for approved users without an activation link
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpCode, setOtpCode] = useState('');
-  const [isSendingOtp, setIsSendingOtp] = useState(false);
-  const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
-  const [supabaseSession, setSupabaseSession] = useState<{
-    token: string;
-    email: string;
-  } | null>(null);
-
-  // Set Password Form State
+  // Create Password Form State
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
@@ -168,18 +168,12 @@ export default function RegisterAndSetPassword({
     [newPassword]
   );
 
-  const hasMatchingSupabaseSession = Boolean(
-    supabaseSession &&
-      record?.email &&
-      supabaseSession.email.toLowerCase() === record.email.toLowerCase()
-  );
-
   const handleCheckStatus = useCallback(
     async (identifierOverride?: string) => {
       const target = (identifierOverride ?? lookupIdentifier).trim();
       if (!target) {
         setErrorMessage(
-          'សូមបញ្ចូលអ៊ីមែល ឬ លេខទូរស័ព្ទ ដើម្បីពិនិត្យស្ថានភាព (Email or phone required).'
+          'សូមបញ្ចូលលេខទូរស័ព្ទ ឈ្មោះគណនី ឬ អ៊ីមែល ដើម្បីពិនិត្យស្ថានភាព។'
         );
         return;
       }
@@ -219,13 +213,7 @@ export default function RegisterAndSetPassword({
         } = {};
         try {
           data = rawText ? (JSON.parse(rawText) as typeof data) : {};
-        } catch (parseErr) {
-          console.error(
-            '[CheckStatus] Non-JSON server response:',
-            res.status,
-            rawText,
-            parseErr
-          );
+        } catch {
           setErrorMessage(
             `ម៉ាស៊ីនមេបានត្រឡប់ទិន្នន័យមិនត្រឹមត្រូវ (HTTP ${res.status}).`
           );
@@ -233,15 +221,10 @@ export default function RegisterAndSetPassword({
         }
 
         if (!res.ok) {
-          if (res.status >= 500) {
-            console.error('[CheckStatus] Server error:', res.status, data);
-          } else {
-            console.warn('[CheckStatus] Lookup rejected:', res.status, data);
-          }
           setRecord(null);
           setErrorMessage(
             data.error ??
-              `រកមិនឃើញព័ត៌មានចុះឈ្មោះសម្រាប់អ៊ីមែល ឬ លេខទូរស័ព្ទនេះទេ (HTTP ${res.status}).`
+              `រកមិនឃើញព័ត៌មានចុះឈ្មោះសម្រាប់គណនីនេះទេ (HTTP ${res.status}).`
           );
           return;
         }
@@ -250,13 +233,25 @@ export default function RegisterAndSetPassword({
           setRecord(null);
           setErrorMessage(
             data.error ??
-              'រកមិនឃើញព័ត៌មានចុះឈ្មោះសម្រាប់អ៊ីមែល ឬ លេខទូរស័ព្ទនេះទេ (Registration record not found).'
+              'រកមិនឃើញព័ត៌មានចុះឈ្មោះសម្រាប់លេខទូរស័ព្ទ ឬ ឈ្មោះគណនីនេះទេ (Registration record not found).'
           );
           return;
         }
 
         setRecord(data.record);
-        setLookupIdentifier(data.record.email || data.record.phone);
+        const preferredId =
+          data.record.phone ||
+          data.record.telegramUsername ||
+          data.record.email;
+        setLookupIdentifier(preferredId);
+        if (
+          data.record.status === 'pending' ||
+          (data.record.status === 'approved' && !data.record.passwordSet)
+        ) {
+          writePendingRegIdentifier(preferredId);
+        } else {
+          writePendingRegIdentifier(null);
+        }
       } finally {
         setIsCheckingStatus(false);
       }
@@ -264,95 +259,89 @@ export default function RegisterAndSetPassword({
     [lookupIdentifier]
   );
 
-  // Check active Supabase Auth session (e.g. if user clicked magic/recovery link) and initialEmail
+  // Auto-lookup initialIdentifier on mount when no initialRecord was passed
   useEffect(() => {
     let mounted = true;
-    const targetEmail = initialEmail.trim();
+    const target = initialIdentifier.trim();
+    if (!target || initialRecord) return;
 
-    if (targetEmail) {
-      void fetch('/api/auth/registration-status', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'LGMasterClub',
-        },
-        body: JSON.stringify({ identifier: targetEmail }),
-      })
-        .then(async (res) => {
-          const rawText = await res.text();
-          let data: {
-            success?: boolean;
-            found?: boolean;
-            record?: UserRegistrationRecord;
-            error?: string;
-          } = {};
-          try {
-            data = rawText ? (JSON.parse(rawText) as typeof data) : {};
-          } catch {
-            return;
-          }
-          if (!mounted) return;
-          if (res.ok && data.found && data.record) {
-            setRecord(data.record);
-            setLookupIdentifier(data.record.email || data.record.phone);
-          } else if (data.error) {
-            setErrorMessage(data.error);
-          }
-        })
-        .catch((err) => {
-          console.error('[CheckStatus:init] Request failed:', err);
-        });
-    }
-
-    if (supabase) {
-      void supabase.auth
-        .getSession()
-        .then(({ data }) => {
-          if (!mounted) return;
-          const sess = data.session;
-          if (sess?.access_token && sess.user?.email) {
-            setSupabaseSession({
-              token: sess.access_token,
-              email: sess.user.email,
-            });
-          } else {
-            setSupabaseSession(null);
-          }
-        })
-        .catch((err) => {
-          console.warn('[RegisterAndSetPassword] getSession warning:', err);
-        });
-
-      const { data: sub } = supabase.auth.onAuthStateChange((_event, sess) => {
-        if (!mounted) return;
-        if (sess?.access_token && sess.user?.email) {
-          setSupabaseSession({
-            token: sess.access_token,
-            email: sess.user.email,
-          });
-        } else {
-          setSupabaseSession(null);
+    void fetch('/api/auth/registration-status', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'LGMasterClub',
+      },
+      body: JSON.stringify({ identifier: target }),
+    })
+      .then(async (res) => {
+        const rawText = await res.text();
+        let data: {
+          success?: boolean;
+          found?: boolean;
+          record?: UserRegistrationRecord;
+          error?: string;
+        } = {};
+        try {
+          data = rawText ? (JSON.parse(rawText) as typeof data) : {};
+        } catch {
+          return;
         }
+        if (!mounted) return;
+        if (res.ok && data.found && data.record) {
+          setRecord(data.record);
+          const preferredId =
+            data.record.phone ||
+            data.record.telegramUsername ||
+            data.record.email;
+          setLookupIdentifier(preferredId);
+        } else if (data.error) {
+          setErrorMessage(data.error);
+        }
+      })
+      .catch((err) => {
+        console.error('[CheckStatus:init] Request failed:', err);
       });
-
-      return () => {
-        mounted = false;
-        sub.subscription.unsubscribe();
-      };
-    }
 
     return () => {
       mounted = false;
     };
-  }, [initialEmail]);
+  }, [initialIdentifier, initialRecord]);
 
-  // Auto-redirect once user reaches 'active' state
+  // Realtime auto-refresh while waiting for Admin approval
+  useEffect(() => {
+    if (!supabase || !record || record.status !== 'pending') return;
+
+    const refreshTarget = record.phone || record.email || record.id;
+    const channel = supabase
+      .channel(`pending-approval-${record.id}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'user_registrations' },
+        () => {
+          void handleCheckStatus(refreshTarget);
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'technicians' },
+        () => {
+          void handleCheckStatus(refreshTarget);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase?.removeChannel(channel);
+    };
+  }, [record, handleCheckStatus]);
+
+  // Auto-redirect once user completes password creation
   useEffect(() => {
     if (!activatedSession) return;
     const timer = window.setTimeout(() => {
       onAuthSuccess(activatedSession.session, activatedSession.token);
-    }, 1000);
+    }, 900);
     return () => window.clearTimeout(timer);
   }, [activatedSession, onAuthSuccess]);
 
@@ -362,21 +351,23 @@ export default function RegisterAndSetPassword({
     setInfoMessage(null);
 
     const cleanName = fullName.trim();
-    const cleanEmail = email.trim().toLowerCase();
     const cleanPhone = phone.trim();
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanLocation = shopLocation.trim();
+    const cleanUsername = telegramUsername.trim().replace(/^@/, '');
 
     if (cleanName.length < 2) {
       setErrorMessage('សូមបញ្ចូលឈ្មោះពេញរបស់អ្នក (Full name is required).');
-      return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setErrorMessage('សូមបញ្ចូលអ៊ីមែលឱ្យបានត្រឹមត្រូវ (Valid email is required).');
       return;
     }
     if (cleanPhone.replace(/\D/g, '').length < 8) {
       setErrorMessage(
         'សូមបញ្ចូលលេខទូរស័ព្ទយ៉ាងតិច ៨ ខ្ទង់ (Valid phone number is required).'
       );
+      return;
+    }
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMessage('សូមបញ្ចូលអ៊ីមែលឱ្យបានត្រឹមត្រូវ (Invalid email format).');
       return;
     }
 
@@ -391,10 +382,10 @@ export default function RegisterAndSetPassword({
         },
         body: JSON.stringify({
           fullName: cleanName,
-          email: cleanEmail,
           phone: cleanPhone,
-          department: department.trim() || undefined,
-          telegramUsername: telegramUsername.trim() || undefined,
+          email: cleanEmail || undefined,
+          department: cleanLocation || undefined,
+          telegramUsername: cleanUsername || undefined,
         }),
       });
 
@@ -406,13 +397,7 @@ export default function RegisterAndSetPassword({
       } = {};
       try {
         data = rawText ? (JSON.parse(rawText) as typeof data) : {};
-      } catch (parseErr) {
-        console.error(
-          '[Register] Non-JSON server response:',
-          res.status,
-          rawText,
-          parseErr
-        );
+      } catch {
         setErrorMessage(
           `ម៉ាស៊ីនមេបានត្រឡប់ទិន្នន័យមិនត្រឹមត្រូវ (HTTP ${res.status}).`
         );
@@ -420,23 +405,26 @@ export default function RegisterAndSetPassword({
       }
 
       if (!res.ok || !data.success || !data.record) {
-        if (res.status >= 500) {
-          console.error('[Register] Server error:', res.status, data);
-        } else {
-          console.warn('[Register] Validation/status response:', res.status, data);
-        }
         setErrorMessage(
-          data.error ??
-            `មិនអាចដាក់ស្នើចុះឈ្មោះបានទេ (HTTP ${res.status}).`
+          data.error ?? `មិនអាចដាក់ស្នើចុះឈ្មោះបានទេ (HTTP ${res.status}).`
         );
         return;
       }
 
+      const preferredId =
+        data.record.phone || data.record.telegramUsername || data.record.email;
+      writePendingRegIdentifier(preferredId);
+
       setRecord(data.record);
-      setLookupIdentifier(data.record.email);
+      setLookupIdentifier(preferredId);
       setViewMode('status');
+      setInfoMessage(
+        'ការចុះឈ្មោះបានជោគជ័យ! សូមរង់ចាំ Admin អនុម័តគណនីរបស់អ្នក។'
+      );
       setFullName('');
       setPhone('');
+      setEmail('');
+      setShopLocation('');
       setTelegramUsername('');
     } catch (err) {
       console.error('[Register] Network request failed:', err);
@@ -450,85 +438,12 @@ export default function RegisterAndSetPassword({
     }
   };
 
-  const handleSendEmailOtp = async () => {
-    if (!record?.email || !supabase) return;
-    setErrorMessage(null);
-    setInfoMessage(null);
-    setIsSendingOtp(true);
-
-    try {
-      const { error } = await supabase.auth.signInWithOtp({
-        email: record.email,
-        options: {
-          shouldCreateUser: true,
-        },
-      });
-      if (error) {
-        console.error('[SendOTP] Supabase signInWithOtp failed:', error);
-        setErrorMessage(`Supabase OTP Error: ${error.message}`);
-        return;
-      }
-      setOtpSent(true);
-      setInfoMessage(
-        `បានផ្ញើលេខកូដផ្ទៀងផ្ទាត់ទៅអ៊ីមែល ${record.email} រួចរាល់! (Verification code sent to your email.)`
-      );
-    } catch (err) {
-      console.error('[SendOTP] Exception:', err);
-      setErrorMessage(
-        err instanceof Error
-          ? `មិនអាចផ្ញើលេខកូដទៅអ៊ីមែលបានទេ៖ ${err.message}`
-          : 'មិនអាចផ្ញើលេខកូដទៅអ៊ីមែលបានទេ។'
-      );
-    } finally {
-      setIsSendingOtp(false);
-    }
-  };
-
-  const handleVerifyEmailOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!record?.email || !supabase || !otpCode.trim()) return;
-    setErrorMessage(null);
-    setInfoMessage(null);
-    setIsVerifyingOtp(true);
-
-    try {
-      const { data, error } = await supabase.auth.verifyOtp({
-        email: record.email,
-        token: otpCode.trim(),
-        type: 'email',
-      });
-      if (error || !data.session?.access_token) {
-        console.error('[VerifyOTP] Failed:', error);
-        setErrorMessage(
-          error?.message || 'លេខកូដ OTP មិនត្រឹមត្រូវ ឬ ផុតកំណត់ហើយ។'
-        );
-        return;
-      }
-      setSupabaseSession({
-        token: data.session.access_token,
-        email: data.session.user?.email || record.email,
-      });
-      setInfoMessage(
-        'បានផ្ទៀងផ្ទាត់អ៊ីមែលជោគជ័យ! ឥឡូវអ្នកអាចកំណត់ពាក្យសម្ងាត់ថ្មីបានហើយ។'
-      );
-    } catch (err) {
-      console.error('[VerifyOTP] Exception:', err);
-      setErrorMessage(
-        err instanceof Error
-          ? `ការផ្ទៀងផ្ទាត់ OTP មានបញ្ហា៖ ${err.message}`
-          : 'ការផ្ទៀងផ្ទាត់ OTP មានបញ្ហា។'
-      );
-    } finally {
-      setIsVerifyingOtp(false);
-    }
-  };
-
   const handleSetPasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setInfoMessage(null);
 
-    if (!record || record.status !== 'approved' || record.canSetPassword === false) {
+    if (!record || record.status !== 'approved' || record.passwordSet) {
       setErrorMessage(
         'គណនីរបស់អ្នកមិនទាន់ត្រូវបានអនុម័តដោយ Admin ទេ មិនអាចកំណត់ពាក្យសម្ងាត់បានឡើយ។'
       );
@@ -549,57 +464,11 @@ export default function RegisterAndSetPassword({
       return;
     }
 
-    const cleanToken = activationToken.trim();
-    if (!cleanToken && !hasMatchingSupabaseSession) {
-      setErrorMessage(
-        'សូមបញ្ចូលកូដអនុម័ត (Activation Code) ពី Admin ឬ ផ្ទៀងផ្ទាត់អ៊ីមែលតាម OTP ជាមុនសិន។'
-      );
-      return;
-    }
+    const setupIdentifier =
+      record.phone || record.email || record.telegramUsername || lookupIdentifier;
 
     setIsSettingPassword(true);
     try {
-      let currentAccessToken = hasMatchingSupabaseSession
-        ? supabaseSession?.token ?? null
-        : null;
-
-      // Update Supabase Auth user password only when an active matching Supabase Auth session exists
-      if (supabase && currentAccessToken) {
-        try {
-          const { data: updateData, error: updateErr } =
-            await supabase.auth.updateUser({
-              password: newPassword,
-            });
-          if (updateErr) {
-            console.error(
-              '[SetPassword] supabase.auth.updateUser error:',
-              updateErr
-            );
-            if (!cleanToken) {
-              setErrorMessage(`Supabase Auth Error: ${updateErr.message}`);
-              return;
-            }
-          } else if (updateData.user) {
-            const { data: sessData } = await supabase.auth.getSession();
-            currentAccessToken =
-              sessData.session?.access_token ?? currentAccessToken;
-          }
-        } catch (supaErr) {
-          console.error(
-            '[SetPassword] supabase.auth.updateUser threw exception:',
-            supaErr
-          );
-          if (!cleanToken) {
-            setErrorMessage(
-              supaErr instanceof Error
-                ? `Supabase Auth Error: ${supaErr.message}`
-                : 'Supabase Auth update failed.'
-            );
-            return;
-          }
-        }
-      }
-
       let res: Response;
       try {
         res = await fetch('/api/auth/set-password', {
@@ -610,10 +479,9 @@ export default function RegisterAndSetPassword({
             'X-Requested-With': 'LGMasterClub',
           },
           body: JSON.stringify({
+            identifier: setupIdentifier,
             email: record.email,
             password: newPassword,
-            activationToken: cleanToken || undefined,
-            supabaseAccessToken: currentAccessToken || undefined,
           }),
         });
       } catch (networkErr) {
@@ -639,32 +507,21 @@ export default function RegisterAndSetPassword({
       } = {};
       try {
         data = rawText ? (JSON.parse(rawText) as typeof data) : {};
-      } catch (parseErr) {
-        console.error(
-          '[SetPassword] Non-JSON server response:',
-          res.status,
-          rawText,
-          parseErr
-        );
+      } catch {
         setErrorMessage(
-          `ម៉ាស៊ីនមេបានត្រឡប់ទិន្នន័យមិនត្រឹមត្រូវ (HTTP ${res.status}). សូមពិនិត្យ Server Logs ។`
+          `ម៉ាស៊ីនមេបានត្រឡប់ទិន្នន័យមិនត្រឹមត្រូវ (HTTP ${res.status}).`
         );
         return;
       }
 
       if (!res.ok || !data.success || !data.session) {
-        if (res.status >= 500) {
-          console.error('[SetPassword] Server error:', res.status, data);
-        } else {
-          console.warn('[SetPassword] Request rejected:', res.status, data);
-        }
         setErrorMessage(
-          data.error ??
-            `មិនអាចកំណត់ពាក្យសម្ងាត់បានទេ (HTTP ${res.status}).`
+          data.error ?? `មិនអាចកំណត់ពាក្យសម្ងាត់បានទេ (HTTP ${res.status}).`
         );
         return;
       }
 
+      writePendingRegIdentifier(null);
       if (data.record) {
         setRecord(data.record);
       } else {
@@ -678,15 +535,17 @@ export default function RegisterAndSetPassword({
     }
   };
 
-  const canRenderPasswordInputs =
-    record?.status === 'approved' &&
-    !record.passwordSet &&
-    record.canSetPassword !== false &&
-    (Boolean(activationToken.trim()) || hasMatchingSupabaseSession);
+  const canCreatePassword =
+    record?.status === 'approved' && !record.passwordSet && !activatedSession;
+
+  const isPasswordAlreadySet =
+    Boolean(record) &&
+    (record?.status === 'active' ||
+      (record?.status === 'approved' && record?.passwordSet));
 
   return (
     <div className="space-y-4">
-      {/* Sub-mode switcher: SignUp vs Check Status / Set Password */}
+      {/* Sub-mode switcher: SignUp vs Check Status / Create Password */}
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
@@ -719,7 +578,7 @@ export default function RegisterAndSetPassword({
           }`}
         >
           <KeyRound className="w-3.5 h-3.5 shrink-0" />
-          <span>ស្ថានភាព &amp; កំណត់លេខសម្ងាត់</span>
+          <span>ស្ថានភាព &amp; បង្កើតពាក្យសម្ងាត់</span>
         </button>
       </div>
 
@@ -736,9 +595,9 @@ export default function RegisterAndSetPassword({
       {infoMessage && (
         <div
           role="status"
-          className="flex items-start gap-2 rounded-xl bg-[#e8eff5] border border-[#b8c7d9] px-3 py-2.5 text-xs text-[#1e293b]"
+          className="flex items-start gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5 text-xs text-emerald-900 font-medium"
         >
-          <ShieldCheck className="w-4 h-4 text-[#2b5278] shrink-0 mt-0.5" />
+          <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
           <span>{infoMessage}</span>
         </div>
       )}
@@ -767,34 +626,13 @@ export default function RegisterAndSetPassword({
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="reg-email"
-              className="block text-xs font-semibold text-slate-700"
-            >
-              អ៊ីមែល (Email Address) *
-            </label>
-            <div className="relative">
-              <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
-              <input
-                id="reg-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="technician@example.com"
-                required
-                className="w-full min-h-[44px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-10 pr-3.5 text-sm transition-colors"
-              />
-            </div>
-          </div>
-
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label
                 htmlFor="reg-phone"
                 className="block text-xs font-semibold text-slate-700"
               >
-                លេខទូរស័ព្ទ (Phone) *
+                លេខទូរស័ព្ទ (Phone Number) *
               </label>
               <div className="relative">
                 <Phone className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
@@ -815,7 +653,7 @@ export default function RegisterAndSetPassword({
                 htmlFor="reg-telegram"
                 className="block text-xs font-semibold text-slate-700"
               >
-                Telegram (Optional)
+                ឈ្មោះគណនី / Username (Optional)
               </label>
               <div className="relative">
                 <AtSign className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
@@ -833,31 +671,47 @@ export default function RegisterAndSetPassword({
 
           <div className="space-y-1.5">
             <label
-              htmlFor="reg-department"
+              htmlFor="reg-location"
               className="block text-xs font-semibold text-slate-700"
             >
-              ផ្នែក / ក្រុមបច្ចេកទេស (Department / Team)
+              ហាង / ទីតាំង (Shop / Location)
             </label>
             <div className="relative">
               <Building2 className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
-              <select
-                id="reg-department"
-                value={department}
-                onChange={(e) => setDepartment(e.target.value)}
-                className="w-full min-h-[44px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-10 pr-3.5 text-xs font-medium transition-colors"
-              >
-                {DEPARTMENT_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
+              <input
+                id="reg-location"
+                type="text"
+                value={shopLocation}
+                onChange={(e) => setShopLocation(e.target.value)}
+                placeholder="ឧ. ហាង សុខា ម៉ាស៊ីនត្រជាក់ · ភ្នំពេញ"
+                className="w-full min-h-[44px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-10 pr-3.5 text-sm transition-colors"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="reg-email"
+              className="block text-xs font-semibold text-slate-700"
+            >
+              អ៊ីមែល (Email — Optional)
+            </label>
+            <div className="relative">
+              <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
+              <input
+                id="reg-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="technician@example.com"
+                className="w-full min-h-[44px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-10 pr-3.5 text-sm transition-colors"
+              />
             </div>
           </div>
 
           <p className="text-[11px] text-slate-500 leading-relaxed">
-            ចំណាំ៖ បន្ទាប់ពីចុះឈ្មោះ អ្នកនឹងអាចកំណត់ពាក្យសម្ងាត់បាន លុះត្រាតែ Admin
-            ពិនិត្យ និងអនុម័តគណនីរបស់អ្នកជាមុនសិន។
+            ចំណាំ៖ បន្ទាប់ពីចុះឈ្មោះ អ្នកនឹងអាចបង្កើតពាក្យសម្ងាត់ផ្ទាល់ខ្លួនបានភ្លាមៗ
+            បន្ទាប់ពី Admin អនុម័តគណនីរបស់អ្នក (មិនចាំបាច់ប្រើលេខកូដ OTP ឬ តំណភ្ជាប់ទេ)។
           </p>
 
           <button
@@ -879,7 +733,7 @@ export default function RegisterAndSetPassword({
         </form>
       )}
 
-      {/* VIEW 2: APPROVAL STATUS & SET PASSWORD */}
+      {/* VIEW 2: APPROVAL STATUS & DIRECT CREATE PASSWORD */}
       {viewMode === 'status' && (
         <div className="space-y-4">
           {/* Status Lookup Search */}
@@ -891,12 +745,12 @@ export default function RegisterAndSetPassword({
             className="flex items-center gap-2"
           >
             <div className="relative flex-1">
-              <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <Phone className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
               <input
                 type="text"
                 value={lookupIdentifier}
                 onChange={(e) => setLookupIdentifier(e.target.value)}
-                placeholder="បញ្ចូលអ៊ីមែល ឬ លេខទូរស័ព្ទ..."
+                placeholder="បញ្ចូលលេខទូរស័ព្ទ ឈ្មោះគណនី ឬ អ៊ីមែល..."
                 className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none pl-9 pr-3 text-xs transition-colors"
               />
             </div>
@@ -921,11 +775,11 @@ export default function RegisterAndSetPassword({
                 <Clock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
                 <div className="space-y-1">
                   <p className="text-xs font-bold text-amber-900">
-                    ស្ថានភាព៖ កំពុងរង់ចាំអនុម័ត (Pending Admin Approval)
+                    ស្ថានភាព៖ កំពុងរង់ចាំ Admin អនុម័ត (Pending Admin Approval)
                   </p>
                   <p className="text-xs text-amber-800 leading-relaxed">
-                    គណនីរបស់អ្នកបានចុះឈ្មោះរួចរាល់ កំពុងរង់ចាំការពិនិត្យ
-                    និងអនុម័តពី Admin
+                    ការចុះឈ្មោះបានជោគជ័យ! សូមរង់ចាំ Admin អនុម័តគណនីរបស់អ្នក។
+                    អ្នកនឹងអាចបង្កើតពាក្យសម្ងាត់បានភ្លាមៗ បន្ទាប់ពីត្រូវបានអនុម័ត។
                   </p>
                 </div>
               </div>
@@ -936,12 +790,15 @@ export default function RegisterAndSetPassword({
                   {record.fullName}
                 </p>
                 <p className="font-mono">
-                  <span className="font-sans font-semibold">អ៊ីមែល៖</span>{' '}
-                  {record.email} · {record.phone}
+                  <span className="font-sans font-semibold">លេខទូរស័ព្ទ៖</span>{' '}
+                  {record.phone}
+                  {record.telegramUsername
+                    ? ` · @${record.telegramUsername}`
+                    : ''}
                 </p>
                 {record.department && (
                   <p>
-                    <span className="font-semibold">ផ្នែក៖</span>{' '}
+                    <span className="font-semibold">ហាង/ទីតាំង៖</span>{' '}
                     {record.department}
                   </p>
                 )}
@@ -950,7 +807,9 @@ export default function RegisterAndSetPassword({
               <button
                 type="button"
                 disabled={isCheckingStatus}
-                onClick={() => void handleCheckStatus(record.email)}
+                onClick={() =>
+                  void handleCheckStatus(record.phone || record.email)
+                }
                 className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-white border border-amber-300 hover:bg-amber-100/60 text-xs font-bold text-amber-900 inline-flex items-center justify-center gap-1.5"
               >
                 <RefreshCw
@@ -971,7 +830,7 @@ export default function RegisterAndSetPassword({
                     ស្ថានភាព៖ ត្រូវបានបដិសេធ (Registration Rejected)
                   </p>
                   <p className="text-xs text-rose-800 leading-relaxed">
-                    សំណើចុះឈ្មោះសម្រាប់ {record.email} ត្រូវបានបដិសេធដោយ Admin
+                    សំណើចុះឈ្មោះសម្រាប់ {record.phone} ត្រូវបានបដិសេធដោយ Admin
                     ហើយមិនអាចកំណត់ពាក្យសម្ងាត់ ឬ ចូលប្រើកម្មវិធីបានទេ។
                   </p>
                   {record.rejectionReason && (
@@ -984,17 +843,17 @@ export default function RegisterAndSetPassword({
             </div>
           )}
 
-          {/* STATE C: APPROVED (READY TO SET PASSWORD) */}
-          {record?.status === 'approved' && !activatedSession && (
+          {/* STATE C: APPROVED -> DIRECT CREATE YOUR PASSWORD FORM */}
+          {canCreatePassword && (
             <div className="space-y-4">
               <div className="rounded-xl bg-emerald-50 border border-emerald-300 p-3.5 flex items-start gap-2.5">
                 <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
                   <p className="text-xs font-bold text-emerald-900">
-                    គណនីត្រូវបានអនុម័តរួចរាល់ (Approved — Ready to Set Password)
+                    គណនីត្រូវបានអនុម័តរួចរាល់! សូមបង្កើតពាក្យសម្ងាត់ថ្មី
                   </p>
                   <p className="text-[11px] text-emerald-800">
-                    {record.fullName} ({record.email})
+                    {record.fullName} ({record.phone})
                     {record.approvedAt
                       ? ` · Approved ${formatReadableDate(record.approvedAt)}`
                       : ''}
@@ -1002,202 +861,134 @@ export default function RegisterAndSetPassword({
                 </div>
               </div>
 
-              {/* Identity Verification Step before Password Setup */}
-              {!canRenderPasswordInputs && (
-                <div className="rounded-xl bg-[#f4f7fa] border border-[#d5e0ec] p-4 space-y-3.5">
-                  <p className="text-xs font-bold text-slate-900">
-                    ជំហានផ្ទៀងផ្ទាត់សុវត្ថិភាព (Verify Identity to Unlock Password Setup)
-                  </p>
-
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="activation-token-input"
-                      className="block text-[11px] font-semibold text-slate-700"
-                    >
-                      កូដ/តំណភ្ជាប់អនុម័តពី Admin (Activation Token)
-                    </label>
-                    <input
-                      id="activation-token-input"
-                      type="text"
-                      value={activationToken}
-                      onChange={(e) => setActivationToken(e.target.value)}
-                      placeholder="បិទភ្ជាប់កូដអនុម័តដែល Admin ផ្ញើជូន..."
-                      className="w-full min-h-[42px] rounded-xl bg-white border border-slate-300 text-slate-900 px-3 text-xs font-mono focus:border-[#2b5278] focus:outline-none"
-                    />
-                  </div>
-
-                  {supabase && (
-                    <div className="border-t border-[#d5e0ec] pt-3 space-y-2.5">
-                      <p className="text-[11px] text-slate-600">
-                        ឬ ផ្ទៀងផ្ទាត់តាមអ៊ីមែល OTP ដោយផ្ទាល់ (Supabase Email OTP):
-                      </p>
-
-                      {!otpSent ? (
-                        <button
-                          type="button"
-                          disabled={isSendingOtp}
-                          onClick={() => void handleSendEmailOtp()}
-                          className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-white border border-[#b8c7d9] hover:bg-[#e8eff5] text-xs font-bold text-[#2b5278] inline-flex items-center justify-center gap-1.5"
-                        >
-                          {isSendingOtp ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <Mail className="w-3.5 h-3.5" />
-                          )}
-                          <span>ផ្ញើលេខកូដ OTP ទៅ {record.email}</span>
-                        </button>
-                      ) : (
-                        <form
-                          onSubmit={handleVerifyEmailOtp}
-                          className="flex items-center gap-2"
-                        >
-                          <input
-                            type="text"
-                            value={otpCode}
-                            onChange={(e) => setOtpCode(e.target.value)}
-                            placeholder="បញ្ចូលលេខកូដ OTP ៦ ខ្ទង់"
-                            className="flex-1 min-h-[40px] rounded-xl bg-white border border-slate-300 px-3 text-xs font-mono text-slate-900"
-                          />
-                          <button
-                            type="submit"
-                            disabled={isVerifyingOtp}
-                            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold shrink-0"
-                          >
-                            {isVerifyingOtp ? 'កំពុងផ្ទៀងផ្ទាត់...' : 'ផ្ទៀងផ្ទាត់'}
-                          </button>
-                        </form>
-                      )}
-                    </div>
-                  )}
+              <form
+                onSubmit={handleSetPasswordSubmit}
+                className="rounded-xl bg-[#f8fafc] border border-[#d5e0ec] p-4 space-y-3.5"
+                noValidate
+              >
+                <div className="flex items-center gap-2 text-xs font-bold text-[#2b5278]">
+                  <KeyRound className="w-4 h-4 shrink-0" />
+                  <span>បង្កើតពាក្យសម្ងាត់ថ្មី (Create Your Password)</span>
                 </div>
-              )}
 
-              {/* Set Password Form (Unlocked once verified) */}
-              {canRenderPasswordInputs && (
-                <form
-                  onSubmit={handleSetPasswordSubmit}
-                  className="space-y-3.5"
-                  noValidate
-                >
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="setup-new-password"
-                      className="block text-xs font-semibold text-slate-700"
-                    >
-                      ពាក្យសម្ងាត់ថ្មី (New Password) *
-                    </label>
-                    <div className="relative">
-                      <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
-                      <input
-                        id="setup-new-password"
-                        type={showNewPassword ? 'text' : 'password'}
-                        value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder="យ៉ាងតិច ៨ តួអក្សរ (Min 8 characters)"
-                        autoComplete="new-password"
-                        required
-                        className="w-full min-h-[44px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-10 pr-11 text-sm transition-colors"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowNewPassword((prev) => !prev)}
-                        aria-label={
-                          showNewPassword ? 'Hide password' : 'Show password'
-                        }
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-[#2b5278]"
-                      >
-                        {showNewPassword ? (
-                          <EyeOff className="w-4 h-4" />
-                        ) : (
-                          <Eye className="w-4 h-4" />
-                        )}
-                      </button>
-                    </div>
-
-                    {/* Strength bar & validation rules */}
-                    <div className="space-y-1 pt-1">
-                      <div className="grid grid-cols-3 gap-1.5 h-1.5">
-                        <div
-                          className={`rounded-sm ${
-                            strength.score >= 1 ? strength.barClass : 'bg-slate-200'
-                          }`}
-                        />
-                        <div
-                          className={`rounded-sm ${
-                            strength.score >= 2 ? strength.barClass : 'bg-slate-200'
-                          }`}
-                        />
-                        <div
-                          className={`rounded-sm ${
-                            strength.score >= 3 ? strength.barClass : 'bg-slate-200'
-                          }`}
-                        />
-                      </div>
-                      <p className="text-[11px] font-medium text-slate-600">
-                        {strength.labelKm}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="setup-confirm-password"
-                      className="block text-xs font-semibold text-slate-700"
-                    >
-                      បញ្ជាក់ពាក្យសម្ងាត់ (Confirm Password) *
-                    </label>
-                    <div className="relative">
-                      <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
-                      <input
-                        id="setup-confirm-password"
-                        type={showConfirmPassword ? 'text' : 'password'}
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder="បញ្ចូលពាក្យសម្ងាត់ម្ដងទៀត"
-                        autoComplete="new-password"
-                        required
-                        className="w-full min-h-[44px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-10 pr-11 text-sm transition-colors"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowConfirmPassword((prev) => !prev)}
-                        aria-label={
-                          showConfirmPassword ? 'Hide password' : 'Show password'
-                        }
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-[#2b5278]"
-                      >
-                        {showConfirmPassword ? (
-                          <EyeOff className="w-4 h-4" />
-                        ) : (
-                          <Eye className="w-4 h-4" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={isSettingPassword}
-                    className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-sm font-bold shadow-sm inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="setup-new-password"
+                    className="block text-xs font-semibold text-slate-700"
                   >
-                    {isSettingPassword ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <KeyRound className="w-4 h-4" />
-                    )}
-                    <span>
-                      {isSettingPassword
-                        ? 'កំពុងកំណត់ពាក្យសម្ងាត់...'
-                        : 'កំណត់ពាក្យសម្ងាត់ (Set Password)'}
-                    </span>
-                  </button>
-                </form>
-              )}
+                    ពាក្យសម្ងាត់ថ្មី (New Password) *
+                  </label>
+                  <div className="relative">
+                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
+                    <input
+                      id="setup-new-password"
+                      type={showNewPassword ? 'text' : 'password'}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="យ៉ាងតិច ៨ តួអក្សរ (Min 8 characters)"
+                      autoComplete="new-password"
+                      required
+                      className="w-full min-h-[44px] rounded-xl bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-10 pr-11 text-sm transition-colors"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword((prev) => !prev)}
+                      aria-label={
+                        showNewPassword ? 'Hide password' : 'Show password'
+                      }
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-[#2b5278]"
+                    >
+                      {showNewPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Strength bar */}
+                  <div className="space-y-1 pt-1">
+                    <div className="grid grid-cols-3 gap-1.5 h-1.5">
+                      <div
+                        className={`rounded-sm ${
+                          strength.score >= 1 ? strength.barClass : 'bg-slate-200'
+                        }`}
+                      />
+                      <div
+                        className={`rounded-sm ${
+                          strength.score >= 2 ? strength.barClass : 'bg-slate-200'
+                        }`}
+                      />
+                      <div
+                        className={`rounded-sm ${
+                          strength.score >= 3 ? strength.barClass : 'bg-slate-200'
+                        }`}
+                      />
+                    </div>
+                    <p className="text-[11px] font-medium text-slate-600">
+                      {strength.labelKm}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="setup-confirm-password"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    បញ្ជាក់ពាក្យសម្ងាត់ (Confirm Password) *
+                  </label>
+                  <div className="relative">
+                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
+                    <input
+                      id="setup-confirm-password"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="បញ្ចូលពាក្យសម្ងាត់ម្ដងទៀត"
+                      autoComplete="new-password"
+                      required
+                      className="w-full min-h-[44px] rounded-xl bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-10 pr-11 text-sm transition-colors"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((prev) => !prev)}
+                      aria-label={
+                        showConfirmPassword ? 'Hide password' : 'Show password'
+                      }
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-[#2b5278]"
+                    >
+                      {showConfirmPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSettingPassword}
+                  className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-sm font-bold shadow-sm inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+                >
+                  {isSettingPassword ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <KeyRound className="w-4 h-4" />
+                  )}
+                  <span>
+                    {isSettingPassword
+                      ? 'កំពុងរក្សាទុកពាក្យសម្ងាត់...'
+                      : 'បង្កើតពាក្យសម្ងាត់ថ្មី (Create Password)'}
+                  </span>
+                </button>
+              </form>
             </div>
           )}
 
-          {/* STATE D: ACTIVE */}
-          {(record?.status === 'active' || activatedSession) && (
+          {/* STATE D: ACTIVE / ALREADY SET PASSWORD */}
+          {(isPasswordAlreadySet || activatedSession) && (
             <div className="rounded-xl bg-emerald-50 border border-emerald-300 p-4 space-y-3">
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
@@ -1207,7 +998,7 @@ export default function RegisterAndSetPassword({
                   </p>
                   <p className="text-xs text-emerald-800">
                     {activatedSession
-                      ? 'កំណត់ពាក្យសម្ងាត់ជោគជ័យ! កំពុងបញ្ជូនអ្នកចូលទៅក្នុងកម្មវិធី...'
+                      ? 'បង្កើតពាក្យសម្ងាត់ជោគជ័យ! កំពុងបញ្ជូនអ្នកចូលទៅក្នុងកម្មវិធី...'
                       : 'គណនីនេះបានកំណត់ពាក្យសម្ងាត់រួចរាល់ហើយ។ សូមចូលប្រើប្រាស់តាមទំព័រ Login ។'}
                   </p>
                 </div>
@@ -1227,7 +1018,13 @@ export default function RegisterAndSetPassword({
                 onBackToLogin && (
                   <button
                     type="button"
-                    onClick={onBackToLogin}
+                    onClick={() =>
+                      onBackToLogin(
+                        record?.phone ||
+                          record?.telegramUsername ||
+                          lookupIdentifier
+                      )
+                    }
                     className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />

@@ -647,6 +647,37 @@ export default function ClubApp() {
     technicianId: string,
     status: TechnicianStatus
   ): Promise<MutationResult> => {
+    if (status === 'approved' || status === 'rejected') {
+      try {
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'LGMasterClub',
+        };
+        if (authToken) {
+          headers.Authorization = `Bearer ${authToken}`;
+        }
+        const apiRes = await fetch('/api/admin/user-approvals', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers,
+          body: JSON.stringify({
+            registrationId: technicianId,
+            status,
+          }),
+        });
+        if (apiRes.ok) {
+          await refreshLiveData();
+          pushToast(
+            'success',
+            status === 'approved' ? 'បានអនុម័តគណនីជាង!' : 'បានបដិសេធគណនីជាង'
+          );
+          return { success: true };
+        }
+      } catch {
+        // Fall through to direct Supabase update
+      }
+    }
+
     const res = await updateTechnicianAccountInSupabase(
       clubState,
       technicianId,

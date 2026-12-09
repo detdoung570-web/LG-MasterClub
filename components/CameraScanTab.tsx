@@ -6,7 +6,6 @@ import {
   AirVent,
   AlertCircle,
   Camera,
-  CameraOff,
   CheckCircle2,
   ChevronDown,
   Clock,
@@ -20,7 +19,13 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { Html5Qrcode } from 'html5-qrcode';
+import LgSerialScannerModal from '@/components/LgSerialScannerModal';
 import { formatRacModelOptionLabel } from '@/lib/clubData';
+import {
+  extractValidLgSerial,
+  isValidLgSerial,
+  normalizeSerialCandidate,
+} from '@/lib/lgSerialValidator';
 import { uploadCleaningReferenceToSupabase } from '@/lib/supabaseClient';
 import type { InstallationRecord, RacModel } from '@/types/club';
 
@@ -51,41 +56,19 @@ export interface CameraScanTabProps {
   onNavigateHome: () => void;
 }
 
-const READER_ELEMENT_ID = 'lg-qr-reader';
 const PHOTO_READER_ELEMENT_ID = 'lg-photo-qr-reader';
 const AUTO_SELECT_VALUE = '__AUTO__';
 const PENDING_VERIFICATION_POINTS = 150;
 
 /**
- * Extract clean Serial Number from raw barcode / QR / OCR text
- * Example: "S/N: 408KTHK00141" or "408KTHK00141" -> "408KTHK00141"
+ * Extract clean Serial Number from raw user input / barcode / OCR text.
+ * Prioritizes strict LG Serial format (e.g. 408KTHK00221) while preserving
+ * manual input sanitization.
  */
 function extractSerialNumber(rawValue: string): string {
-  const upper = rawValue.trim().toUpperCase();
-  if (!upper) return '';
-
-  const labeledMatch = upper.match(
-    /(?:S\/N|SN|SERIAL(?:\s*NO)?|SER)\s*[:#=-]?\s*([A-Z0-9-]{6,30})/i
-  );
-  if (labeledMatch?.[1]) {
-    return labeledMatch[1].trim();
-  }
-
-  const parts = upper
-    .split(/[\r\n,|;]+/)
-    .map((p) => p.trim())
-    .filter(Boolean);
-
-  for (const part of parts) {
-    const tokenMatch = part.match(
-      /\b([0-9]{2,3}[A-Z]{2,6}[A-Z0-9-]{4,20}|LG-[A-Z0-9-]{5,24}|[A-Z0-9-]{8,26})\b/
-    );
-    if (tokenMatch?.[1]) {
-      return tokenMatch[1];
-    }
-  }
-
-  return upper.replace(/\s+/g, '');
+  const strictLg = extractValidLgSerial(rawValue);
+  if (strictLg) return strictLg;
+  return normalizeSerialCandidate(rawValue);
 }
 
 /**
@@ -161,8 +144,8 @@ export default function CameraScanTab({
   const [selectedModelCode, setSelectedModelCode] =
     useState<string>(AUTO_SELECT_VALUE);
   const [serialNumber, setSerialNumber] = useState<string>('');
-  const [isCameraActive, setIsCameraActive] = useState<boolean>(false);
-  const [isStartingCamera, setIsStartingCamera] = useState<boolean>(false);
+  const [rawScanContext, setRawScanContext] = useState<string>('');
+  const [isScannerModalOpen, setIsScannerModalOpen] = useState<boolean>(false);
   const [isScanningPhoto, setIsScanningPhoto] = useState<boolean>(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [scanSuccessNote, setScanSuccessNote] = useState<string | null>(null);
@@ -186,36 +169,41 @@ export default function CameraScanTab({
   } | null>(null);
   const [lightboxImageUrl, setLightboxImageUrl] = useState<string | null>(null);
 
-  const html5QrRef = useRef<Html5Qrcode | null>(null);
   const photoScannerRef = useRef<Html5Qrcode | null>(null);
   const photoFileInputRef = useRef<HTMLInputElement | null>(null);
   const referenceCaptureInputRef = useRef<HTMLInputElement | null>(null);
   const serialInputRef = useRef<HTMLInputElement | null>(null);
   const isMountedRef = useRef<boolean>(true);
-  const hasDecodedRef = useRef<boolean>(false);
 
   const isAutoMode = selectedModelCode === AUTO_SELECT_VALUE;
 
   const autoMatchedModel: RacModel | undefined = useMemo(() => {
     const cleanSerial = serialNumber.trim().toUpperCase();
-    if (!cleanSerial || racModels.length === 0) return undefined;
+    const scanText = rawScanContext.trim().toUpperCase();
+    if ((!cleanSerial && !scanText) || racModels.length === 0) return undefined;
 
     return racModels.find((model) => {
       const prefix = model.serialPrefix.trim().toUpperCase();
       const code = model.code.trim().toUpperCase();
       const codeRoot = code.split('.')[0]?.trim().toUpperCase();
 
-      const matchesPrefix =
-        prefix.length >= 3 &&
-        (cleanSerial.startsWith(prefix) || cleanSerial.includes(prefix));
-      const matchesCode =
-        code.length >= 3 &&
-        (cleanSerial.includes(code) ||
-          (codeRoot && codeRoot.length >= 3 && cleanSerial.includes(codeRoot)));
+      const matchesInText = (haystack: string) => {
+        if (!haystack) return false;
+        const matchesPrefix =
+          prefix.length >= 3 &&
+          (haystack.startsWith(prefix) || haystack.includes(prefix));
+        const matchesCode =
+          code.length >= 3 &&
+          (haystack.includes(code) ||
+            (Boolean(codeRoot) &&
+              codeRoot.length >= 3 &&
+              haystack.includes(codeRoot)));
+        return matchesPrefix || matchesCode;
+      };
 
-      return matchesPrefix || matchesCode;
+      return matchesInText(cleanSerial) || matchesInText(scanText);
     });
-  }, [serialNumber, racModels]);
+  }, [serialNumber, rawScanContext, racModels]);
 
   const selectedModel: RacModel | undefined = useMemo(() => {
     if (isAutoMode) {
@@ -237,7 +225,9 @@ export default function CameraScanTab({
   }, [normalizedSerialPreview, existingSerials]);
 
   const isSerialValid =
-    normalizedSerialPreview.length >= 6 && !isDuplicatePreview;
+    (isValidLgSerial(normalizedSerialPreview) ||
+      normalizedSerialPreview.length >= 6) &&
+    !isDuplicatePreview;
 
   const clearReferencePhoto = useCallback(() => {
     setReferencePreviewUrl((prev) => {
@@ -253,34 +243,10 @@ export default function CameraScanTab({
     }
   }, []);
 
-  const stopCameraScanner = useCallback(async () => {
-    const instance = html5QrRef.current;
-    html5QrRef.current = null;
-    if (instance) {
-      try {
-        if (instance.isScanning) {
-          await instance.stop();
-        }
-      } catch {
-        // Ignore already-stopped scanner errors
-      }
-      try {
-        instance.clear();
-      } catch {
-        // Ignore clear errors if DOM already unmounted
-      }
-    }
-    if (isMountedRef.current) {
-      setIsCameraActive(false);
-      setIsStartingCamera(false);
-    }
-  }, []);
-
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
-      void stopCameraScanner();
       if (photoScannerRef.current) {
         try {
           photoScannerRef.current.clear();
@@ -289,7 +255,7 @@ export default function CameraScanTab({
         }
       }
     };
-  }, [stopCameraScanner]);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -300,164 +266,57 @@ export default function CameraScanTab({
   }, [referencePreviewUrl]);
 
   const applyScannedValue = useCallback(
-    (rawValue: string) => {
-      const parsedSerial = extractSerialNumber(rawValue);
-      const upperRaw = rawValue.trim().toUpperCase();
-      setSerialNumber(parsedSerial);
+    (cleanSerial: string, rawContext?: string) => {
+      const normalized = normalizeSerialCandidate(cleanSerial);
+      const upperContext = (rawContext ?? cleanSerial).trim().toUpperCase();
+      setSerialNumber(normalized);
+      setRawScanContext(upperContext);
+      // Ensure Auto Select RAC Model lookup triggers cleanly on capture
+      setSelectedModelCode(AUTO_SELECT_VALUE);
       setErrorMessage(null);
       setCameraError(null);
-      setScanSuccessNote(
-        parsedSerial === upperRaw
-          ? `បានស្កេនជោគជ័យ: ${parsedSerial}`
-          : `បានស្កេន Serial: ${parsedSerial} (ពីកូដ: ${upperRaw})`
-      );
-
-      if (!isAutoMode) {
-        const matched = racModels.find(
-          (model) =>
-            upperRaw.includes(model.serialPrefix.toUpperCase()) ||
-            upperRaw.includes(model.code.toUpperCase()) ||
-            upperRaw.includes(model.code.split('.')[0].toUpperCase())
-        );
-        if (matched) {
-          setSelectedModelCode(matched.code);
-        }
-      }
+      setScanSuccessNote(`បានស្កេនជោគជ័យ: ${normalized}`);
     },
-    [racModels, isAutoMode]
+    []
   );
 
-  const handleOpenCameraScan = async () => {
+  const handleOpenCameraScan = () => {
     onHapticImpact('medium');
     setErrorMessage(null);
     setCameraError(null);
     setScanSuccessNote(null);
 
-    if (isCameraActive || isStartingCamera) {
-      await stopCameraScanner();
+    if (
+      typeof navigator !== 'undefined' &&
+      typeof navigator.mediaDevices?.getUserMedia === 'function'
+    ) {
+      setIsScannerModalOpen(true);
       return;
     }
 
     const openedNative = onTriggerNativeScanner(
-      'ដាក់ Barcode ឬ QR Code លេខស៊េរីម៉ាស៊ីន LG (ឧ. 408KTHK00141) ក្នុងប្រអប់ដើម្បីស្កេន',
+      'ដាក់ Barcode ឬ លេខស៊េរី LG (ឧ. 408KTHK00221) ក្នុងប្រអប់ដើម្បីស្កេន',
       (scannedCode) => {
-        applyScannedValue(scannedCode);
-        onHapticImpact('light');
+        const valid = extractValidLgSerial(scannedCode);
+        if (valid) {
+          applyScannedValue(valid, scannedCode);
+          onHapticImpact('light');
+        } else {
+          setCameraError(
+            'លេខកូដនេះមិនត្រូវតាមទម្រង់ LG Serial (ឧ. 408KTHK00221) ទេ។'
+          );
+        }
       }
     );
 
-    if (openedNative) {
-      return;
-    }
-
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.mediaDevices?.getUserMedia
-    ) {
+    if (!openedNative) {
       setCameraError(
         'កម្មវិធីរុករកនេះមិនគាំទ្រការបើកកាមេរ៉ាផ្ទាល់ទេ — សូមប្រើ «ស្កេនពីរូបភាព» ឬ បញ្ចូលលេខស៊េរីដោយដៃ។'
       );
-      return;
-    }
-
-    setIsStartingCamera(true);
-    hasDecodedRef.current = false;
-
-    try {
-      const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import(
-        'html5-qrcode'
-      );
-
-      if (!isMountedRef.current) return;
-
-      const scanner = new Html5Qrcode(READER_ELEMENT_ID, {
-        verbose: false,
-        experimentalFeatures: {
-          useBarCodeDetectorIfSupported: true,
-        },
-        formatsToSupport: [
-          Html5QrcodeSupportedFormats.CODE_128,
-          Html5QrcodeSupportedFormats.CODE_39,
-          Html5QrcodeSupportedFormats.CODE_93,
-          Html5QrcodeSupportedFormats.QR_CODE,
-          Html5QrcodeSupportedFormats.DATA_MATRIX,
-          Html5QrcodeSupportedFormats.EAN_13,
-          Html5QrcodeSupportedFormats.EAN_8,
-          Html5QrcodeSupportedFormats.UPC_A,
-          Html5QrcodeSupportedFormats.UPC_E,
-          Html5QrcodeSupportedFormats.ITF,
-          Html5QrcodeSupportedFormats.CODABAR,
-        ],
-      });
-
-      html5QrRef.current = scanner;
-
-      await scanner.start(
-        { facingMode: 'environment' },
-        {
-          fps: 12,
-          qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
-            const width = Math.min(
-              310,
-              Math.max(190, Math.floor(viewfinderWidth * 0.88))
-            );
-            const height = Math.min(
-              155,
-              Math.max(95, Math.floor(viewfinderHeight * 0.62))
-            );
-            return { width, height };
-          },
-          aspectRatio: 1.5,
-        },
-        (decodedText: string) => {
-          if (hasDecodedRef.current) return;
-          hasDecodedRef.current = true;
-          applyScannedValue(decodedText);
-          onHapticImpact('light');
-          void stopCameraScanner();
-        },
-        () => {
-          // Per-frame no-barcode-found callback — intentionally quiet
-        }
-      );
-
-      if (isMountedRef.current) {
-        setIsCameraActive(true);
-        setIsStartingCamera(false);
-      }
-    } catch (err: unknown) {
-      await stopCameraScanner();
-      if (!isMountedRef.current) return;
-
-      const errName =
-        err instanceof Error ? err.name : typeof err === 'string' ? err : '';
-      const errMsg = err instanceof Error ? err.message : String(err ?? '');
-
-      if (
-        errName === 'NotAllowedError' ||
-        errName === 'PermissionDeniedError' ||
-        errMsg.toLowerCase().includes('permission')
-      ) {
-        setCameraError(
-          'សិទ្ធិប្រើកាមេរ៉ាត្រូវបានបដិសេធ — សូមអនុញ្ញាតកាមេរ៉ាក្នុង Browser ឬ ប្រើប៊ូតុង «ស្កេនពីរូបភាព» ខាងក្រោម។'
-        );
-      } else if (
-        errName === 'NotFoundError' ||
-        errMsg.toLowerCase().includes('not found') ||
-        errMsg.toLowerCase().includes('no camera')
-      ) {
-        setCameraError(
-          'រកមិនឃើញកាមេរ៉ានៅលើឧបករណ៍នេះទេ — សូមប្រើប៊ូតុង «ស្កេនពីរូបភាព» ខាងក្រោម។'
-        );
-      } else {
-        setCameraError(
-          'មិនអាចបើកកាមេរ៉ាផ្ទាល់បានទេ — សូមប្រើប៊ូតុង «ស្កេនពីរូបភាព» ខាងក្រោមដើម្បីស្កេន Barcode/Serial ពីរូបភាព។'
-        );
-      }
     }
   };
 
-  // Scan Barcode / QR first, then fallback to OCR (tesseract.js) for text serials
+  // Scan Barcode / QR first, then fallback to OCR (tesseract.js) with strict LG regex filtering
   const handlePhotoFileChange = async (
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
@@ -471,10 +330,7 @@ export default function CameraScanTab({
     setErrorMessage(null);
     setCameraError(null);
     setScanSuccessNote(null);
-
-    if (isCameraActive) {
-      await stopCameraScanner();
-    }
+    setIsScannerModalOpen(false);
 
     if (!file.type.startsWith('image/')) {
       setCameraError(
@@ -514,7 +370,11 @@ export default function CameraScanTab({
       const decodedText = await photoScannerRef.current.scanFile(file, true);
       if (!isMountedRef.current) return;
 
-      applyScannedValue(decodedText);
+      const strictFromBarcode = extractValidLgSerial(decodedText);
+      applyScannedValue(
+        strictFromBarcode ?? normalizeSerialCandidate(decodedText),
+        decodedText
+      );
       onHapticImpact('light');
     } catch {
       try {
@@ -527,13 +387,13 @@ export default function CameraScanTab({
 
         if (!isMountedRef.current) return;
 
-        const extracted = extractSerialNumber(text);
-        if (extracted && extracted.length >= 6) {
-          applyScannedValue(extracted);
+        const strictLg = extractValidLgSerial(text);
+        if (strictLg) {
+          applyScannedValue(strictLg, text);
           onHapticImpact('light');
         } else {
           setCameraError(
-            'មិនអាចអាន Barcode/Serial ពីរូបភាពនេះបានទេ — សូមថតឱ្យច្បាស់ ឃើញបន្ទាត់បាកូដពេញលេញ ឬ វាយបញ្ចូល Serial Number (ឧ. 408KTHK00141) ដោយផ្ទាល់។'
+            'រកមិនឃើញលេខស៊េរី LG (ឧ. 408KTHK00221) ក្នុងរូបភាពទេ — សូមថតឱ្យច្បាស់ ឬ វាយបញ្ចូលដោយដៃ។'
           );
           window.setTimeout(() => {
             serialInputRef.current?.focus();
@@ -542,7 +402,7 @@ export default function CameraScanTab({
       } catch {
         if (!isMountedRef.current) return;
         setCameraError(
-          'មិនអាចអាន Barcode/Serial ពីរូបភាពនេះបានទេ — សូមថតឱ្យច្បាស់ ឃើញបន្ទាត់បាកូដពេញលេញ ឬ វាយបញ្ចូល Serial Number (ឧ. 408KTHK00141) ដោយផ្ទាល់។'
+          'មិនអាចអាន Barcode/Serial ពីរូបភាពនេះបានទេ — សូមថតឱ្យច្បាស់ ឬ វាយបញ្ចូល Serial Number (ឧ. 408KTHK00221) ដោយផ្ទាល់។'
         );
         window.setTimeout(() => {
           serialInputRef.current?.focus();
@@ -631,8 +491,8 @@ export default function CameraScanTab({
       return;
     }
 
-    if (isCameraActive) {
-      await stopCameraScanner();
+    if (isScannerModalOpen) {
+      setIsScannerModalOpen(false);
     }
 
     setIsSubmitting(true);
@@ -672,6 +532,7 @@ export default function CameraScanTab({
         newBalance: result.newBalance ?? 0,
       });
       setSerialNumber('');
+      setRawScanContext('');
       setScanSuccessNote(null);
       clearReferencePhoto();
     }
@@ -679,6 +540,18 @@ export default function CameraScanTab({
 
   return (
     <div className="space-y-5">
+      {/* Live Auto-Capture LG Serial Number Scanner Modal */}
+      {isScannerModalOpen && (
+        <LgSerialScannerModal
+          onClose={() => setIsScannerModalOpen(false)}
+          onSerialCaptured={(captured, rawCtx) => {
+            setIsScannerModalOpen(false);
+            applyScannedValue(captured, rawCtx);
+          }}
+          onHapticImpact={onHapticImpact}
+        />
+      )}
+
       {/* Hidden DOM container required by html5-qrcode.scanFile */}
       <div id={PHOTO_READER_ELEMENT_ID} className="hidden" aria-hidden="true" />
 
@@ -729,40 +602,21 @@ export default function CameraScanTab({
 
         <div
           onClick={() => {
-            if (!isCameraActive && !isStartingCamera) {
-              void handleOpenCameraScan();
+            if (!isScanningPhoto) {
+              handleOpenCameraScan();
             }
           }}
-          role={!isCameraActive ? 'button' : undefined}
-          tabIndex={!isCameraActive ? 0 : undefined}
+          role="button"
+          tabIndex={0}
           onKeyDown={(e) => {
-            if (
-              !isCameraActive &&
-              !isStartingCamera &&
-              (e.key === 'Enter' || e.key === ' ')
-            ) {
+            if (!isScanningPhoto && (e.key === 'Enter' || e.key === ' ')) {
               e.preventDefault();
-              void handleOpenCameraScan();
+              handleOpenCameraScan();
             }
           }}
-          aria-label={
-            !isCameraActive
-              ? 'បើកកាមេរ៉ាស្កេន Barcode និង Serial Number'
-              : undefined
-          }
-          className={`relative h-52 rounded-xl bg-slate-900 border border-slate-800 overflow-hidden flex flex-col items-center justify-center text-center ${
-            !isCameraActive
-              ? 'cursor-pointer hover:border-[#38bdf8]/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]'
-              : ''
-          }`}
+          aria-label="បើកកាមេរ៉ាស្កេន LG Serial Number ស្វ័យប្រវត្តិ"
+          className="relative h-52 rounded-xl bg-slate-900 border border-slate-800 overflow-hidden flex flex-col items-center justify-center text-center cursor-pointer hover:border-[#38bdf8]/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
         >
-          <div
-            id={READER_ELEMENT_ID}
-            className={`absolute inset-0 w-full h-full ${
-              isCameraActive || isStartingCamera ? 'block' : 'hidden'
-            }`}
-          />
-
           <span
             aria-hidden="true"
             className="pointer-events-none z-20 absolute top-3.5 left-3.5 w-6 h-6 border-t-2 border-l-2 border-[#7dd3fc] rounded-tl-md"
@@ -783,7 +637,7 @@ export default function CameraScanTab({
           <div
             aria-hidden="true"
             className={`pointer-events-none z-20 absolute inset-x-5 top-7 bottom-7 overflow-hidden transition-opacity duration-200 ${
-              isCameraActive || isScanningPhoto ? 'opacity-100' : 'opacity-45'
+              isScanningPhoto ? 'opacity-100' : 'opacity-45'
             }`}
           >
             <div className="h-full w-full relative">
@@ -791,38 +645,26 @@ export default function CameraScanTab({
             </div>
           </div>
 
-          {!isCameraActive && (
-            <div className="relative z-10 flex flex-col items-center px-6">
-              <div
-                className={`w-12 h-12 rounded-2xl flex items-center justify-center border transition-colors ${
-                  isStartingCamera || isScanningPhoto
-                    ? 'bg-[#2b5278]/40 border-[#7dd3fc]/60 text-[#7dd3fc]'
-                    : 'bg-slate-800 border-slate-700 text-slate-200'
-                }`}
-              >
-                {isScanningPhoto ? (
-                  <Loader2 className="w-6 h-6 animate-spin" />
-                ) : (
-                  <ScanBarcode className="w-6 h-6" strokeWidth={1.8} />
-                )}
-              </div>
-              <p className="mt-3 text-xs font-medium text-slate-200 max-w-[260px] leading-relaxed">
-                {isStartingCamera
-                  ? 'កំពុងស្នើសុំបើកកាមេរ៉ាក្រោយ... (Starting rear camera)'
-                  : isScanningPhoto
-                    ? 'កំពុងអាន Barcode / Serial ពីរូបភាព...'
-                    : 'ចុចដើម្បី Scan Barcode ផ្ទាល់ ឬ ជ្រើសរូបភាពស្លាកម៉ាស៊ីន'}
-              </p>
+          <div className="relative z-10 flex flex-col items-center px-6">
+            <div
+              className={`w-12 h-12 rounded-2xl flex items-center justify-center border transition-colors ${
+                isScanningPhoto
+                  ? 'bg-[#2b5278]/40 border-[#7dd3fc]/60 text-[#7dd3fc]'
+                  : 'bg-slate-800 border-slate-700 text-slate-200'
+              }`}
+            >
+              {isScanningPhoto ? (
+                <Loader2 className="w-6 h-6 animate-spin" />
+              ) : (
+                <ScanBarcode className="w-6 h-6" strokeWidth={1.8} />
+              )}
             </div>
-          )}
-
-          {isCameraActive && (
-            <div className="pointer-events-none z-20 absolute bottom-2.5 inset-x-4 flex justify-center">
-              <span className="px-3 py-1 rounded-full bg-black/70 backdrop-blur-sm text-[11px] font-medium text-white border border-white/15">
-                តម្រង់កាមេរ៉ាលើ Barcode (1D) ឬ QR ម៉ាស៊ីន LG
-              </span>
-            </div>
-          )}
+            <p className="mt-3 text-xs font-medium text-slate-200 max-w-[270px] leading-relaxed">
+              {isScanningPhoto
+                ? 'កំពុងអាន Barcode / LG Serial ពីរូបភាព...'
+                : 'ចុចដើម្បីបើកកាមេរ៉ា Auto-Scan LG Serial (ឧ. 408KTHK00221)'}
+            </p>
+          </div>
         </div>
 
         {cameraError && (
@@ -845,29 +687,12 @@ export default function CameraScanTab({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={() => void handleOpenCameraScan()}
-            disabled={isStartingCamera || isScanningPhoto}
-            className={`w-full min-h-[46px] px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278] ${
-              isCameraActive
-                ? 'bg-[#e8eff5] hover:bg-[#dce6f0] border border-[#b8c7d9] text-[#1e293b]'
-                : 'bg-[#2b5278] hover:bg-[#1e3a5f] text-white shadow-sm'
-            }`}
+            onClick={handleOpenCameraScan}
+            disabled={isScanningPhoto}
+            className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white shadow-sm text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
           >
-            {isCameraActive ? (
-              <>
-                <CameraOff className="w-4 h-4 text-[#2b5278] shrink-0" />
-                <span>បិទកាមេរ៉ាស្កេន</span>
-              </>
-            ) : (
-              <>
-                <Camera className="w-4 h-4 shrink-0" />
-                <span>
-                  {isStartingCamera
-                    ? 'កំពុងបើកកាមេរ៉ា...'
-                    : 'ស្កេន Barcode / QR ផ្ទាល់'}
-                </span>
-              </>
-            )}
+            <Camera className="w-4 h-4 shrink-0" />
+            <span>ស្កេន Barcode / Serial ផ្ទាល់</span>
           </button>
 
           <button
@@ -876,7 +701,7 @@ export default function CameraScanTab({
               onHapticImpact('light');
               photoFileInputRef.current?.click();
             }}
-            disabled={isScanningPhoto || isStartingCamera}
+            disabled={isScanningPhoto}
             className="w-full min-h-[46px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#e8eff5] border border-[#b8c7d9] text-[#1e293b] text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
           >
             {isScanningPhoto ? (
@@ -969,10 +794,11 @@ export default function CameraScanTab({
               value={serialNumber}
               onChange={(e) => {
                 setSerialNumber(e.target.value.toUpperCase());
+                setRawScanContext('');
                 setErrorMessage(null);
                 setScanSuccessNote(null);
               }}
-              placeholder="408KTHK00141"
+              placeholder="408KTHK00221"
               autoComplete="off"
               spellCheck={false}
               className={`w-full min-h-[46px] rounded-xl bg-slate-50 border pl-3.5 pr-11 py-2.5 text-sm font-mono uppercase tracking-wide text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-1 transition-colors ${
@@ -986,6 +812,7 @@ export default function CameraScanTab({
                 type="button"
                 onClick={() => {
                   setSerialNumber('');
+                  setRawScanContext('');
                   setErrorMessage(null);
                   setScanSuccessNote(null);
                   clearReferencePhoto();

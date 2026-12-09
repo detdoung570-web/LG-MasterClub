@@ -130,7 +130,6 @@ export async function POST(req: NextRequest) {
       {
         success: true,
         record: result.record,
-        activationToken: result.activationToken,
       },
       { status: 200 }
     );

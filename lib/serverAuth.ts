@@ -467,49 +467,58 @@ export async function verifyTechnicianCredentials(
   // 0. Check user_registrations / pending approval state first so unapproved users are always blocked
   if (supabase) {
     try {
-      const regRpc = await supabase.rpc('check_registration_status', {
-        p_identifier: cleanId,
-      });
-      if (!regRpc.error && Array.isArray(regRpc.data) && regRpc.data.length > 0) {
-        const reg = regRpc.data[0] as {
-          id?: string;
-          technician_id?: string;
-          email?: string;
-          full_name?: string;
-          status?: string;
-          password_set?: boolean;
-          can_set_password?: boolean;
-          rejection_reason?: string;
-        };
-        if (reg.status === 'pending') {
-          return {
-            ok: false,
-            approvalStatus: 'pending',
-            email: reg.email,
-            error:
-              'គណនីរបស់អ្នកបានចុះឈ្មោះរួចរាល់ កំពុងរង់ចាំការពិនិត្យ និងអនុម័តពី Admin (Pending Admin Approval).',
+      const compactDigits = cleanId.replace(/\D/g, '');
+      const candidates = [cleanId];
+      if (compactDigits.length >= 8 && compactDigits !== cleanId) {
+        candidates.push(compactDigits);
+      }
+
+      for (const candidate of candidates) {
+        const regRpc = await supabase.rpc('check_registration_status', {
+          p_identifier: candidate,
+        });
+        if (!regRpc.error && Array.isArray(regRpc.data) && regRpc.data.length > 0) {
+          const reg = regRpc.data[0] as {
+            id?: string;
+            technician_id?: string;
+            email?: string;
+            full_name?: string;
+            status?: string;
+            password_set?: boolean;
+            can_set_password?: boolean;
+            rejection_reason?: string;
           };
-        }
-        if (reg.status === 'rejected') {
-          return {
-            ok: false,
-            approvalStatus: 'rejected',
-            rejectionReason: reg.rejection_reason,
-            email: reg.email,
-            error: reg.rejection_reason
-              ? `គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin៖ ${reg.rejection_reason}`
-              : 'គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin (Registration Rejected).',
-          };
-        }
-        if (reg.status === 'approved' && !reg.password_set) {
-          return {
-            ok: false,
-            approvalStatus: 'approved',
-            canSetPassword: Boolean(reg.can_set_password ?? true),
-            email: reg.email,
-            error:
-              'គណនីរបស់អ្នកត្រូវបានអនុម័តរួចរាល់! សូមកំណត់ពាក្យសម្ងាត់ជាមុនសិន (Account approved — please complete Set Password).',
-          };
+          if (reg.status === 'pending') {
+            return {
+              ok: false,
+              approvalStatus: 'pending',
+              email: reg.email,
+              error:
+                'គណនីរបស់អ្នកបានចុះឈ្មោះរួចរាល់ កំពុងរង់ចាំការពិនិត្យ និងអនុម័តពី Admin (Pending Admin Approval).',
+            };
+          }
+          if (reg.status === 'rejected') {
+            return {
+              ok: false,
+              approvalStatus: 'rejected',
+              rejectionReason: reg.rejection_reason,
+              email: reg.email,
+              error: reg.rejection_reason
+                ? `គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin៖ ${reg.rejection_reason}`
+                : 'គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin (Registration Rejected).',
+            };
+          }
+          if (reg.status === 'approved' && !reg.password_set) {
+            return {
+              ok: false,
+              approvalStatus: 'approved',
+              canSetPassword: true,
+              email: reg.email,
+              error:
+                'គណនីរបស់អ្នកត្រូវបានអនុម័តរួចរាល់! សូមបង្កើតពាក្យសម្ងាត់ថ្មីជាមុនសិន (Account approved — please create your password).',
+            };
+          }
+          break;
         }
       }
     } catch {
@@ -528,6 +537,7 @@ export async function verifyTechnicianCredentials(
           fullName: string;
           email: string;
           phone: string;
+          telegramUsername?: string;
           status: 'pending' | 'approved' | 'rejected' | 'active';
           passwordSet: boolean;
           canSetPassword: boolean;
@@ -540,10 +550,17 @@ export async function verifyTechnicianCredentials(
 
   if (fallbackStore) {
     const cleanLower = cleanId.toLowerCase();
+    const cleanDigits = cleanId.replace(/\D/g, '');
+    const cleanUser = cleanId.trim().replace(/^@/, '').toLowerCase();
+
     for (const reg of fallbackStore.values()) {
+      const regDigits = reg.phone.replace(/\D/g, '');
+      const regUser = reg.telegramUsername?.replace(/^@/, '').toLowerCase();
       if (
         reg.email.toLowerCase() === cleanLower ||
         reg.phone === cleanId ||
+        (cleanDigits.length >= 8 && regDigits === cleanDigits) ||
+        (cleanUser && regUser === cleanUser) ||
         reg.id === cleanId
       ) {
         if (reg.status === 'pending') {
@@ -570,13 +587,13 @@ export async function verifyTechnicianCredentials(
           return {
             ok: false,
             approvalStatus: 'approved',
-            canSetPassword: reg.canSetPassword,
+            canSetPassword: true,
             email: reg.email,
             error:
-              'គណនីរបស់អ្នកត្រូវបានអនុម័តរួចរាល់! សូមកំណត់ពាក្យសម្ងាត់ជាមុនសិន (Account approved — please complete Set Password).',
+              'គណនីរបស់អ្នកត្រូវបានអនុម័តរួចរាល់! សូមបង្កើតពាក្យសម្ងាត់ថ្មីជាមុនសិន (Account approved — please create your password).',
           };
         }
-        if (reg.status === 'active' && reg.passwordHash) {
+        if ((reg.status === 'active' || reg.passwordSet) && reg.passwordHash) {
           if (verifyPasswordHash(cleanPwd, reg.passwordHash)) {
             return {
               ok: true,
@@ -685,18 +702,31 @@ export async function verifyTechnicianCredentials(
             'គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin (Registration Rejected).',
         };
       }
-      if (
+      const hasStoredPassword =
+        (typeof supaRow.password_hash === 'string' &&
+          supaRow.password_hash.length > 0) ||
+        (typeof supaRow.password === 'string' && supaRow.password.length > 0);
+
+      const isPreSeededTech = DEFAULT_TECHNICIANS.some(
+        (t) =>
+          t.id === supaRow.id ||
+          (supaRow.phone &&
+            normalizePhoneOrId(t.phone) === normalizePhoneOrId(supaRow.phone))
+      );
+      const needsPasswordSetup =
         supaStatus === 'approved' &&
-        supaTyped.password_set === false &&
-        supaTyped.can_set_password === true
-      ) {
+        !hasStoredPassword &&
+        (supaTyped.password_set === false ||
+          (supaTyped.password_set === undefined && !isPreSeededTech));
+
+      if (needsPasswordSetup) {
         return {
           ok: false,
           approvalStatus: 'approved',
           canSetPassword: true,
           email: supaRow.email,
           error:
-            'គណនីរបស់អ្នកត្រូវបានអនុម័តរួចរាល់! សូមកំណត់ពាក្យសម្ងាត់ជាមុនសិន (Account approved — please complete Set Password).',
+            'គណនីរបស់អ្នកត្រូវបានអនុម័តរួចរាល់! សូមបង្កើតពាក្យសម្ងាត់ថ្មីជាមុនសិន (Account approved — please create your password).',
         };
       }
       // If row links to an email in Supabase Auth, verify password via Supabase Auth
@@ -753,7 +783,10 @@ export async function verifyTechnicianCredentials(
             : null;
 
       if (storedSecret !== null) {
-        if (safeCompareSecret(cleanPwd, storedSecret)) {
+        const matchesSecret = storedSecret.startsWith('scrypt:')
+          ? verifyPasswordHash(cleanPwd, storedSecret)
+          : safeCompareSecret(cleanPwd, storedSecret);
+        if (matchesSecret) {
           return {
             ok: true,
             session: {
