@@ -580,7 +580,7 @@ export default function ClubApp() {
     );
     if (!res.success) {
       pushToast('error', 'មិនអាចធ្វើបច្ចុប្បន្នភាពការអនុម័តបានទេ', res.error);
-      return res;
+      return { success: false, error: res.error };
     }
     await refreshLiveData();
     pushToast(
@@ -589,7 +589,7 @@ export default function ClubApp() {
         ? 'បានអនុម័តគណនីជាងថ្មីរួចរាល់!'
         : 'បានបដិសេធសំណើចុះឈ្មោះជាង'
     );
-    return res;
+    return { success: true };
   };
 
   const handleUpdateTechnician = async (
