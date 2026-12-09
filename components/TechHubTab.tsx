@@ -73,7 +73,7 @@ export default function TechHubTab({
       {/* Dynamic Interactive Installation Standard Checklist */}
       <section
         aria-label="R32 installation standard checklist"
-        className="rounded-2xl bg-white border border-[#8da4bc]/50 shadow-sm p-4 space-y-3.5"
+        className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-4 space-y-3.5"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -109,7 +109,7 @@ export default function TechHubTab({
         {/* Progress Bar */}
         <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-600 transition-all duration-200"
+            className="h-full rounded-full bg-emerald-600 transition-all duration-200"
             style={{ width: `${checklistPercent}%` }}
           />
         </div>
@@ -202,11 +202,11 @@ export default function TechHubTab({
         </div>
 
         {isSyncing && trainingVideos.length === 0 ? (
-          <div className="rounded-2xl bg-white border border-[#8da4bc]/50 shadow-sm p-6 text-center text-xs text-slate-500">
+          <div className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-6 text-center text-xs text-slate-500">
             កំពុងទាញយកវីដេអូបង្រៀនពី Supabase... (Loading videos...)
           </div>
         ) : trainingVideos.length === 0 ? (
-          <div className="rounded-2xl bg-white border border-[#8da4bc]/50 shadow-sm p-6 text-center text-xs text-slate-500">
+          <div className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-6 text-center text-xs text-slate-500">
             មិនទាន់មានវីដេអូបង្រៀននៅឡើយទេ
           </div>
         ) : (
@@ -222,7 +222,7 @@ export default function TechHubTab({
                 <article
                   key={video.id}
                   className={`rounded-2xl bg-white border shadow-sm overflow-hidden transition-colors ${
-                    isOpen ? 'border-[#2b5278]' : 'border-[#8da4bc]/50'
+                    isOpen ? 'border-[#2b5278]' : 'border-[#d5e0ec]'
                   }`}
                 >
                   {/* Embedded Responsive Player inside Active Card */}
@@ -304,7 +304,7 @@ export default function TechHubTab({
                             </div>
                           )}
                           <div className="absolute inset-0 bg-slate-900/30 flex items-center justify-center">
-                            <span className="w-8 h-8 rounded-full bg-gradient-to-br from-[#2b5278] to-[#386289] text-white flex items-center justify-center shadow-md">
+                            <span className="w-8 h-8 rounded-full bg-[#2b5278] text-white flex items-center justify-center shadow-md">
                               <Play className="w-3.5 h-3.5 fill-white ml-0.5" />
                             </span>
                           </div>
@@ -329,7 +329,7 @@ export default function TechHubTab({
                               type="button"
                               onClick={() => setPlayingVideoId(null)}
                               aria-label="Close video player"
-                              className="min-w-[32px] min-h-[32px] rounded-lg border border-[#8da4bc] text-[#1e293b] hover:brightness-95 flex items-center justify-center shrink-0"
+                              className="min-w-[32px] min-h-[32px] rounded-lg bg-[#e8eff5] border border-[#b8c7d9] text-[#1e293b] hover:bg-[#dfe6ed] flex items-center justify-center shrink-0 transition-colors"
                             >
                               <X className="w-4 h-4" />
                             </button>
@@ -337,7 +337,7 @@ export default function TechHubTab({
                         </div>
 
                         <div className="mt-1 flex items-center gap-2 text-[11.5px] text-slate-500">
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[#8da4bc]/60 text-[#1e293b] font-semibold text-[10.5px]">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#e8eff5] border border-[#b8c7d9] text-[#1e293b] font-semibold text-[10.5px]">
                             <Clock className="w-3 h-3 text-[#2b5278]" />
                             <span>{video.durationLabel}</span>
                           </span>
@@ -360,7 +360,7 @@ export default function TechHubTab({
                           onHapticSelection();
                           setPlayingVideoId(video.id);
                         }}
-                        className="w-full min-h-[40px] rounded-xl hover:brightness-95 border border-[#8da4bc] text-xs font-bold text-[#1e293b] flex items-center justify-center gap-1.5 shadow-2xs transition-all"
+                        className="w-full min-h-[40px] rounded-xl bg-[#e8eff5] hover:bg-[#dfe6ed] border border-[#b8c7d9] text-xs font-bold text-[#1e293b] flex items-center justify-center gap-1.5 shadow-2xs transition-all"
                       >
                         <Play className="w-3.5 h-3.5 fill-[#2b5278] text-[#2b5278]" />
                         <span>ទស្សនាវីដេអូបង្រៀន (Watch Video)</span>

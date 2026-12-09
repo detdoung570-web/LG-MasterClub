@@ -15,10 +15,10 @@ import ToastStack from '@/components/ToastStack';
 import { useTelegram } from '@/hooks/useTelegram';
 import { getTierLabelKm } from '@/lib/clubData';
 import {
-  adminCreateTechnicianInSupabase,
   claimInitialRolePassword,
   claimSerialNumber,
   createEmptyClubState,
+  createTechnicianInSupabase,
   deleteChecklistItemFromSupabase,
   deleteRacModelFromSupabase,
   deleteRewardFromSupabase,
@@ -27,7 +27,6 @@ import {
   fetchLiveClubState,
   isSupabaseConfigured,
   redeemReward,
-  registerTechnicianInSupabase,
   resetChecklistForTechnicianState,
   saveChecklistItemToSupabase,
   savePromoBannerToSupabase,
@@ -42,7 +41,6 @@ import {
   updateInstallationStatusInSupabase,
   updateRedemptionStatusInSupabase,
   updateTechnicianAccountInSupabase,
-  updateTechnicianApprovalStatusInSupabase,
   type MutationResult,
 } from '@/lib/supabaseClient';
 import type {
@@ -166,16 +164,13 @@ export default function ClubApp() {
     };
   }, [refreshLiveData]);
 
-  // Active technician profile derived from live Supabase technicians list (only approved technicians)
+  // Active technician profile derived from live Supabase technicians list (safe fallback when list is empty)
   const activeTechnician: TechnicianProfile = useMemo(() => {
-    const approvedList = clubState.technicians.filter(
-      (t) => t.status === 'approved'
-    );
     const targetId = currentUser?.technicianId;
     const found =
       (targetId
-        ? approvedList.find((t) => t.id === targetId)
-        : undefined) ?? approvedList[0];
+        ? clubState.technicians.find((t) => t.id === targetId)
+        : undefined) ?? clubState.technicians[0];
 
     if (found) {
       return found;
@@ -192,7 +187,6 @@ export default function ClubApp() {
       points: 0,
       totalInstallations: 0,
       totalRedeemed: 0,
-      status: 'approved',
     };
   }, [clubState.technicians, currentUser]);
 
@@ -215,7 +209,7 @@ export default function ClubApp() {
   const checkedChecklistIds =
     clubState.checkedChecklistByTech[activeTechnician.id] ?? [];
 
-  // --- Auth & Technician Self-Registration Handlers ---
+  // --- Auth Handlers ---
   const handleTechnicianSubmit = async (
     identifier: string,
     password: string
@@ -249,19 +243,24 @@ export default function ClubApp() {
     username?: string;
     telegramId?: number;
   }): Promise<MutationResult<TechnicianProfile>> => {
-    const res = await registerTechnicianInSupabase(payload);
+    const res = await createTechnicianInSupabase({
+      ...payload,
+      tierName: 'Silver',
+      initialPoints: 0,
+      status: 'pending',
+    });
     if (!res.success) {
       hapticNotification('error');
-      return res;
+      return { success: false, error: res.error };
     }
     hapticNotification('success');
     await refreshLiveData();
     pushToast(
       'success',
-      'ចុះឈ្មោះជាងថ្មីបានជោគជ័យ!',
-      'សូមរង់ចាំការអនុម័តពី Admin (Pending Approval)'
+      'បានបញ្ជូនការចុះឈ្មោះ!',
+      'សូមរង់ចាំ Admin អនុម័តគណនីរបស់អ្នក'
     );
-    return res;
+    return { success: true, data: res.data };
   };
 
   const handleAdminSubmit = async (
@@ -330,6 +329,9 @@ export default function ClubApp() {
     serialNumber: string;
     basePoints: number;
     bonusPoints: number;
+    referenceImageUrl?: string;
+    pendingPoints?: number;
+    submissionStatus?: InstallationStatus;
   }) => {
     const result = await claimSerialNumber(clubState, {
       technicianId: activeTechnician.id,
@@ -343,6 +345,14 @@ export default function ClubApp() {
 
     hapticNotification('success');
     await refreshLiveData();
+
+    if (payload.submissionStatus === 'pending') {
+      pushToast(
+        'success',
+        'បានបញ្ជូនសំណើរង់ចាំ Admin អនុម័ត!',
+        `${result.record.serialNumber} • +${payload.pendingPoints ?? 150} Pts (Pending)`
+      );
+    }
 
     return {
       success: true,
@@ -428,22 +438,30 @@ export default function ClubApp() {
 
   const handleUpdateInstallationStatus = async (
     installationId: string,
-    status: InstallationStatus
+    status: InstallationStatus,
+    rejectionReason?: string
   ): Promise<MutationResult> => {
     const res = await updateInstallationStatusInSupabase(
       clubState,
       installationId,
-      status
+      status,
+      rejectionReason
     );
     if (!res.success) {
       pushToast('error', 'មិនអាចធ្វើបច្ចុប្បន្នភាពលេខស៊េរីបានទេ', res.error);
       return { success: false, error: res.error };
     }
     await refreshLiveData();
+    const statusLabel =
+      status === 'successed' || status === 'verified'
+        ? 'Successed (+150 Pts Credited)'
+        : status === 'rejected'
+          ? 'Rejected (0 Pts)'
+          : 'Pending';
     pushToast(
-      'success',
-      'បានធ្វើបច្ចុប្បន្នភាពស្ថានភាពលេខស៊េរី',
-      `Status: ${status}`
+      status === 'rejected' ? 'info' : 'success',
+      'បានធ្វើបច្ចុប្បន្នភាពស្ថានភាពសំណើ',
+      statusLabel
     );
     return { success: true };
   };
@@ -560,34 +578,36 @@ export default function ClubApp() {
     tierName: TechnicianTier;
     initialPoints?: number;
   }): Promise<MutationResult<TechnicianProfile>> => {
-    const res = await adminCreateTechnicianInSupabase(payload);
+    const res = await createTechnicianInSupabase({
+      ...payload,
+      status: 'approved',
+    });
     if (!res.success) {
-      pushToast('error', 'មិនអាចបន្ថែមគណនីជាងបានទេ', res.error);
-      return res;
+      pushToast('error', 'មិនអាចបង្កើតគណនីជាងថ្មីបានទេ', res.error);
+      return { success: false, error: res.error };
     }
     await refreshLiveData();
-    pushToast('success', 'បានបន្ថែមគណនីជាងថ្មីទៅ Supabase!', payload.displayName);
-    return res;
+    pushToast('success', 'បានបន្ថែមគណនីជាងថ្មីក្នុង Supabase!', payload.displayName);
+    return { success: true, data: res.data };
   };
 
   const handleUpdateTechnicianApproval = async (
     technicianId: string,
     status: TechnicianStatus
   ): Promise<MutationResult> => {
-    const res = await updateTechnicianApprovalStatusInSupabase(
+    const res = await updateTechnicianAccountInSupabase(
+      clubState,
       technicianId,
-      status
+      { status }
     );
     if (!res.success) {
-      pushToast('error', 'មិនអាចធ្វើបច្ចុប្បន្នភាពការអនុម័តបានទេ', res.error);
+      pushToast('error', 'មិនអាចធ្វើបច្ចុប្បន្នភាពស្ថានភាពជាងបានទេ', res.error);
       return { success: false, error: res.error };
     }
     await refreshLiveData();
     pushToast(
       'success',
-      status === 'approved'
-        ? 'បានអនុម័តគណនីជាងថ្មីរួចរាល់!'
-        : 'បានបដិសេធសំណើចុះឈ្មោះជាង'
+      status === 'approved' ? 'បានអនុម័តគណនីជាង!' : 'បានបដិសេធគណនីជាង'
     );
     return { success: true };
   };
@@ -673,7 +693,7 @@ export default function ClubApp() {
     <div className="min-h-screen bg-[#f4f7fa] text-slate-900">
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
 
-      <div className="max-w-md mx-auto min-h-screen flex flex-col bg-white border-x border-[#d5e0ec] shadow-lg shadow-[#2b5278]/10">
+      <div className="max-w-md mx-auto min-h-screen flex flex-col bg-white border-x border-[#d5e0ec] shadow-sm">
         {currentUser.role === 'admin' && isAdminPreviewingTech && (
           <div className="px-4 py-2 bg-[#e8eff5] border-b border-[#b8c7d9] flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#1e293b]">
@@ -686,7 +706,7 @@ export default function ClubApp() {
                 setIsAdminPreviewingTech(false);
                 void refreshLiveData();
               }}
-              className="px-2.5 py-1 rounded-lg bg-[#2b5278] hover:bg-[#224261] text-[11px] font-bold text-white transition-colors"
+              className="px-2.5 py-1 rounded-lg bg-[#2b5278] hover:bg-[#1e3a5f] text-[11px] font-bold text-white shadow-xs transition-all"
             >
               ត្រឡប់ទៅ Admin CMS
             </button>
@@ -725,6 +745,7 @@ export default function ClubApp() {
                   existingSerials={clubState.installations.map(
                     (i) => i.serialNumber
                   )}
+                  installations={technicianInstallations}
                   onClaimSerial={handleClaimSerial}
                   onTriggerNativeScanner={openNativeQrScanner}
                   onHapticImpact={hapticImpact}

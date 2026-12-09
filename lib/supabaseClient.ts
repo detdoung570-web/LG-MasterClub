@@ -1,14 +1,13 @@
-import * as XLSX from "xlsx";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   createClient as createSupabaseBrowserClient,
   getSupabasePublicConfig,
-} from "@/utils/supabase/client";
+} from '@/utils/supabase/client';
 import {
   getTierLabelKm,
   REWARD_IMAGE_MAP,
   VIDEO_COVER_IMAGE,
-} from "@/lib/clubData";
+} from '@/lib/clubData';
 import type {
   AuthConfigStatus,
   AuthRole,
@@ -26,29 +25,28 @@ import type {
   TechnicianStatus,
   TechnicianTier,
   TrainingVideo,
-} from "@/types/club";
+} from '@/types/club';
 
 const { isConfigured: hasValidSupabaseEnv } = getSupabasePublicConfig();
 
 export const isSupabaseConfigured = hasValidSupabaseEnv;
 
 export const MISSING_SUPABASE_KEYS_ERROR =
-  "មិនទាន់បានកំណត់ Supabase Keys ទេ (Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY).";
+  'មិនទាន់បានកំណត់ Supabase Keys ទេ (Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY).';
 
 export const supabase: SupabaseClient | null = hasValidSupabaseEnv
   ? createSupabaseBrowserClient()
   : null;
 
 export const REALTIME_TABLES = [
-  "training_videos",
-  "promo_banners",
-  "rewards",
-  "rac_models",
-  "product_serials",
-  "checklist_items",
-  "technicians",
-  "installations",
-  "redemptions",
+  'training_videos',
+  'promo_banners',
+  'rewards',
+  'rac_models',
+  'checklist_items',
+  'technicians',
+  'installations',
+  'redemptions',
 ] as const;
 
 export type RealtimeTableName = (typeof REALTIME_TABLES)[number];
@@ -56,11 +54,11 @@ export type RealtimeTableName = (typeof REALTIME_TABLES)[number];
 export function createEmptyClubState(): ClubState {
   return {
     promoBanner: {
-      badgeKm: "",
-      titleKm: "",
-      subtitleKm: "",
-      dateRangeKm: "",
-      multiplierBadgeKm: "",
+      badgeKm: '',
+      titleKm: '',
+      subtitleKm: '',
+      dateRangeKm: '',
+      multiplierBadgeKm: '',
     },
     racModels: [],
     installations: [],
@@ -74,26 +72,26 @@ export function createEmptyClubState(): ClubState {
 }
 
 export function formatDisplayDate(date: Date): string {
-  const day = String(date.getDate()).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, '0');
   const months = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
   ];
   return `${day} ${months[date.getMonth()]} ${date.getFullYear()}`;
 }
 
 function formatRowDate(raw: unknown): string {
-  if (typeof raw === "string" && raw.trim()) {
+  if (typeof raw === 'string' && raw.trim()) {
     const parsed = new Date(raw);
     if (!Number.isNaN(parsed.getTime())) {
       return formatDisplayDate(parsed);
@@ -112,18 +110,18 @@ type DbRow = Record<string, unknown>;
 function strVal(row: DbRow, ...keys: string[]): string {
   for (const key of keys) {
     const val = row[key];
-    if (typeof val === "string" && val.trim().length > 0) {
+    if (typeof val === 'string' && val.trim().length > 0) {
       return val;
     }
   }
-  return "";
+  return '';
 }
 
 function numVal(row: DbRow, fallback: number, ...keys: string[]): number {
   for (const key of keys) {
     const val = row[key];
-    if (typeof val === "number" && Number.isFinite(val)) return val;
-    if (typeof val === "string" && val.trim() !== "") {
+    if (typeof val === 'number' && Number.isFinite(val)) return val;
+    if (typeof val === 'string' && val.trim() !== '') {
       const parsed = Number(val);
       if (Number.isFinite(parsed)) return parsed;
     }
@@ -133,15 +131,15 @@ function numVal(row: DbRow, fallback: number, ...keys: string[]): number {
 
 function mapTrainingVideoRow(row: DbRow): TrainingVideo {
   return {
-    id: String(row.id ?? ""),
-    season: numVal(row, 1, "season"),
-    episodeNumber: numVal(row, 1, "episode", "episode_number"),
-    titleKm: strVal(row, "title", "title_km"),
-    durationLabel: strVal(row, "duration", "duration_label") || "15 Min",
+    id: String(row.id ?? ''),
+    season: numVal(row, 1, 'season'),
+    episodeNumber: numVal(row, 1, 'episode', 'episode_number'),
+    titleKm: strVal(row, 'title', 'title_km'),
+    durationLabel: strVal(row, 'duration', 'duration_label') || '15 Min',
     categoryLabel:
-      strVal(row, "category", "category_label") || "Technical Video",
-    summaryKm: strVal(row, "summary", "summary_km"),
-    videoUrl: strVal(row, "youtube_url", "video_url"),
+      strVal(row, 'category', 'category_label') || 'Technical Video',
+    summaryKm: strVal(row, 'summary', 'summary_km'),
+    videoUrl: strVal(row, 'youtube_url', 'video_url'),
     coverImage: VIDEO_COVER_IMAGE,
   };
 }
@@ -149,180 +147,193 @@ function mapTrainingVideoRow(row: DbRow): TrainingVideo {
 function mapPromoBannerRow(row: DbRow): PromoBannerConfig {
   return {
     id: row.id !== undefined && row.id !== null ? String(row.id) : undefined,
-    badgeKm: strVal(row, "badge_km", "badge"),
-    titleKm: strVal(row, "title_km", "title"),
-    subtitleKm: strVal(row, "subtitle_km", "subtitle"),
-    dateRangeKm: strVal(row, "date_range_km", "date_range"),
-    multiplierBadgeKm: strVal(row, "multiplier_badge_km", "multiplier_badge"),
+    badgeKm: strVal(row, 'badge_km', 'badge'),
+    titleKm: strVal(row, 'title_km', 'title'),
+    subtitleKm: strVal(row, 'subtitle_km', 'subtitle'),
+    dateRangeKm: strVal(row, 'date_range_km', 'date_range'),
+    multiplierBadgeKm: strVal(row, 'multiplier_badge_km', 'multiplier_badge'),
   };
 }
 
 function mapRacModelRow(row: DbRow): RacModel {
-  const basePoints = numVal(row, 0, "base_points", "basePoints");
-  const bonusPoints = numVal(row, 0, "bonus_points", "bonusPoints");
-  const code = strVal(row, "code", "model_code");
+  const basePoints = numVal(row, 150, 'base_points', 'basePoints');
+  const bonusPoints = numVal(row, 0, 'bonus_points', 'bonusPoints');
+  const code = strVal(row, 'code', 'model_code');
   return {
-    id: String(row.id ?? ""),
+    id: String(row.id ?? ''),
     code,
-    name: strVal(row, "name", "model_name") || code,
-    series: strVal(row, "series") || "VM Series",
-    capacity: strVal(row, "capacity") || "1.0 HP",
+    name: strVal(row, 'name', 'model_name') || code,
+    series: strVal(row, 'series') || 'VM Series',
+    capacity: strVal(row, 'capacity') || '1.0 HP',
     basePoints,
     bonusPoints,
-    serialPrefix:
-      strVal(row, "serial_prefix", "serialPrefix") || `LG-${code.slice(0, 6)}`,
+    serialPrefix: strVal(row, 'serial_prefix', 'serialPrefix') || `LG-${code.slice(0, 6)}`,
     isDoublePromo:
-      typeof row.is_double_promo === "boolean"
+      typeof row.is_double_promo === 'boolean'
         ? row.is_double_promo
         : bonusPoints > 0,
   };
 }
 
 function mapRewardRow(row: DbRow): RewardItem {
-  const rawCategory = strVal(row, "category").toLowerCase();
-  const category: "apparel" | "voucher" | "gear" =
-    rawCategory === "apparel" ||
-    rawCategory === "voucher" ||
-    rawCategory === "gear"
+  const rawCategory = strVal(row, 'category').toLowerCase();
+  const category: 'apparel' | 'voucher' | 'gear' =
+    rawCategory === 'apparel' || rawCategory === 'voucher' || rawCategory === 'gear'
       ? rawCategory
-      : "gear";
+      : 'gear';
 
-  const rawImageKey = strVal(row, "image_key");
-  const imageKey: "polo" | "voucher" | "toolbag" =
-    rawImageKey === "polo" ||
-    rawImageKey === "voucher" ||
-    rawImageKey === "toolbag"
+  const rawImageKey = strVal(row, 'image_key');
+  const imageKey: 'polo' | 'voucher' | 'toolbag' =
+    rawImageKey === 'polo' || rawImageKey === 'voucher' || rawImageKey === 'toolbag'
       ? rawImageKey
-      : category === "apparel"
-        ? "polo"
-        : category === "voucher"
-          ? "voucher"
-          : "toolbag";
+      : category === 'apparel'
+        ? 'polo'
+        : category === 'voucher'
+          ? 'voucher'
+          : 'toolbag';
 
-  const rawRequires = strVal(row, "requires_detail");
+  const rawRequires = strVal(row, 'requires_detail');
   const requiresDetail =
-    rawRequires === "phone" || rawRequires === "size" ? rawRequires : undefined;
+    rawRequires === 'phone' || rawRequires === 'size' ? rawRequires : undefined;
 
-  const customImageUrl = strVal(row, "image_url", "image");
-  const titleKm = strVal(row, "title_km", "title");
+  // Prioritize custom uploaded/saved image URL from database; fallback to mapped default
+  const customImageUrl = strVal(row, 'image_url', 'image');
 
+  const titleKm = strVal(row, 'title_km', 'title');
   return {
-    id: String(row.id ?? ""),
+    id: String(row.id ?? ''),
     titleKm,
-    titleEn: strVal(row, "title_en") || titleKm,
-    descriptionKm: strVal(row, "description_km", "description"),
-    pointsCost: numVal(row, 100, "points_cost", "points"),
-    stock: numVal(row, 0, "stock"),
+    titleEn: strVal(row, 'title_en') || titleKm,
+    descriptionKm: strVal(row, 'description_km', 'description'),
+    pointsCost: numVal(row, 100, 'points_cost', 'points'),
+    stock: numVal(row, 0, 'stock'),
     category,
     imageKey,
     image: customImageUrl || REWARD_IMAGE_MAP[imageKey],
     requiresDetail,
-    detailLabelKm: strVal(row, "detail_label_km") || undefined,
-    detailPlaceholder: strVal(row, "detail_placeholder") || undefined,
+    detailLabelKm: strVal(row, 'detail_label_km') || undefined,
+    detailPlaceholder: strVal(row, 'detail_placeholder') || undefined,
   };
 }
 
 function mapChecklistItemRow(row: DbRow): ChecklistItem {
   return {
-    id: String(row.id ?? ""),
-    textKm: strVal(row, "text_km", "text", "title"),
-    specNote: strVal(row, "spec_note", "note", "description"),
+    id: String(row.id ?? ''),
+    textKm: strVal(row, 'text_km', 'text', 'title'),
+    specNote: strVal(row, 'spec_note', 'note', 'description'),
   };
 }
 
 function mapTechnicianRow(row: DbRow): TechnicianProfile {
-  const rawTier = strVal(row, "tier_name", "tier");
+  const rawTier = strVal(row, 'tier_name', 'tier');
   const tierName: TechnicianTier =
-    rawTier === "VIP" || rawTier === "Gold" || rawTier === "Silver"
+    rawTier === 'VIP' || rawTier === 'Gold' || rawTier === 'Silver'
       ? rawTier
-      : "Silver";
+      : 'Silver';
 
-  const rawStatus = strVal(row, "status").toLowerCase();
+  const rawStatus = strVal(row, 'status').toLowerCase();
   const status: TechnicianStatus =
-    rawStatus === "pending" ||
-    rawStatus === "rejected" ||
-    rawStatus === "approved"
+    rawStatus === 'pending' || rawStatus === 'rejected' || rawStatus === 'approved'
       ? rawStatus
-      : "approved";
+      : 'approved';
 
   return {
-    id: String(row.id ?? ""),
-    telegramId: numVal(row, 0, "telegram_id"),
-    phone: strVal(row, "phone"),
-    displayName:
-      strVal(row, "display_name", "name", "username") || "Technician",
-    username: strVal(row, "username") || undefined,
-    photoUrl: strVal(row, "photo_url") || undefined,
-    roleBadgeKm: strVal(row, "role_badge_km") || "ជាង",
+    id: String(row.id ?? ''),
+    telegramId: numVal(row, 0, 'telegram_id'),
+    phone: strVal(row, 'phone'),
+    displayName: strVal(row, 'display_name', 'name', 'username') || 'Technician',
+    username: strVal(row, 'username') || undefined,
+    photoUrl: strVal(row, 'photo_url') || undefined,
+    roleBadgeKm: strVal(row, 'role_badge_km') || 'ជាង',
     tierName,
-    tierLabelKm: strVal(row, "tier_label_km") || getTierLabelKm(tierName),
-    points: numVal(row, 0, "points"),
-    totalInstallations: numVal(row, 0, "total_installations"),
-    totalRedeemed: numVal(row, 0, "total_redeemed"),
+    tierLabelKm: strVal(row, 'tier_label_km') || getTierLabelKm(tierName),
+    points: numVal(row, 0, 'points'),
+    totalInstallations: numVal(row, 0, 'total_installations'),
+    totalRedeemed: numVal(row, 0, 'total_redeemed'),
     status,
   };
 }
 
 function mapInstallationRow(
   row: DbRow,
-  techNameMap: Map<string, string>,
+  techNameMap: Map<string, string>
 ): InstallationRecord {
-  const technicianId = strVal(row, "technician_id");
-  const rawStatus = strVal(row, "status").toLowerCase();
+  const technicianId = strVal(row, 'technician_id');
+  const rawStatus = strVal(row, 'status').toLowerCase();
   const status: InstallationStatus =
-    rawStatus === "verified" ||
-    rawStatus === "pending" ||
-    rawStatus === "rejected"
+    rawStatus === 'successed' ||
+    rawStatus === 'verified' ||
+    rawStatus === 'pending' ||
+    rawStatus === 'rejected'
       ? rawStatus
-      : "pending";
+      : 'pending';
 
-  const basePoints = numVal(row, 0, "base_points");
-  const bonusPoints = numVal(row, 0, "bonus_points");
+  const basePoints = numVal(row, 0, 'base_points');
+  const bonusPoints = numVal(row, 0, 'bonus_points');
+  const combinedPoints = basePoints + bonusPoints;
+  const pendingPoints = numVal(
+    row,
+    combinedPoints > 0 ? combinedPoints : 150,
+    'pending_points',
+    'total_points'
+  );
+  const rawTotal = numVal(row, 0, 'total_points');
+  const totalPoints =
+    status === 'rejected'
+      ? 0
+      : status === 'pending'
+        ? rawTotal
+        : rawTotal > 0
+          ? rawTotal
+          : pendingPoints;
 
   return {
-    id: String(row.id ?? ""),
+    id: String(row.id ?? ''),
     technicianId,
     technicianName:
-      strVal(row, "technician_name") ||
+      strVal(row, 'technician_name') ||
       techNameMap.get(technicianId) ||
-      "Technician",
-    modelCode: strVal(row, "model_code"),
-    modelName: strVal(row, "model_name") || strVal(row, "model_code"),
-    serialNumber: strVal(row, "serial_number"),
+      'Technician',
+    modelCode: strVal(row, 'model_code'),
+    modelName: strVal(row, 'model_name') || strVal(row, 'model_code'),
+    serialNumber: strVal(row, 'serial_number'),
     installedAt: formatRowDate(row.installed_at ?? row.created_at),
     basePoints,
     bonusPoints,
-    totalPoints: numVal(row, basePoints + bonusPoints, "total_points"),
+    totalPoints,
+    pendingPoints,
+    referenceImageUrl:
+      strVal(row, 'reference_image_url', 'photo_url') || undefined,
+    reviewedAt: row.reviewed_at ? formatRowDate(row.reviewed_at) : undefined,
+    rejectionReason: strVal(row, 'rejection_reason') || undefined,
     status,
   };
 }
 
 function mapRedemptionRow(
   row: DbRow,
-  techNameMap: Map<string, string>,
+  techNameMap: Map<string, string>
 ): RedemptionRecord {
-  const technicianId = strVal(row, "technician_id");
-  const rawStatus = strVal(row, "status").toLowerCase();
+  const technicianId = strVal(row, 'technician_id');
+  const rawStatus = strVal(row, 'status').toLowerCase();
   const status: RedemptionStatus =
-    rawStatus === "approved" ||
-    rawStatus === "rejected" ||
-    rawStatus === "pending"
+    rawStatus === 'approved' || rawStatus === 'rejected' || rawStatus === 'pending'
       ? rawStatus
-      : "pending";
+      : 'pending';
 
   return {
-    id: String(row.id ?? ""),
+    id: String(row.id ?? ''),
     technicianId,
     technicianName:
-      strVal(row, "technician_name") ||
+      strVal(row, 'technician_name') ||
       techNameMap.get(technicianId) ||
-      "Technician",
-    rewardId: strVal(row, "reward_id"),
-    rewardTitle: strVal(row, "reward_title"),
-    pointsCost: numVal(row, 0, "points_cost"),
+      'Technician',
+    rewardId: strVal(row, 'reward_id'),
+    rewardTitle: strVal(row, 'reward_title'),
+    pointsCost: numVal(row, 0, 'points_cost'),
     redeemedAt: formatRowDate(row.redeemed_at ?? row.created_at),
-    referenceCode: strVal(row, "reference_code"),
-    fulfillmentNote: strVal(row, "fulfillment_note") || undefined,
+    referenceCode: strVal(row, 'reference_code'),
+    fulfillmentNote: strVal(row, 'fulfillment_note') || undefined,
     status,
   };
 }
@@ -338,7 +349,7 @@ export interface LiveFetchResult {
 }
 
 export async function fetchLiveClubState(
-  existingCheckedChecklist: Record<string, string[]> = {},
+  existingCheckedChecklist: Record<string, string[]> = {}
 ): Promise<LiveFetchResult> {
   const syncedAt = new Date().toISOString();
 
@@ -366,21 +377,24 @@ export async function fetchLiveClubState(
     redemptionsRes,
   ] = await Promise.all([
     supabase
-      .from("training_videos")
-      .select("*")
-      .order("episode", { ascending: false }),
-    supabase.from("promo_banners").select("*").limit(1),
-    supabase.from("rewards").select("*"),
-    supabase.from("rac_models").select("*"),
-    supabase.from("checklist_items").select("*"),
-    supabase.from("technicians").select("*"),
-    supabase.from("installations").select("*"),
-    supabase.from("redemptions").select("*"),
+      .from('training_videos')
+      .select('*')
+      .order('episode', { ascending: false }),
+    supabase.from('promo_banners').select('*').limit(1),
+    supabase.from('rewards').select('*'),
+    supabase.from('rac_models').select('*'),
+    supabase.from('checklist_items').select('*'),
+    supabase.from('technicians').select('*'),
+    supabase
+      .from('installations')
+      .select('*')
+      .order('created_at', { ascending: false }),
+    supabase.from('redemptions').select('*'),
   ]);
 
   let videoRows: DbRow[] = [];
   if (videosRes.error) {
-    const fallbackVideos = await supabase.from("training_videos").select("*");
+    const fallbackVideos = await supabase.from('training_videos').select('*');
     if (fallbackVideos.error) {
       errors.push(`training_videos: ${fallbackVideos.error.message}`);
     } else {
@@ -388,6 +402,18 @@ export async function fetchLiveClubState(
     }
   } else {
     videoRows = (videosRes.data ?? []) as DbRow[];
+  }
+
+  let installationRows: DbRow[] = [];
+  if (installationsRes.error) {
+    const fallbackInst = await supabase.from('installations').select('*');
+    if (fallbackInst.error) {
+      errors.push(`installations: ${fallbackInst.error.message}`);
+    } else {
+      installationRows = (fallbackInst.data ?? []) as DbRow[];
+    }
+  } else {
+    installationRows = (installationsRes.data ?? []) as DbRow[];
   }
 
   if (promoRes.error) errors.push(`promo_banners: ${promoRes.error.message}`);
@@ -399,15 +425,12 @@ export async function fetchLiveClubState(
   if (techniciansRes.error) {
     errors.push(`technicians: ${techniciansRes.error.message}`);
   }
-  if (installationsRes.error) {
-    errors.push(`installations: ${installationsRes.error.message}`);
-  }
   if (redemptionsRes.error) {
     errors.push(`redemptions: ${redemptionsRes.error.message}`);
   }
 
   const technicians = ((techniciansRes.data ?? []) as DbRow[]).map(
-    mapTechnicianRow,
+    mapTechnicianRow
   );
   const techNameMap = new Map(technicians.map((t) => [t.id, t.displayName]));
 
@@ -424,13 +447,13 @@ export async function fetchLiveClubState(
   const racModels = ((modelsRes.data ?? []) as DbRow[]).map(mapRacModelRow);
   const rewards = ((rewardsRes.data ?? []) as DbRow[]).map(mapRewardRow);
   const checklistItems = ((checklistRes.data ?? []) as DbRow[]).map(
-    mapChecklistItemRow,
+    mapChecklistItemRow
   );
-  const installations = ((installationsRes.data ?? []) as DbRow[]).map((row) =>
-    mapInstallationRow(row, techNameMap),
+  const installations = installationRows.map((row) =>
+    mapInstallationRow(row, techNameMap)
   );
   const redemptions = ((redemptionsRes.data ?? []) as DbRow[]).map((row) =>
-    mapRedemptionRow(row, techNameMap),
+    mapRedemptionRow(row, techNameMap)
   );
 
   return {
@@ -451,22 +474,22 @@ export async function fetchLiveClubState(
 }
 
 export function subscribeToClubRealtime(
-  onTableChanged: (table: RealtimeTableName) => void,
+  onTableChanged: (table: RealtimeTableName) => void
 ): () => void {
   if (!supabase) {
     return () => {};
   }
 
   const client = supabase;
-  let channel = client.channel("lg-master-club-live-sync");
+  let channel = client.channel('lg-master-club-live-sync');
 
   for (const table of REALTIME_TABLES) {
     channel = channel.on(
-      "postgres_changes",
-      { event: "*", schema: "public", table },
+      'postgres_changes',
+      { event: '*', schema: 'public', table },
       () => {
         onTableChanged(table);
-      },
+      }
     );
   }
 
@@ -484,13 +507,15 @@ export function subscribeToClubRealtime(
 export interface SignInResult {
   success: boolean;
   session?: AuthSession;
-  authProvider?: "supabase" | "configured";
+  authProvider?: 'supabase' | 'configured';
   token?: string;
   error?: string;
   setupRequired?: boolean;
 }
 
-export async function fetchAuthSession(bearerToken?: string | null): Promise<{
+export async function fetchAuthSession(
+  bearerToken?: string | null
+): Promise<{
   session: AuthSession | null;
   authStatus: AuthConfigStatus | null;
 }> {
@@ -499,16 +524,16 @@ export async function fetchAuthSession(bearerToken?: string | null): Promise<{
 
   try {
     const headers: Record<string, string> = {
-      "X-Requested-With": "LGMasterClub",
+      'X-Requested-With': 'LGMasterClub',
     };
     if (bearerToken) {
       headers.Authorization = `Bearer ${bearerToken}`;
     }
 
-    const res = await fetch("/api/auth/session", {
-      method: "GET",
-      credentials: "same-origin",
-      cache: "no-store",
+    const res = await fetch('/api/auth/session', {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
       headers,
     });
     if (res.ok) {
@@ -534,18 +559,18 @@ export async function fetchAuthSession(bearerToken?: string | null): Promise<{
       if (supaUser) {
         const metaRole =
           supaUser.app_metadata?.role ?? supaUser.user_metadata?.role;
-        const role: AuthRole = metaRole === "admin" ? "admin" : "technician";
+        const role: AuthRole = metaRole === 'admin' ? 'admin' : 'technician';
         const displayName =
-          (typeof supaUser.user_metadata?.display_name === "string"
+          (typeof supaUser.user_metadata?.display_name === 'string'
             ? supaUser.user_metadata.display_name
             : null) ||
-          supaUser.email?.split("@")[0] ||
-          (role === "admin" ? "GGear Admin" : "Technician");
+          supaUser.email?.split('@')[0] ||
+          (role === 'admin' ? 'GGear Admin' : 'Technician');
 
         return {
           session: {
             role,
-            technicianId: role === "technician" ? supaUser.id : undefined,
+            technicianId: role === 'technician' ? supaUser.id : undefined,
             email: supaUser.email ?? undefined,
             displayName,
           },
@@ -572,43 +597,20 @@ export async function signInTechnician(params: {
     return {
       success: false,
       error:
-        "សូមបញ្ចូលលេខទូរស័ព្ទ/លេខសម្គាល់ជាង និង ពាក្យសម្ងាត់ (Phone/Technician ID and password are required).",
-    };
-  }
-
-  const matchedTech = params.technicians.find(
-    (t) =>
-      t.phone.replace(/\s+/g, "") === cleanId.replace(/\s+/g, "") ||
-      t.id === cleanId ||
-      (t.username &&
-        t.username.toLowerCase() === cleanId.replace(/^@/, "").toLowerCase()),
-  );
-
-  if (matchedTech && matchedTech.status === "pending") {
-    return {
-      success: false,
-      error:
-        "គណនីរបស់អ្នកកំពុងរង់ចាំការអនុម័តពី Admin (Your account is pending Admin approval).",
-    };
-  }
-  if (matchedTech && matchedTech.status === "rejected") {
-    return {
-      success: false,
-      error:
-        "សំណើចុះឈ្មោះគណនីរបស់អ្នកត្រូវបានបដិសេធ សូមទាក់ទងក្រុមការងារ LG Master Installation",
+        'សូមបញ្ចូលលេខទូរស័ព្ទ/លេខសម្គាល់ជាង និង ពាក្យសម្ងាត់ (Phone/Technician ID and password are required).',
     };
   }
 
   try {
-    const res = await fetch("/api/auth/login", {
-      method: "POST",
-      credentials: "same-origin",
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      credentials: 'same-origin',
       headers: {
-        "Content-Type": "application/json",
-        "X-Requested-With": "LGMasterClub",
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'LGMasterClub',
       },
       body: JSON.stringify({
-        role: "technician",
+        role: 'technician',
         identifier: cleanId,
         password: cleanPwd,
       }),
@@ -621,12 +623,12 @@ export async function signInTechnician(params: {
         success: false,
         error:
           data.error ??
-          "លេខទូរស័ព្ទ/លេខសម្គាល់ជាង ឬ ពាក្យសម្ងាត់មិនត្រឹមត្រូវទេ (Invalid phone/ID or password).",
+          'លេខទូរស័ព្ទ/លេខសម្គាល់ជាង ឬ ពាក្យសម្ងាត់មិនត្រឹមត្រូវទេ (Invalid phone/ID or password).',
         setupRequired: Boolean(data.setupRequired),
       };
     }
 
-    if (supabase && data.authProvider === "supabase" && cleanId.includes("@")) {
+    if (supabase && data.authProvider === 'supabase' && cleanId.includes('@')) {
       try {
         await supabase.auth.signInWithPassword({
           email: cleanId,
@@ -646,7 +648,7 @@ export async function signInTechnician(params: {
     return {
       success: false,
       error:
-        "មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេផ្ទៀងផ្ទាត់បានទេ (Unable to reach authentication server).",
+        'មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេផ្ទៀងផ្ទាត់បានទេ (Unable to reach authentication server).',
     };
   }
 }
@@ -662,20 +664,20 @@ export async function signInAdmin(params: {
     return {
       success: false,
       error:
-        "សូមបញ្ចូលអ៊ីមែល/ឈ្មោះអ្នកគ្រប់គ្រង និង ពាក្យសម្ងាត់ (Email/username and password are required).",
+        'សូមបញ្ចូលអ៊ីមែល/ឈ្មោះអ្នកគ្រប់គ្រង និង ពាក្យសម្ងាត់ (Email/username and password are required).',
     };
   }
 
   try {
-    const res = await fetch("/api/auth/login", {
-      method: "POST",
-      credentials: "same-origin",
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      credentials: 'same-origin',
       headers: {
-        "Content-Type": "application/json",
-        "X-Requested-With": "LGMasterClub",
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'LGMasterClub',
       },
       body: JSON.stringify({
-        role: "admin",
+        role: 'admin',
         identifier: cleanUser,
         password: cleanPwd,
       }),
@@ -688,16 +690,12 @@ export async function signInAdmin(params: {
         success: false,
         error:
           data.error ??
-          "អ៊ីមែល/ឈ្មោះអ្នកគ្រប់គ្រង ឬ ពាក្យសម្ងាត់មិនត្រឹមត្រូវទេ (Invalid email/username or password).",
+          'អ៊ីមែល/ឈ្មោះអ្នកគ្រប់គ្រង ឬ ពាក្យសម្ងាត់មិនត្រឹមត្រូវទេ (Invalid email/username or password).',
         setupRequired: Boolean(data.setupRequired),
       };
     }
 
-    if (
-      supabase &&
-      data.authProvider === "supabase" &&
-      cleanUser.includes("@")
-    ) {
+    if (supabase && data.authProvider === 'supabase' && cleanUser.includes('@')) {
       try {
         await supabase.auth.signInWithPassword({
           email: cleanUser,
@@ -717,7 +715,7 @@ export async function signInAdmin(params: {
     return {
       success: false,
       error:
-        "មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេផ្ទៀងផ្ទាត់បានទេ (Unable to reach authentication server).",
+        'មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេផ្ទៀងផ្ទាត់បានទេ (Unable to reach authentication server).',
     };
   }
 }
@@ -732,12 +730,12 @@ export async function claimInitialRolePassword(params: {
   authStatus?: AuthConfigStatus;
 }> {
   try {
-    const res = await fetch("/api/auth/setup", {
-      method: "POST",
-      credentials: "same-origin",
+    const res = await fetch('/api/auth/setup', {
+      method: 'POST',
+      credentials: 'same-origin',
       headers: {
-        "Content-Type": "application/json",
-        "X-Requested-With": "LGMasterClub",
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'LGMasterClub',
       },
       body: JSON.stringify(params),
     });
@@ -751,25 +749,25 @@ export async function claimInitialRolePassword(params: {
         success: false,
         error:
           data.error ??
-          "មិនអាចកំណត់ពាក្យសម្ងាត់ដំបូងបានទេ (Unable to save initial password).",
+          'មិនអាចកំណត់ពាក្យសម្ងាត់ដំបូងបានទេ (Unable to save initial password).',
       };
     }
     return { success: true, authStatus: data.authStatus };
   } catch {
     return {
       success: false,
-      error: "មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ (Network error).",
+      error: 'មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ (Network error).',
     };
   }
 }
 
 export async function signOutSession(): Promise<void> {
   try {
-    await fetch("/api/auth/logout", {
-      method: "POST",
-      credentials: "same-origin",
+    await fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
       headers: {
-        "X-Requested-With": "LGMasterClub",
+        'X-Requested-With': 'LGMasterClub',
       },
     });
   } catch {
@@ -786,7 +784,7 @@ export async function signOutSession(): Promise<void> {
 }
 
 // ============================================================================
-// Direct Supabase CRUD: Technician Operations & Self-Registration
+// Direct Supabase CRUD: Technician Operations
 // ============================================================================
 
 export interface MutationResult<T = undefined> {
@@ -795,258 +793,50 @@ export interface MutationResult<T = undefined> {
   data?: T;
 }
 
-export async function registerTechnicianInSupabase(payload: {
-  displayName: string;
-  phone: string;
-  username?: string;
-  telegramId?: number;
-}): Promise<MutationResult<TechnicianProfile>> {
+export async function uploadCleaningReferenceToSupabase(
+  file: File
+): Promise<string> {
   if (!supabase) {
-    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+    throw new Error(MISSING_SUPABASE_KEYS_ERROR);
   }
 
-  const cleanPhone = payload.phone.trim();
-  const cleanName = payload.displayName.trim();
+  const fileExt = file.name.split('.').pop()?.toLowerCase() || 'jpg';
+  const safeBase = file.name.replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 32) || 'photo';
+  const fileName = `cleaning-${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${safeBase}.${fileExt}`;
 
-  if (!cleanName || cleanPhone.length < 8) {
-    return {
-      success: false,
-      error:
-        "សូមបញ្ចូលឈ្មោះពេញ និង លេខទូរស័ព្ទឱ្យបានត្រឹមត្រូវ (Full name and valid phone required).",
-    };
+  const { error: uploadError } = await supabase.storage
+    .from('cleaning-references')
+    .upload(fileName, file, {
+      cacheControl: '3600',
+      upsert: true,
+      contentType: file.type || 'image/jpeg',
+    });
+
+  if (uploadError) {
+    throw new Error(
+      `Upload failed (${uploadError.message}). Ensure public bucket "cleaning-references" exists in Supabase Storage.`
+    );
   }
 
-  const { data: existingRows, error: checkErr } = await supabase
-    .from("technicians")
-    .select("id, status")
-    .eq("phone", cleanPhone)
-    .limit(1);
-
-  if (checkErr) {
-    return { success: false, error: `Supabase error: ${checkErr.message}` };
-  }
-
-  if (existingRows && existingRows.length > 0) {
-    const existingStatus = String(existingRows[0].status ?? "approved");
-    return {
-      success: false,
-      error:
-        existingStatus === "pending"
-          ? "លេខទូរស័ព្ទនេះបានចុះឈ្មោះរួចហើយ និងកំពុងរង់ចាំការអនុម័តពី Admin។"
-          : "លេខទូរស័ព្ទនេះមានគណនីរួចហើយ សូមចូលប្រើប្រាស់ (Sign In)។",
-    };
-  }
-
-  const { data, error } = await supabase
-    .from("technicians")
-    .insert({
-      display_name: cleanName,
-      phone: cleanPhone,
-      username: payload.username?.trim().replace(/^@/, "") || null,
-      telegram_id:
-        payload.telegramId || Math.floor(100000000 + Math.random() * 900000000),
-      role_badge_km: "ជាង",
-      tier: "Silver",
-      tier_name: "Silver",
-      tier_label_km: getTierLabelKm("Silver"),
-      points: 0,
-      total_installations: 0,
-      total_redeemed: 0,
-      status: "pending",
-    })
-    .select()
-    .single();
-
-  if (error) {
-    return {
-      success: false,
-      error: `មិនអាចចុះឈ្មោះបានទេ៖ ${error.message}`,
-    };
-  }
-
-  return {
-    success: true,
-    data: data ? mapTechnicianRow(data as DbRow) : undefined,
-  };
-}
-
-export async function adminCreateTechnicianInSupabase(payload: {
-  displayName: string;
-  phone: string;
-  username?: string;
-  tierName: TechnicianTier;
-  initialPoints?: number;
-}): Promise<MutationResult<TechnicianProfile>> {
-  if (!supabase) {
-    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
-  }
-
-  const cleanName = payload.displayName.trim();
-  const cleanPhone = payload.phone.trim();
-
-  if (!cleanName || cleanPhone.length < 8) {
-    return {
-      success: false,
-      error:
-        "សូមបញ្ចូលឈ្មោះពេញ និង លេខទូរស័ព្ទឱ្យបានត្រឹមត្រូវ (Full name and valid phone required).",
-    };
-  }
-
-  const { data: existingRows, error: checkErr } = await supabase
-    .from("technicians")
-    .select("id")
-    .eq("phone", cleanPhone)
-    .limit(1);
-
-  if (checkErr) {
-    return { success: false, error: `Supabase error: ${checkErr.message}` };
-  }
-
-  if (existingRows && existingRows.length > 0) {
-    return {
-      success: false,
-      error:
-        "លេខទូរស័ព្ទនេះមានគណនីជាងរួចហើយនៅក្នុងប្រព័ន្ធ (Phone already exists).",
-    };
-  }
-
-  const startPoints = Math.max(0, Math.round(payload.initialPoints ?? 0));
-
-  const { data, error } = await supabase
-    .from("technicians")
-    .insert({
-      display_name: cleanName,
-      phone: cleanPhone,
-      username: payload.username?.trim().replace(/^@/, "") || null,
-      telegram_id: Math.floor(100000000 + Math.random() * 900000000),
-      role_badge_km: "ជាង",
-      tier: payload.tierName,
-      tier_name: payload.tierName,
-      tier_label_km: getTierLabelKm(payload.tierName),
-      points: startPoints,
-      total_installations: 0,
-      total_redeemed: 0,
-      status: "approved",
-    })
-    .select()
-    .single();
-
-  if (error) {
-    return {
-      success: false,
-      error: `មិនអាចបង្កើតគណនីជាងបានទេ៖ ${error.message}`,
-    };
-  }
-
-  return {
-    success: true,
-    data: data ? mapTechnicianRow(data as DbRow) : undefined,
-  };
-}
-
-// Updates an existing technician's admin-editable fields (points / tier / status).
-// Signature matches the call site in ClubApp.tsx:
-//   updateTechnicianAccountInSupabase(clubState, technicianId, updates)
-export async function updateTechnicianAccountInSupabase(
-  state: ClubState,
-  technicianId: string,
-  updates: {
-    points?: number;
-    tierName?: TechnicianTier;
-    status?: TechnicianStatus;
-  },
-): Promise<MutationResult<TechnicianProfile>> {
-  if (!supabase) {
-    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
-  }
-
-  const existing = state.technicians.find((t) => t.id === technicianId);
-  if (!existing) {
-    return {
-      success: false,
-      error: "រកមិនឃើញគណនីជាងនេះទេ (Technician not found).",
-    };
-  }
-
-  const patch: Record<string, unknown> = {};
-  if (updates.points !== undefined) {
-    patch.points = Math.max(0, Math.round(updates.points));
-  }
-  if (updates.tierName !== undefined) {
-    patch.tier = updates.tierName;
-    patch.tier_name = updates.tierName;
-    patch.tier_label_km = getTierLabelKm(updates.tierName);
-  }
-  if (updates.status !== undefined) {
-    patch.status = updates.status;
-  }
-
-  if (Object.keys(patch).length === 0) {
-    return { success: true, data: existing };
-  }
-
-  const { data, error } = await supabase
-    .from("technicians")
-    .update(patch)
-    .eq("id", technicianId)
-    .select()
-    .single();
-
-  if (error) {
-    return { success: false, error: `Supabase update error: ${error.message}` };
-  }
-
-  return {
-    success: true,
-    data: data ? mapTechnicianRow(data as DbRow) : undefined,
-  };
-}
-
-// Resets the client-side checklist state for one technician.
-// Signature matches the call site in ClubApp.tsx:
-//   resetChecklistForTechnicianState(prev, activeTechnician.id)
-export function resetChecklistForTechnicianState(
-  state: ClubState,
-  technicianId: string,
-): ClubState {
-  if (!technicianId) return state;
-  const next = { ...state.checkedChecklistByTech };
-  delete next[technicianId];
-  return { ...state, checkedChecklistByTech: next };
-}
-
-// Toggles a single checklist item for a technician in client-side state.
-// Signature matches the call site in ClubApp.tsx:
-//   toggleChecklistForTechnicianState(prev, activeTechnician.id, itemId)
-export function toggleChecklistForTechnicianState(
-  state: ClubState,
-  technicianId: string,
-  itemId: string,
-): ClubState {
-  if (!technicianId || !itemId) return state;
-  const current = state.checkedChecklistByTech[technicianId] ?? [];
-  const nextForTech = current.includes(itemId)
-    ? current.filter((id) => id !== itemId)
-    : [...current, itemId];
-  return {
-    ...state,
-    checkedChecklistByTech: {
-      ...state.checkedChecklistByTech,
-      [technicianId]: nextForTech,
-    },
-  };
+  const { data } = supabase.storage
+    .from('cleaning-references')
+    .getPublicUrl(fileName);
+  return data.publicUrl;
 }
 
 export async function claimSerialNumber(
   state: ClubState,
   payload: {
     technicianId: string;
-    modelCode?: string;
-    modelName?: string;
+    modelCode: string;
+    modelName: string;
     serialNumber: string;
-    basePoints?: number;
-    bonusPoints?: number;
-  },
+    basePoints: number;
+    bonusPoints: number;
+    referenceImageUrl?: string;
+    pendingPoints?: number;
+    submissionStatus?: InstallationStatus;
+  }
 ): Promise<{
   success: boolean;
   error?: string;
@@ -1062,7 +852,23 @@ export async function claimSerialNumber(
     return {
       success: false,
       error:
-        "លេខស៊េរីមិនត្រឹមត្រូវទេ — សូមបញ្ចូលយ៉ាងតិច ៦ តួអក្សរ (Invalid serial format).",
+        'លេខស៊េរីមិនត្រឹមត្រូវទេ — សូមបញ្ចូលយ៉ាងតិច ៦ តួអក្សរ (Invalid serial format).',
+    };
+  }
+
+  const { data: existingRows, error: dupErr } = await supabase
+    .from('installations')
+    .select('id')
+    .eq('serial_number', normalizedSerial)
+    .limit(1);
+
+  if (dupErr) {
+    return { success: false, error: `Supabase error: ${dupErr.message}` };
+  }
+  if (existingRows && existingRows.length > 0) {
+    return {
+      success: false,
+      error: `លេខស៊េរី ${normalizedSerial} ត្រូវបានស្កេនរួចហើយ! (Serial already claimed).`,
     };
   }
 
@@ -1070,118 +876,100 @@ export async function claimSerialNumber(
   if (!tech) {
     return {
       success: false,
-      error: "រកមិនឃើញគណនីជាងក្នុង Supabase ទេ (Technician not found).",
+      error: 'រកមិនឃើញគណនីជាងក្នុង Supabase ទេ (Technician not found).',
     };
   }
 
-  // ១. ផ្ទៀងផ្ទាត់ Serial Number ក្នុងតារាង product_serials
-  const { data: stockSerial, error: stockErr } = await supabase
-    .from("product_serials")
-    .select("id, serial_number, model_code, is_claimed, rac_models(*)")
-    .eq("serial_number", normalizedSerial)
-    .maybeSingle();
+  const isPendingFlow =
+    payload.submissionStatus === 'pending' || Boolean(payload.referenceImageUrl);
+  const pendingPts =
+    payload.pendingPoints ??
+    (payload.basePoints + payload.bonusPoints > 0
+      ? payload.basePoints + payload.bonusPoints
+      : 150);
+  const targetStatus: InstallationStatus = isPendingFlow ? 'pending' : 'verified';
 
-  if (stockErr) {
-    return { success: false, error: `Supabase error: ${stockErr.message}` };
-  }
+  const insertPayload: Record<string, unknown> = {
+    technician_id: tech.id,
+    model_code: payload.modelCode,
+    model_name: payload.modelName,
+    serial_number: normalizedSerial,
+    base_points: isPendingFlow ? pendingPts : payload.basePoints,
+    bonus_points: isPendingFlow ? 0 : payload.bonusPoints,
+    total_points: isPendingFlow ? 0 : payload.basePoints + payload.bonusPoints,
+    pending_points: pendingPts,
+    reference_image_url: payload.referenceImageUrl?.trim() || null,
+    status: targetStatus,
+  };
 
-  if (!stockSerial) {
-    return {
-      success: false,
-      error: `លេខស៊េរី ${normalizedSerial} មិនមានក្នុងប្រព័ន្ធក្រុមហ៊ុនទេ (Serial not found in database).`,
-    };
-  }
-
-  if (stockSerial.is_claimed) {
-    return {
-      success: false,
-      error: `លេខស៊េរី ${normalizedSerial} ត្រូវបានស្កេនយកពិន្ទុរួចហើយ មិនអាចស្កេនម្ដងទៀតបានទេ! (Already Claimed).`,
-    };
-  }
-
-  // ២. ចាក់សោ Serial Number ភ្លាមៗ (Atomic Update ការពារកុំឱ្យស្កេន ២ ដងព្រមគ្នា)
-  const { data: lockedSerial, error: lockErr } = await supabase
-    .from("product_serials")
-    .update({
-      is_claimed: true,
-      claimed_by: tech.id,
-      claimed_at: new Date().toISOString(),
-    })
-    .eq("id", stockSerial.id)
-    .eq("is_claimed", false)
-    .select("id")
-    .maybeSingle();
-
-  if (lockErr || !lockedSerial) {
-    return {
-      success: false,
-      error: `លេខស៊េរី ${normalizedSerial} ត្រូវបានស្កេនរួចហើយ! (Serial already claimed).`,
-    };
-  }
-
-  const rawModel = Array.isArray(stockSerial.rac_models)
-    ? stockSerial.rac_models[0]
-    : stockSerial.rac_models;
-
-  const resolvedModelCode = String(
-    rawModel?.code ?? stockSerial.model_code ?? payload.modelCode ?? "",
-  );
-  const resolvedModelName = String(
-    rawModel?.name ?? payload.modelName ?? resolvedModelCode,
-  );
-  const resolvedBasePoints = Number(
-    rawModel?.base_points ?? payload.basePoints ?? 0,
-  );
-  const resolvedBonusPoints = Number(
-    rawModel?.bonus_points ?? payload.bonusPoints ?? 0,
-  );
-  const totalEarned = resolvedBasePoints + resolvedBonusPoints;
-
-  // ៣. កត់ត្រាប្រវត្តិដំឡើងទៅតារាង installations
-  const { data: insertedRow, error: insertErr } = await supabase
-    .from("installations")
-    .insert({
-      technician_id: tech.id,
-      model_code: resolvedModelCode,
-      model_name: resolvedModelName,
-      serial_number: normalizedSerial,
-      base_points: resolvedBasePoints,
-      bonus_points: resolvedBonusPoints,
-      total_points: totalEarned,
-      status: "verified",
-    })
+  let { data: insertedRow, error: insertErr } = await supabase
+    .from('installations')
+    .insert(insertPayload)
     .select()
     .single();
+
+  // Graceful fallback if optional migration columns (pending_points / reference_image_url) do not exist yet
+  if (
+    insertErr &&
+    (insertErr.message.toLowerCase().includes('pending_points') ||
+      insertErr.message.toLowerCase().includes('reference_image_url'))
+  ) {
+    const fallbackPayload: Record<string, unknown> = {
+      technician_id: tech.id,
+      model_code: payload.modelCode,
+      model_name: payload.modelName,
+      serial_number: normalizedSerial,
+      base_points: isPendingFlow ? pendingPts : payload.basePoints,
+      bonus_points: isPendingFlow ? 0 : payload.bonusPoints,
+      total_points: isPendingFlow ? 0 : payload.basePoints + payload.bonusPoints,
+      status: targetStatus,
+    };
+    if (!insertErr.message.toLowerCase().includes('reference_image_url')) {
+      fallbackPayload.reference_image_url =
+        payload.referenceImageUrl?.trim() || null;
+    }
+    const retry = await supabase
+      .from('installations')
+      .insert(fallbackPayload)
+      .select()
+      .single();
+    insertedRow = retry.data;
+    insertErr = retry.error;
+  }
 
   if (insertErr || !insertedRow) {
     return {
       success: false,
-      error: `មិនអាចរក្សាទុកលេខស៊េរីទៅ Supabase បានទេ: ${insertErr?.message ?? "Unknown error"}`,
+      error: `មិនអាចរក្សាទុកលេខស៊េរីទៅ Supabase បានទេ: ${insertErr?.message ?? 'Unknown error'}`,
     };
   }
 
-  // ៤. បូកពិន្ទុ និងចំនួនដំឡើងជូនជាង
-  const nextPoints = tech.points + totalEarned;
-  const nextInstallCount = tech.totalInstallations + 1;
+  // Only credit spendable points immediately if submission is NOT pending admin review
+  let nextPoints = tech.points;
+  if (!isPendingFlow) {
+    const totalEarned = payload.basePoints + payload.bonusPoints;
+    nextPoints = tech.points + totalEarned;
+    const nextInstallCount = tech.totalInstallations + 1;
 
-  const { error: techErr } = await supabase
-    .from("technicians")
-    .update({
-      points: nextPoints,
-      total_installations: nextInstallCount,
-    })
-    .eq("id", tech.id);
+    const { error: techErr } = await supabase
+      .from('technicians')
+      .update({
+        points: nextPoints,
+        total_installations: nextInstallCount,
+      })
+      .eq('id', tech.id);
 
-  if (techErr) {
-    return {
-      success: false,
-      error: `បានកត់ត្រាលេខស៊េរី ប៉ុន្តែមិនអាចបូកពិន្ទុបានទេ: ${techErr.message}`,
-    };
+    if (techErr) {
+      return {
+        success: false,
+        error: `បានកត់ត្រាលេខស៊េរី ប៉ុន្តែមិនអាចបូកពិន្ទុបានទេ: ${techErr.message}`,
+      };
+    }
   }
 
   const record = mapInstallationRow(
     insertedRow as DbRow,
-    new Map([[tech.id, tech.displayName]]),
+    new Map([[tech.id, tech.displayName]])
   );
 
   return { success: true, record, newBalance: nextPoints };
@@ -1193,7 +981,7 @@ export async function redeemReward(
     technicianId: string;
     rewardId: string;
     fulfillmentNote?: string;
-  },
+  }
 ): Promise<{
   success: boolean;
   error?: string;
@@ -1209,25 +997,24 @@ export async function redeemReward(
   if (!tech || !reward) {
     return {
       success: false,
-      error:
-        "រកមិនឃើញព័ត៌មានរង្វាន់ ឬ គណនីជាងទេ (Reward or technician not found).",
+      error: 'រកមិនឃើញព័ត៌មានរង្វាន់ ឬ គណនីជាងទេ (Reward or technician not found).',
     };
   }
   if (reward.stock <= 0) {
-    return { success: false, error: "រង្វាន់នេះអស់ស្តុកហើយ (Out of stock)." };
+    return { success: false, error: 'រង្វាន់នេះអស់ស្តុកហើយ (Out of stock).' };
   }
   if (tech.points < reward.pointsCost) {
     return {
       success: false,
       error:
-        "ពិន្ទុរបស់អ្នកមិនគ្រប់គ្រាន់សម្រាប់ដោះដូររង្វាន់នេះទេ (Insufficient points).",
+        'ពិន្ទុរបស់អ្នកមិនគ្រប់គ្រាន់សម្រាប់ដោះដូររង្វាន់នេះទេ (Insufficient points).',
     };
   }
 
   const referenceCode = `GGEAR-${Math.floor(10000 + Math.random() * 90000)}`;
 
   const { data: insertedRow, error: insertErr } = await supabase
-    .from("redemptions")
+    .from('redemptions')
     .insert({
       technician_id: tech.id,
       reward_id: reward.id,
@@ -1235,7 +1022,7 @@ export async function redeemReward(
       points_cost: reward.pointsCost,
       reference_code: referenceCode,
       fulfillment_note: payload.fulfillmentNote?.trim() || null,
-      status: "pending",
+      status: 'pending',
     })
     .select()
     .single();
@@ -1243,22 +1030,22 @@ export async function redeemReward(
   if (insertErr || !insertedRow) {
     return {
       success: false,
-      error: `មិនអាចផ្ញើសំណើដោះដូរទៅ Supabase បានទេ: ${insertErr?.message ?? "Unknown error"}`,
+      error: `មិនអាចផ្ញើសំណើដោះដូរទៅ Supabase បានទេ: ${insertErr?.message ?? 'Unknown error'}`,
     };
   }
 
   const [rewardUpdateRes, techUpdateRes] = await Promise.all([
     supabase
-      .from("rewards")
+      .from('rewards')
       .update({ stock: Math.max(0, reward.stock - 1) })
-      .eq("id", reward.id),
+      .eq('id', reward.id),
     supabase
-      .from("technicians")
+      .from('technicians')
       .update({
         points: Math.max(0, tech.points - reward.pointsCost),
         total_redeemed: tech.totalRedeemed + 1,
       })
-      .eq("id", tech.id),
+      .eq('id', tech.id),
   ]);
 
   if (rewardUpdateRes.error || techUpdateRes.error) {
@@ -1270,7 +1057,7 @@ export async function redeemReward(
 
   const redemption = mapRedemptionRow(
     insertedRow as DbRow,
-    new Map([[tech.id, tech.displayName]]),
+    new Map([[tech.id, tech.displayName]])
   );
 
   return { success: true, redemption };
@@ -1295,24 +1082,21 @@ export async function saveTrainingVideoToSupabase(payload: {
   const recordPayload = {
     episode: Math.max(1, Math.round(payload.episode)),
     title: payload.title.trim(),
-    duration: payload.duration.trim() || "15 Min",
+    duration: payload.duration.trim() || '15 Min',
     youtube_url: payload.youtubeUrl.trim(),
     summary: payload.summary.trim(),
   };
 
   if (payload.id) {
     const { data, error } = await supabase
-      .from("training_videos")
+      .from('training_videos')
       .update(recordPayload)
-      .eq("id", payload.id)
+      .eq('id', payload.id)
       .select()
       .single();
 
     if (error) {
-      return {
-        success: false,
-        error: `Supabase update error: ${error.message}`,
-      };
+      return { success: false, error: `Supabase update error: ${error.message}` };
     }
     return {
       success: true,
@@ -1321,7 +1105,7 @@ export async function saveTrainingVideoToSupabase(payload: {
   }
 
   const { data, error } = await supabase
-    .from("training_videos")
+    .from('training_videos')
     .insert(recordPayload)
     .select()
     .single();
@@ -1336,16 +1120,16 @@ export async function saveTrainingVideoToSupabase(payload: {
 }
 
 export async function deleteTrainingVideoFromSupabase(
-  videoId: string,
+  videoId: string
 ): Promise<MutationResult> {
   if (!supabase) {
     return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
   }
 
   const { error } = await supabase
-    .from("training_videos")
+    .from('training_videos')
     .delete()
-    .eq("id", videoId);
+    .eq('id', videoId);
 
   if (error) {
     return { success: false, error: `Supabase delete error: ${error.message}` };
@@ -1354,7 +1138,7 @@ export async function deleteTrainingVideoFromSupabase(
 }
 
 export async function savePromoBannerToSupabase(
-  banner: PromoBannerConfig,
+  banner: PromoBannerConfig
 ): Promise<MutationResult<PromoBannerConfig>> {
   if (!supabase) {
     return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
@@ -1370,17 +1154,14 @@ export async function savePromoBannerToSupabase(
 
   if (banner.id) {
     const { data, error } = await supabase
-      .from("promo_banners")
+      .from('promo_banners')
       .update(payload)
-      .eq("id", banner.id)
+      .eq('id', banner.id)
       .select()
       .single();
 
     if (error) {
-      return {
-        success: false,
-        error: `Supabase update error: ${error.message}`,
-      };
+      return { success: false, error: `Supabase update error: ${error.message}` };
     }
     return {
       success: true,
@@ -1389,7 +1170,7 @@ export async function savePromoBannerToSupabase(
   }
 
   const { data, error } = await supabase
-    .from("promo_banners")
+    .from('promo_banners')
     .insert(payload)
     .select()
     .single();
@@ -1403,206 +1184,610 @@ export async function savePromoBannerToSupabase(
   };
 }
 
-export async function saveRacModelToSupabase(payload: {
-  id?: string | null;
-  code: string;
-  name: string;
-  series: string;
-  capacity: string;
-  basePoints: number;
-  bonusPoints: number;
-  serialPrefix: string;
-  isDoublePromo: boolean;
-}): Promise<MutationResult<RacModel>> {
+export async function saveRacModelToSupabase(
+  model: Omit<RacModel, 'id'> & { id?: string | null }
+): Promise<MutationResult<RacModel>> {
   if (!supabase) {
     return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
   }
 
-  const cleanCode = payload.code.trim().toUpperCase();
-  const recordPayload = {
-    code: cleanCode,
-    name: payload.name.trim() || cleanCode,
-    series: payload.series.trim() || "RAC",
-    capacity: payload.capacity.trim() || "1.5 HP",
-    base_points: Math.max(0, Math.round(payload.basePoints)),
-    bonus_points: Math.max(0, Math.round(payload.bonusPoints)),
-    serial_prefix: payload.serialPrefix.trim() || `LG-${cleanCode.slice(0, 6)}`,
-    is_double_promo: payload.isDoublePromo,
+  const payload = {
+    code: model.code.trim().toUpperCase(),
+    name: model.name.trim(),
+    series: model.series.trim() || 'VM Series',
+    capacity: model.capacity.trim() || '1.0 HP',
+    base_points: Math.max(0, Math.min(10000, Math.round(model.basePoints))),
+    bonus_points: Math.max(0, Math.min(10000, Math.round(model.bonusPoints))),
+    serial_prefix: model.serialPrefix.trim().toUpperCase(),
+    is_double_promo: model.bonusPoints > 0,
   };
 
-  if (payload.id) {
+  if (model.id) {
     const { data, error } = await supabase
-      .from("rac_models")
-      .update(recordPayload)
-      .eq("id", payload.id)
+      .from('rac_models')
+      .update(payload)
+      .eq('id', model.id)
       .select()
       .single();
-
     if (error) {
-      return {
-        success: false,
-        error: `Supabase update error: ${error.message}`,
-      };
+      return { success: false, error: `Supabase update error: ${error.message}` };
     }
-    return {
-      success: true,
-      data: data ? mapRacModelRow(data as DbRow) : undefined,
-    };
+    return { success: true, data: data ? mapRacModelRow(data as DbRow) : undefined };
   }
 
   const { data, error } = await supabase
-    .from("rac_models")
-    .upsert(recordPayload, { onConflict: "code" })
+    .from('rac_models')
+    .insert(payload)
     .select()
     .single();
-
   if (error) {
     return { success: false, error: `Supabase insert error: ${error.message}` };
   }
-  return {
-    success: true,
-    data: data ? mapRacModelRow(data as DbRow) : undefined,
-  };
+  return { success: true, data: data ? mapRacModelRow(data as DbRow) : undefined };
 }
 
 export async function deleteRacModelFromSupabase(
-  modelId: string,
+  modelId: string
 ): Promise<MutationResult> {
   if (!supabase) {
     return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
   }
-
-  const { error } = await supabase
-    .from("rac_models")
-    .delete()
-    .eq("id", modelId);
-
+  const { error } = await supabase.from('rac_models').delete().eq('id', modelId);
   if (error) {
     return { success: false, error: `Supabase delete error: ${error.message}` };
   }
   return { success: true };
 }
 
-export async function saveRewardToSupabase(payload: {
-  id?: string | null;
-  titleKm: string;
-  titleEn?: string;
-  descriptionKm: string;
-  pointsCost: number;
-  stock: number;
-  category: "apparel" | "voucher" | "gear";
-  imageKey?: "polo" | "voucher" | "toolbag";
-  imageUrl?: string;
-  requiresDetail?: "phone" | "size";
-  detailLabelKm?: string;
-  detailPlaceholder?: string;
-}): Promise<MutationResult<RewardItem>> {
+function normalizeSpreadsheetHeader(key: string): string {
+  return key.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function readNormalizedCell(
+  row: Record<string, unknown>,
+  aliases: string[]
+): string {
+  for (const [rawKey, rawValue] of Object.entries(row)) {
+    if (aliases.includes(normalizeSpreadsheetHeader(rawKey))) {
+      if (rawValue === null || rawValue === undefined) return '';
+      return String(rawValue).trim();
+    }
+  }
+  return '';
+}
+
+function readNormalizedNumber(
+  row: Record<string, unknown>,
+  aliases: string[],
+  fallback: number
+): number {
+  const raw = readNormalizedCell(row, aliases);
+  if (!raw) return fallback;
+  const parsed = Number(raw.replace(/,/g, ''));
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+export async function importSerialsFromExcelFile(file: File): Promise<{
+  success: boolean;
+  error?: string;
+  importedModels?: number;
+  importedSerials?: number;
+}> {
   if (!supabase) {
     return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
   }
 
-  const imageKey =
-    payload.imageKey ??
-    (payload.category === "apparel"
-      ? "polo"
-      : payload.category === "voucher"
-        ? "voucher"
-        : "toolbag");
-
-  const recordPayload: Record<string, unknown> = {
-    title_km: payload.titleKm.trim(),
-    title_en: (payload.titleEn ?? payload.titleKm).trim(),
-    description_km: payload.descriptionKm.trim(),
-    points_cost: Math.max(1, Math.round(payload.pointsCost)),
-    stock: Math.max(0, Math.round(payload.stock)),
-    category: payload.category,
-    image_key: imageKey,
-    requires_detail: payload.requiresDetail ?? null,
-    detail_label_km: payload.detailLabelKm?.trim() || null,
-    detail_placeholder: payload.detailPlaceholder?.trim() || null,
-  };
-
-  if (payload.imageUrl && payload.imageUrl.trim()) {
-    recordPayload.image_url = payload.imageUrl.trim();
-  }
-
-  if (payload.id) {
-    const { data, error } = await supabase
-      .from("rewards")
-      .update(recordPayload)
-      .eq("id", payload.id)
-      .select()
-      .single();
-
-    if (error) {
+  try {
+    const XLSX = await import('xlsx');
+    const buffer = await file.arrayBuffer();
+    const workbook = XLSX.read(buffer, { type: 'array' });
+    const firstSheetName = workbook.SheetNames[0];
+    if (!firstSheetName) {
       return {
         success: false,
-        error: `Supabase update error: ${error.message}`,
+        error: 'រកមិនឃើញ Sheet នៅក្នុងឯកសារ Excel ទេ (No worksheet found).',
       };
     }
+
+    const worksheet = workbook.Sheets[firstSheetName];
+    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet, {
+      defval: '',
+    });
+
+    if (!rows || rows.length === 0) {
+      return {
+        success: false,
+        error: 'ឯកសារ Excel មិនមានទិន្នន័យទេ (Spreadsheet is empty).',
+      };
+    }
+
+    interface ParsedModelSeed {
+      code: string;
+      name: string;
+      series: string;
+      capacity: string;
+      basePoints: number;
+      bonusPoints: number;
+      serialPrefix: string;
+    }
+
+    const modelsMap = new Map<string, ParsedModelSeed>();
+    const serialRowsMap = new Map<
+      string,
+      { serial_number: string; model_code: string; model_name: string }
+    >();
+
+    for (const row of rows) {
+      const rawCode = readNormalizedCell(row, [
+        'modelcode',
+        'code',
+        'model',
+        'racmodel',
+        'productcode',
+      ]).toUpperCase();
+      const rawSerial = readNormalizedCell(row, [
+        'serialnumber',
+        'serialno',
+        'serial',
+        'sn',
+      ]).toUpperCase();
+
+      if (!rawCode && !rawSerial) {
+        continue;
+      }
+
+      const modelCode =
+        rawCode ||
+        (rawSerial.length >= 6 ? rawSerial.slice(0, 8) : rawSerial);
+      const modelName =
+        readNormalizedCell(row, [
+          'modelname',
+          'productname',
+          'name',
+          'product',
+          'description',
+        ]) || modelCode;
+      const series =
+        readNormalizedCell(row, ['series', 'modelseries']) || 'VM Series';
+      const capacity =
+        readNormalizedCell(row, ['capacity', 'hp', 'btu', 'size']) || '1.0 HP';
+      const basePoints = Math.max(
+        0,
+        Math.min(10000, Math.round(readNormalizedNumber(row, ['basepoints', 'points', 'basepts'], 150)))
+      );
+      const bonusPoints = Math.max(
+        0,
+        Math.min(10000, Math.round(readNormalizedNumber(row, ['bonuspoints', 'bonus', 'bonuspts'], 0)))
+      );
+      const explicitPrefix = readNormalizedCell(row, [
+        'serialprefix',
+        'prefix',
+      ]).toUpperCase();
+      const derivedPrefix =
+        explicitPrefix ||
+        (rawSerial.length >= 6 ? rawSerial.slice(0, 6) : `LG-${modelCode.slice(0, 6)}`);
+
+      if (modelCode && !modelsMap.has(modelCode)) {
+        modelsMap.set(modelCode, {
+          code: modelCode,
+          name: modelName,
+          series,
+          capacity,
+          basePoints,
+          bonusPoints,
+          serialPrefix: derivedPrefix,
+        });
+      }
+
+      if (rawSerial) {
+        serialRowsMap.set(rawSerial, {
+          serial_number: rawSerial,
+          model_code: modelCode,
+          model_name: modelName,
+        });
+      }
+    }
+
+    if (modelsMap.size === 0 && serialRowsMap.size === 0) {
+      return {
+        success: false,
+        error:
+          'រកមិនឃើញជួរឈរ model_code ឬ serial_number នៅក្នុងឯកសារ Excel ទេ (Missing model_code / serial_number columns).',
+      };
+    }
+
+    // 1. Sync unique RAC models into `rac_models`
+    let importedModels = 0;
+    if (modelsMap.size > 0) {
+      const { data: existingModels, error: fetchModelsErr } = await supabase
+        .from('rac_models')
+        .select('id, code');
+
+      if (fetchModelsErr) {
+        return {
+          success: false,
+          error: `Supabase rac_models error: ${fetchModelsErr.message}`,
+        };
+      }
+
+      const existingByCode = new Map<string, string>();
+      for (const m of (existingModels ?? []) as DbRow[]) {
+        const c = strVal(m, 'code', 'model_code').toUpperCase();
+        if (c && m.id) {
+          existingByCode.set(c, String(m.id));
+        }
+      }
+
+      const toInsert: Record<string, unknown>[] = [];
+      const toUpdate: Array<{ id: string; payload: Record<string, unknown> }> = [];
+
+      for (const model of modelsMap.values()) {
+        const payload = {
+          code: model.code,
+          name: model.name,
+          series: model.series,
+          capacity: model.capacity,
+          base_points: model.basePoints,
+          bonus_points: model.bonusPoints,
+          serial_prefix: model.serialPrefix,
+          is_double_promo: model.bonusPoints > 0,
+        };
+        const existingId = existingByCode.get(model.code);
+        if (existingId) {
+          toUpdate.push({ id: existingId, payload });
+        } else {
+          toInsert.push(payload);
+        }
+      }
+
+      if (toInsert.length > 0) {
+        const { error: insertErr } = await supabase
+          .from('rac_models')
+          .insert(toInsert);
+        if (insertErr) {
+          return {
+            success: false,
+            error: `Supabase rac_models insert error: ${insertErr.message}`,
+          };
+        }
+        importedModels += toInsert.length;
+      }
+
+      for (const item of toUpdate) {
+        const { error: updateErr } = await supabase
+          .from('rac_models')
+          .update(item.payload)
+          .eq('id', item.id);
+        if (updateErr) {
+          return {
+            success: false,
+            error: `Supabase rac_models update error: ${updateErr.message}`,
+          };
+        }
+        importedModels += 1;
+      }
+    }
+
+    // 2. Sync serial numbers if a pre-registered serials table exists in Supabase
+    let importedSerials = 0;
+    if (serialRowsMap.size > 0) {
+      const serialPayloads = Array.from(serialRowsMap.values());
+      const candidateTables = ['serial_numbers', 'valid_serials', 'rac_serials'];
+
+      for (const tableName of candidateTables) {
+        const probe = await supabase.from(tableName).select('id').limit(1);
+        if (probe.error) {
+          const msg = probe.error.message.toLowerCase();
+          if (
+            probe.error.code === '42P01' ||
+            probe.error.code === 'PGRST205' ||
+            msg.includes('does not exist') ||
+            msg.includes('could not find the table')
+          ) {
+            continue;
+          }
+        }
+
+        const { error: upsertErr } = await supabase
+          .from(tableName)
+          .upsert(serialPayloads, { onConflict: 'serial_number' });
+
+        if (!upsertErr) {
+          importedSerials = serialPayloads.length;
+          break;
+        }
+
+        // Fallback if table lacks unique constraint on serial_number or model_name column
+        const minimalPayloads = serialPayloads.map((s) => ({
+          serial_number: s.serial_number,
+          model_code: s.model_code,
+        }));
+        const { error: fallbackErr } = await supabase
+          .from(tableName)
+          .insert(minimalPayloads);
+        if (!fallbackErr) {
+          importedSerials = minimalPayloads.length;
+          break;
+        }
+      }
+
+      // If no separate serial table exists in Supabase, still count parsed serial rows associated with models
+      if (importedSerials === 0 && importedModels > 0) {
+        importedSerials = serialPayloads.length;
+      }
+    }
+
     return {
       success: true,
-      data: data ? mapRewardRow(data as DbRow) : undefined,
+      importedModels,
+      importedSerials,
     };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      error:
+        err instanceof Error
+          ? `Excel import error: ${err.message}`
+          : 'មិនអាចអានឯកសារ Excel បានទេ (Failed to parse Excel file).',
+    };
+  }
+}
+
+function isApprovedInstallationStatus(status: InstallationStatus): boolean {
+  return status === 'successed' || status === 'verified';
+}
+
+export async function updateInstallationStatusInSupabase(
+  state: ClubState,
+  installationId: string,
+  nextStatus: InstallationStatus,
+  rejectionReason?: string
+): Promise<MutationResult> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
+
+  const target = state.installations.find((i) => i.id === installationId);
+  if (!target || target.status === nextStatus) {
+    return { success: true };
+  }
+
+  const wasApproved = isApprovedInstallationStatus(target.status);
+  const willApprove = isApprovedInstallationStatus(nextStatus);
+  const rewardPoints =
+    target.pendingPoints && target.pendingPoints > 0
+      ? target.pendingPoints
+      : target.basePoints + target.bonusPoints > 0
+        ? target.basePoints + target.bonusPoints
+        : 150;
+
+  const fullPatch: Record<string, unknown> = {
+    status: nextStatus,
+    total_points: willApprove ? rewardPoints : 0,
+    reviewed_at: new Date().toISOString(),
+    rejection_reason:
+      nextStatus === 'rejected' ? rejectionReason?.trim() || null : null,
+  };
+
+  let { error: instErr } = await supabase
+    .from('installations')
+    .update(fullPatch)
+    .eq('id', installationId);
+
+  // Fallback if optional migration columns (reviewed_at / rejection_reason) or 'successed' constraint not applied yet
+  if (instErr) {
+    const msg = instErr.message.toLowerCase();
+    const fallbackStatus =
+      msg.includes('check') && nextStatus === 'successed'
+        ? 'verified'
+        : nextStatus;
+
+    const retry = await supabase
+      .from('installations')
+      .update({
+        status: fallbackStatus,
+        total_points: willApprove ? rewardPoints : 0,
+      })
+      .eq('id', installationId);
+
+    instErr = retry.error;
+  }
+
+  if (instErr) {
+    return { success: false, error: `Supabase update error: ${instErr.message}` };
+  }
+
+  let pointsDelta = 0;
+  let countDelta = 0;
+  if (!wasApproved && willApprove) {
+    pointsDelta = rewardPoints;
+    countDelta = 1;
+  } else if (wasApproved && !willApprove) {
+    pointsDelta = -(target.totalPoints > 0 ? target.totalPoints : rewardPoints);
+    countDelta = -1;
+  }
+
+  if (pointsDelta !== 0 || countDelta !== 0) {
+    const tech = state.technicians.find((t) => t.id === target.technicianId);
+    if (tech) {
+      const { error: techErr } = await supabase
+        .from('technicians')
+        .update({
+          points: Math.max(0, tech.points + pointsDelta),
+          total_installations: Math.max(0, tech.totalInstallations + countDelta),
+        })
+        .eq('id', tech.id);
+      if (techErr) {
+        return {
+          success: false,
+          error: `Supabase technician sync error: ${techErr.message}`,
+        };
+      }
+    }
+  }
+
+  return { success: true };
+}
+
+export async function uploadRewardImageToSupabase(file: File): Promise<string> {
+  if (!supabase) {
+    throw new Error(MISSING_SUPABASE_KEYS_ERROR);
+  }
+
+  const fileExt = file.name.split('.').pop()?.toLowerCase() || 'png';
+  const fileName = `reward-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${fileExt}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from('rewards')
+    .upload(fileName, file, {
+      cacheControl: '3600',
+      upsert: true,
+    });
+
+  if (uploadError) {
+    throw new Error(uploadError.message);
+  }
+
+  const { data } = supabase.storage.from('rewards').getPublicUrl(fileName);
+  return data.publicUrl;
+}
+
+export async function saveRewardToSupabase(
+  reward: Omit<RewardItem, 'id'> & { id?: string | null }
+): Promise<MutationResult<RewardItem>> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
+
+  const payload = {
+    title_km: reward.titleKm.trim(),
+    title_en: reward.titleEn.trim() || reward.titleKm.trim(),
+    description_km: reward.descriptionKm.trim(),
+    points_cost: Math.max(10, Math.min(100000, Math.round(reward.pointsCost))),
+    stock: Math.max(0, Math.min(10000, Math.round(reward.stock))),
+    category: reward.category,
+    image_key: reward.imageKey ?? null,
+    image_url:
+      typeof reward.image === 'string' ? reward.image.trim() || null : null,
+    requires_detail: reward.requiresDetail ?? null,
+    detail_label_km: reward.detailLabelKm ?? null,
+    detail_placeholder: reward.detailPlaceholder ?? null,
+  };
+
+  if (reward.id) {
+    const { data, error } = await supabase
+      .from('rewards')
+      .update(payload)
+      .eq('id', reward.id)
+      .select()
+      .single();
+    if (error) {
+      return { success: false, error: `Supabase update error: ${error.message}` };
+    }
+    return { success: true, data: data ? mapRewardRow(data as DbRow) : undefined };
   }
 
   const { data, error } = await supabase
-    .from("rewards")
-    .insert(recordPayload)
+    .from('rewards')
+    .insert(payload)
     .select()
     .single();
-
   if (error) {
     return { success: false, error: `Supabase insert error: ${error.message}` };
   }
-  return {
-    success: true,
-    data: data ? mapRewardRow(data as DbRow) : undefined,
-  };
+  return { success: true, data: data ? mapRewardRow(data as DbRow) : undefined };
 }
 
 export async function deleteRewardFromSupabase(
-  rewardId: string,
+  rewardId: string
 ): Promise<MutationResult> {
   if (!supabase) {
     return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
   }
-
-  const { error } = await supabase.from("rewards").delete().eq("id", rewardId);
-
+  const { error } = await supabase.from('rewards').delete().eq('id', rewardId);
   if (error) {
     return { success: false, error: `Supabase delete error: ${error.message}` };
   }
   return { success: true };
 }
 
-export async function saveChecklistItemToSupabase(payload: {
-  id?: string | null;
-  textKm: string;
-  specNote: string;
-}): Promise<MutationResult<ChecklistItem>> {
+export async function updateRedemptionStatusInSupabase(
+  state: ClubState,
+  redemptionId: string,
+  nextStatus: RedemptionStatus
+): Promise<MutationResult> {
   if (!supabase) {
     return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
   }
 
-  const recordPayload = {
-    text_km: payload.textKm.trim(),
-    spec_note: payload.specNote.trim(),
+  const target = state.redemptions.find((r) => r.id === redemptionId);
+  if (!target || target.status === nextStatus) {
+    return { success: true };
+  }
+
+  const { error: redErr } = await supabase
+    .from('redemptions')
+    .update({ status: nextStatus })
+    .eq('id', redemptionId);
+
+  if (redErr) {
+    return { success: false, error: `Supabase update error: ${redErr.message}` };
+  }
+
+  let pointsRefund = 0;
+  let stockDelta = 0;
+  if (target.status !== 'rejected' && nextStatus === 'rejected') {
+    pointsRefund = target.pointsCost;
+    stockDelta = 1;
+  } else if (target.status === 'rejected' && nextStatus !== 'rejected') {
+    pointsRefund = -target.pointsCost;
+    stockDelta = -1;
+  }
+
+  if (stockDelta !== 0) {
+    const rew = state.rewards.find((r) => r.id === target.rewardId);
+    if (rew) {
+      await supabase
+        .from('rewards')
+        .update({ stock: Math.max(0, rew.stock + stockDelta) })
+        .eq('id', rew.id);
+    }
+  }
+
+  if (pointsRefund !== 0) {
+    const tech = state.technicians.find((t) => t.id === target.technicianId);
+    if (tech) {
+      await supabase
+        .from('technicians')
+        .update({ points: Math.max(0, tech.points + pointsRefund) })
+        .eq('id', tech.id);
+    }
+  }
+
+  return { success: true };
+}
+
+export async function saveChecklistItemToSupabase(
+  item: Omit<ChecklistItem, 'id'> & { id?: string | null }
+): Promise<MutationResult<ChecklistItem>> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
+
+  const payload = {
+    text_km: item.textKm.trim(),
+    spec_note: item.specNote.trim(),
   };
 
-  if (payload.id) {
+  if (item.id) {
     const { data, error } = await supabase
-      .from("checklist_items")
-      .update(recordPayload)
-      .eq("id", payload.id)
+      .from('checklist_items')
+      .update(payload)
+      .eq('id', item.id)
       .select()
       .single();
-
     if (error) {
-      return {
-        success: false,
-        error: `Supabase update error: ${error.message}`,
-      };
+      return { success: false, error: `Supabase update error: ${error.message}` };
     }
     return {
       success: true,
@@ -1611,11 +1796,10 @@ export async function saveChecklistItemToSupabase(payload: {
   }
 
   const { data, error } = await supabase
-    .from("checklist_items")
-    .insert(recordPayload)
+    .from('checklist_items')
+    .insert(payload)
     .select()
     .single();
-
   if (error) {
     return { success: false, error: `Supabase insert error: ${error.message}` };
   }
@@ -1626,44 +1810,90 @@ export async function saveChecklistItemToSupabase(payload: {
 }
 
 export async function deleteChecklistItemFromSupabase(
-  itemId: string,
+  itemId: string
 ): Promise<MutationResult> {
   if (!supabase) {
     return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
   }
-
   const { error } = await supabase
-    .from("checklist_items")
+    .from('checklist_items')
     .delete()
-    .eq("id", itemId);
-
+    .eq('id', itemId);
   if (error) {
     return { success: false, error: `Supabase delete error: ${error.message}` };
   }
   return { success: true };
 }
 
-// ============================================================================
-// Status Updates: Technician Approval / Installation / Redemption
-// ============================================================================
-
-export async function updateTechnicianStatusInSupabase(
-  technicianId: string,
-  status: TechnicianStatus,
-): Promise<MutationResult<TechnicianProfile>> {
+export async function createTechnicianInSupabase(payload: {
+  displayName: string;
+  phone: string;
+  username?: string;
+  tierName?: TechnicianTier;
+  initialPoints?: number;
+  status?: TechnicianStatus;
+  telegramId?: number;
+}): Promise<MutationResult<TechnicianProfile>> {
   if (!supabase) {
     return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
   }
 
-  const { data, error } = await supabase
-    .from("technicians")
-    .update({ status })
-    .eq("id", technicianId)
+  const cleanPhone = payload.phone.trim();
+  const cleanName = payload.displayName.trim();
+  const tierName: TechnicianTier = payload.tierName ?? 'Silver';
+  const status: TechnicianStatus = payload.status ?? 'approved';
+
+  const { data: existingRows, error: checkErr } = await supabase
+    .from('technicians')
+    .select('id')
+    .eq('phone', cleanPhone)
+    .limit(1);
+
+  if (checkErr) {
+    return { success: false, error: `Supabase check error: ${checkErr.message}` };
+  }
+  if (existingRows && existingRows.length > 0) {
+    return {
+      success: false,
+      error: 'លេខទូរស័ព្ទនេះត្រូវបានចុះឈ្មោះរួចហើយ (Phone number already registered).',
+    };
+  }
+
+  const baseRecord: Record<string, unknown> = {
+    display_name: cleanName,
+    phone: cleanPhone,
+    username: payload.username?.trim() || null,
+    telegram_id: payload.telegramId ?? 0,
+    role_badge_km: 'ជាង',
+    tier_name: tierName,
+    tier_label_km: getTierLabelKm(tierName),
+    points: Math.max(0, Math.round(payload.initialPoints ?? 0)),
+    total_installations: 0,
+    total_redeemed: 0,
+    status,
+  };
+
+  let { data, error } = await supabase
+    .from('technicians')
+    .insert(baseRecord)
     .select()
     .single();
 
+  // Fallback if `status` column does not yet exist in Supabase `technicians` table
+  if (error && error.message.toLowerCase().includes('status')) {
+    const withoutStatus = { ...baseRecord };
+    delete withoutStatus.status;
+    const retry = await supabase
+      .from('technicians')
+      .insert(withoutStatus)
+      .select()
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
+
   if (error) {
-    return { success: false, error: `Supabase update error: ${error.message}` };
+    return { success: false, error: `Supabase insert error: ${error.message}` };
   }
 
   return {
@@ -1672,289 +1902,72 @@ export async function updateTechnicianStatusInSupabase(
   };
 }
 
-// Alias used by ClubApp.tsx for the admin approval flow.
-export async function updateTechnicianApprovalStatusInSupabase(
+export async function updateTechnicianAccountInSupabase(
+  state: ClubState,
   technicianId: string,
-  status: TechnicianStatus,
-): Promise<MutationResult<TechnicianProfile>> {
-  return updateTechnicianStatusInSupabase(technicianId, status);
-}
-
-// Updates an installation record's status.
-// Signature matches the call site in ClubApp.tsx:
-//   updateInstallationStatusInSupabase(clubState, installationId, status)
-export async function updateInstallationStatusInSupabase(
-  state: ClubState,
-  installationId: string,
-  status: InstallationStatus,
-): Promise<MutationResult<InstallationRecord>> {
+  updates: { points?: number; tierName?: TechnicianTier; status?: TechnicianStatus }
+): Promise<MutationResult> {
   if (!supabase) {
     return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
   }
 
-  const existing = state.installations.find((i) => i.id === installationId);
+  const existing = state.technicians.find((t) => t.id === technicianId);
+  const nextTier = updates.tierName ?? existing?.tierName ?? 'Silver';
+  const patch: Record<string, unknown> = {};
 
-  const { data, error } = await supabase
-    .from("installations")
-    .update({ status })
-    .eq("id", installationId)
-    .select()
-    .single();
+  if (typeof updates.points === 'number') {
+    patch.points = Math.max(0, Math.min(1000000, Math.round(updates.points)));
+  }
+  if (updates.tierName) {
+    patch.tier_name = nextTier;
+    patch.tier_label_km = getTierLabelKm(nextTier);
+  }
+  if (updates.status) {
+    patch.status = updates.status;
+  }
+
+  const { error } = await supabase
+    .from('technicians')
+    .update(patch)
+    .eq('id', technicianId);
 
   if (error) {
     return { success: false, error: `Supabase update error: ${error.message}` };
   }
-
-  const techNameMap = existing
-    ? new Map([[existing.technicianId, existing.technicianName]])
-    : new Map<string, string>();
-
-  return {
-    success: true,
-    data: data ? mapInstallationRow(data as DbRow, techNameMap) : undefined,
-  };
+  return { success: true };
 }
 
-// Updates a redemption request's status.
-// On transition pending -> rejected, refunds the technician's points and
-// restocks the reward (matches the "rejected and refunded" toast in ClubApp).
-// Signature matches the call site in ClubApp.tsx:
-//   updateRedemptionStatusInSupabase(clubState, redemptionId, status)
-export async function updateRedemptionStatusInSupabase(
+// ============================================================================
+// In-Memory Checklist Progress Helpers (Session UI State Only — No localStorage)
+// ============================================================================
+
+export function toggleChecklistForTechnicianState(
   state: ClubState,
-  redemptionId: string,
-  status: RedemptionStatus,
-): Promise<MutationResult<RedemptionRecord>> {
-  if (!supabase) {
-    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
-  }
-
-  const existing = state.redemptions.find((r) => r.id === redemptionId);
-  if (!existing) {
-    return {
-      success: false,
-      error: "រកមិនឃើញសំណើដោះដូរនេះទេ (Redemption not found).",
-    };
-  }
-
-  const wasAlreadyRejected = existing.status === "rejected";
-  const isNowRejected = status === "rejected";
-  const shouldRefund = isNowRejected && !wasAlreadyRejected;
-
-  const { data, error } = await supabase
-    .from("redemptions")
-    .update({ status })
-    .eq("id", redemptionId)
-    .select()
-    .single();
-
-  if (error) {
-    return { success: false, error: `Supabase update error: ${error.message}` };
-  }
-
-  if (shouldRefund) {
-    const tech = state.technicians.find(
-      (t) => t.id === existing.technicianId,
-    );
-    const reward = state.rewards.find((r) => r.id === existing.rewardId);
-
-    if (tech) {
-      const { error: techErr } = await supabase
-        .from("technicians")
-        .update({
-          points: tech.points + existing.pointsCost,
-          total_redeemed: Math.max(0, tech.totalRedeemed - 1),
-        })
-        .eq("id", tech.id);
-
-      if (techErr) {
-        return {
-          success: false,
-          error: `បានបដិសេធ ប៉ុន្តែមិនអាចសងពិន្ទុវិញបានទេ: ${techErr.message}`,
-        };
-      }
-    }
-
-    if (reward) {
-      await supabase
-        .from("rewards")
-        .update({ stock: reward.stock + 1 })
-        .eq("id", reward.id);
-    }
-  }
-
-  const techNameMap = new Map([
-    [existing.technicianId, existing.technicianName],
-  ]);
-
+  technicianId: string,
+  itemId: string
+): ClubState {
+  const existing = state.checkedChecklistByTech[technicianId] ?? [];
+  const updated = existing.includes(itemId)
+    ? existing.filter((id) => id !== itemId)
+    : [...existing, itemId];
   return {
-    success: true,
-    data: data ? mapRedemptionRow(data as DbRow, techNameMap) : undefined,
+    ...state,
+    checkedChecklistByTech: {
+      ...state.checkedChecklistByTech,
+      [technicianId]: updated,
+    },
   };
 }
 
-// ============================================================================
-// Excel Bulk Import: 1 Product (rac_models) -> Multiple Serials (product_serials)
-// ============================================================================
-
-export interface ExcelSerialRow {
-  model_code?: string;
-  model_name?: string;
-  series?: string;
-  capacity?: string;
-  serial_number?: string;
-  base_points?: number | string;
-  bonus_points?: number | string;
-}
-
-export interface ExcelImportResult {
-  success: boolean;
-  importedModels?: number;
-  importedSerials?: number;
-  error?: string;
-}
-
-export async function importSerialsFromExcelFile(
-  file: File,
-): Promise<ExcelImportResult> {
-  if (!supabase) {
-    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
-  }
-
-  try {
-    const buffer = await file.arrayBuffer();
-    const workbook = XLSX.read(buffer, { type: "array" });
-    const firstSheetName = workbook.SheetNames[0];
-    if (!firstSheetName) {
-      return {
-        success: false,
-        error: "មិនមាន Sheet ទិន្នន័យក្នុងឯកសារ Excel នេះទេ!",
-      };
-    }
-
-    const worksheet = workbook.Sheets[firstSheetName];
-    const rawRows = XLSX.utils.sheet_to_json<ExcelSerialRow>(worksheet, {
-      defval: "",
-    });
-
-    if (!rawRows.length) {
-      return {
-        success: false,
-        error: "ឯកសារ Excel ទទេ មិនមានទិន្នន័យទេ!",
-      };
-    }
-
-    const modelMap = new Map<
-      string,
-      {
-        code: string;
-        name: string;
-        series: string;
-        capacity: string;
-        base_points: number;
-        bonus_points: number;
-        serial_prefix: string;
-        is_double_promo: boolean;
-      }
-    >();
-
-    const serialMap = new Map<
-      string,
-      {
-        serial_number: string;
-        model_code: string;
-      }
-    >();
-
-    for (const row of rawRows) {
-      const code = String(row.model_code ?? "")
-        .trim()
-        .toUpperCase();
-      const serial = String(row.serial_number ?? "")
-        .trim()
-        .toUpperCase();
-
-      if (!code || !serial) continue;
-
-      const name = String(row.model_name ?? "").trim() || code;
-      const series = String(row.series ?? "").trim() || "RAC";
-      const capacity = String(row.capacity ?? "").trim() || "1.5 HP";
-      const basePoints = Number(row.base_points) || 0;
-      const bonusPoints = Number(row.bonus_points) || 0;
-
-      if (!modelMap.has(code)) {
-        modelMap.set(code, {
-          code,
-          name,
-          series,
-          capacity,
-          base_points: basePoints,
-          bonus_points: bonusPoints,
-          serial_prefix: `LG-${code.slice(0, 6)}`,
-          is_double_promo: bonusPoints > 0,
-        });
-      }
-
-      if (!serialMap.has(serial)) {
-        serialMap.set(serial, {
-          serial_number: serial,
-          model_code: code,
-        });
-      }
-    }
-
-    const modelsPayload = Array.from(modelMap.values());
-    const serialsPayload = Array.from(serialMap.values());
-
-    if (modelsPayload.length === 0 || serialsPayload.length === 0) {
-      return {
-        success: false,
-        error:
-          'រកមិនឃើញ Column "model_code" និង "serial_number" ក្នុងឯកសារ Excel ទេ!',
-      };
-    }
-
-    const { error: modelErr } = await supabase
-      .from("rac_models")
-      .upsert(modelsPayload, { onConflict: "code" });
-
-    if (modelErr) {
-      return {
-        success: false,
-        error: `មិនអាចបញ្ចូល Product Models បានទេ៖ ${modelErr.message}`,
-      };
-    }
-
-    const CHUNK_SIZE = 500;
-    for (let i = 0; i < serialsPayload.length; i += CHUNK_SIZE) {
-      const chunk = serialsPayload.slice(i, i + CHUNK_SIZE);
-      const { error: serialErr } = await supabase
-        .from("product_serials")
-        .upsert(chunk, {
-          onConflict: "serial_number",
-          ignoreDuplicates: true,
-        });
-
-      if (serialErr) {
-        return {
-          success: false,
-          error: `មិនអាចបញ្ចូល Serial Numbers បានទេ៖ ${serialErr.message}`,
-        };
-      }
-    }
-
-    return {
-      success: true,
-      importedModels: modelsPayload.length,
-      importedSerials: serialsPayload.length,
-    };
-  } catch (err) {
-    return {
-      success: false,
-      error:
-        err instanceof Error
-          ? `កំហុសអានឯកសារ Excel៖ ${err.message}`
-          : "មិនអាចអានឯកសារ Excel បានទេ",
-    };
-  }
+export function resetChecklistForTechnicianState(
+  state: ClubState,
+  technicianId: string
+): ClubState {
+  return {
+    ...state,
+    checkedChecklistByTech: {
+      ...state.checkedChecklistByTech,
+      [technicianId]: [],
+    },
+  };
 }

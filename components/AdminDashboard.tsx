@@ -6,6 +6,7 @@ import {
   AlertCircle,
   AlertTriangle,
   Award,
+  Camera,
   CheckCircle2,
   ClipboardCheck,
   Clock,
@@ -32,9 +33,11 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { createClient } from '@supabase/supabase-js';
+import Image from 'next/image';
+import AdminSubmissionReview from '@/components/AdminSubmissionReview';
 import {
   importSerialsFromExcelFile,
+  uploadRewardImageToSupabase,
   type MutationResult,
 } from '@/lib/supabaseClient';
 import { parseSafeVideoUrl } from '@/lib/videoUtils';
@@ -68,7 +71,8 @@ interface AdminDashboardProps {
   onDeleteRacModel: (modelId: string) => Promise<MutationResult>;
   onUpdateInstallationStatus: (
     installationId: string,
-    status: InstallationStatus
+    status: InstallationStatus,
+    rejectionReason?: string
   ) => Promise<MutationResult>;
   onUpsertReward: (
     reward: Omit<RewardItem, 'id'> & { id?: string | null }
@@ -133,6 +137,12 @@ const ADMIN_TABS: {
     icon: AirVent,
   },
   {
+    id: 'verifications',
+    labelKm: 'ផ្ទៀងផ្ទាត់រូបភាព',
+    labelEn: 'Submission Verification',
+    icon: Camera,
+  },
+  {
     id: 'rewards',
     labelKm: 'រង្វាន់ & សំណើដោះដូរ',
     labelEn: 'Rewards & Redemptions',
@@ -163,35 +173,6 @@ function resolveRewardImageString(img: unknown): string {
     return (img as { src: string }).src;
   }
   return '';
-}
-
-async function uploadRewardImageFile(file: File): Promise<string> {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseKey =
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  if (!supabaseUrl || !supabaseKey) {
-    throw new Error('Supabase environment keys are not configured.');
-  }
-
-  const supabase = createClient(supabaseUrl, supabaseKey);
-  const fileExt = file.name.split('.').pop()?.toLowerCase() || 'png';
-  const fileName = `reward-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${fileExt}`;
-
-  const { error: uploadError } = await supabase.storage
-    .from('rewards')
-    .upload(fileName, file, {
-      cacheControl: '3600',
-      upsert: true,
-    });
-
-  if (uploadError) {
-    throw new Error(uploadError.message);
-  }
-
-  const { data } = supabase.storage.from('rewards').getPublicUrl(fileName);
-  return data.publicUrl;
 }
 
 export default function AdminDashboard({
@@ -305,8 +286,15 @@ export default function AdminDashboard({
     () => state.redemptions.filter((r) => r.status === 'pending').length,
     [state.redemptions]
   );
+  const pendingInstallationsCount = useMemo(
+    () => state.installations.filter((i) => i.status === 'pending').length,
+    [state.installations]
+  );
   const verifiedInstallsCount = useMemo(
-    () => state.installations.filter((i) => i.status === 'verified').length,
+    () =>
+      state.installations.filter(
+        (i) => i.status === 'verified' || i.status === 'successed'
+      ).length,
     [state.installations]
   );
   const pendingTechnicians = useMemo(
@@ -506,7 +494,7 @@ export default function AdminDashboard({
 
     if (rewImageFile) {
       try {
-        finalImageUrl = await uploadRewardImageFile(rewImageFile);
+        finalImageUrl = await uploadRewardImageToSupabase(rewImageFile);
       } catch (err: unknown) {
         setIsSavingReward(false);
         const msg =
@@ -899,7 +887,9 @@ export default function AdminDashboard({
                 ? pendingTechnicians.length
                 : tab.id === 'rewards'
                   ? pendingRedemptionsCount
-                  : 0;
+                  : tab.id === 'verifications'
+                    ? pendingInstallationsCount
+                    : 0;
 
             return (
               <button
@@ -942,7 +932,9 @@ export default function AdminDashboard({
                   ? pendingTechnicians.length
                   : tab.id === 'rewards'
                     ? pendingRedemptionsCount
-                    : 0;
+                    : tab.id === 'verifications'
+                      ? pendingInstallationsCount
+                      : 0;
 
               return (
                 <button
@@ -1360,22 +1352,29 @@ export default function AdminDashboard({
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
-                          {inst.status !== 'verified' && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void onUpdateInstallationStatus(inst.id, 'verified')
-                              }
-                              className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
-                            >
-                              Verify
-                            </button>
-                          )}
+                          {inst.status !== 'verified' &&
+                            inst.status !== 'successed' && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void onUpdateInstallationStatus(
+                                    inst.id,
+                                    'successed'
+                                  )
+                                }
+                                className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                              >
+                                Approve
+                              </button>
+                            )}
                           {inst.status !== 'rejected' && (
                             <button
                               type="button"
                               onClick={() =>
-                                void onUpdateInstallationStatus(inst.id, 'rejected')
+                                void onUpdateInstallationStatus(
+                                  inst.id,
+                                  'rejected'
+                                )
                               }
                               className="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
                             >
@@ -1388,6 +1387,15 @@ export default function AdminDashboard({
                   </div>
                 </section>
               </div>
+            )}
+
+            {/* TAB 2.5: SUBMISSION VERIFICATION */}
+            {activeTab === 'verifications' && (
+              <AdminSubmissionReview
+                installations={state.installations}
+                technicians={state.technicians}
+                onReviewSubmission={onUpdateInstallationStatus}
+              />
             )}
 
             {/* TAB 3: REWARDS & REDEMPTIONS */}
@@ -1512,9 +1520,13 @@ export default function AdminDashboard({
                           className="flex-1 min-w-[200px] min-h-[38px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-1.5 text-xs font-mono text-slate-900"
                         />
                         {rewImagePreview && (
-                          <img
+                          <Image
                             src={rewImagePreview}
                             alt="Preview"
+                            width={40}
+                            height={40}
+                            unoptimized
+                            referrerPolicy="no-referrer"
                             className="w-10 h-10 rounded-lg object-cover border border-[#d5e0ec]"
                           />
                         )}
@@ -1541,37 +1553,57 @@ export default function AdminDashboard({
                   </form>
 
                   <div className="divide-y divide-[#e2e8f0] border-t border-[#e2e8f0] pt-3">
-                    {state.rewards.map((rew) => (
-                      <div
-                        key={rew.id}
-                        className="py-3 flex items-center justify-between gap-3"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-slate-900 truncate">
-                            {rew.titleKm}
-                          </p>
-                          <p className="text-[11px] text-slate-500 font-mono mt-0.5">
-                            {rew.pointsCost} Pts • ស្តុក៖ {rew.stock}
-                          </p>
+                    {state.rewards.map((rew) => {
+                      const thumbSrc = resolveRewardImageString(rew.image);
+                      return (
+                        <div
+                          key={rew.id}
+                          className="py-3 flex items-center justify-between gap-3"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-10 h-10 rounded-lg bg-[#e8eff5] border border-[#b8c7d9] overflow-hidden shrink-0 flex items-center justify-center">
+                              {thumbSrc ? (
+                                <Image
+                                  src={thumbSrc}
+                                  alt={rew.titleKm}
+                                  width={40}
+                                  height={40}
+                                  unoptimized
+                                  referrerPolicy="no-referrer"
+                                  className="w-10 h-10 object-cover"
+                                />
+                              ) : (
+                                <Gift className="w-4 h-4 text-[#2b5278]" />
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-slate-900 truncate">
+                                {rew.titleKm}
+                              </p>
+                              <p className="text-[11px] text-slate-500 font-mono mt-0.5">
+                                {rew.pointsCost} Pts • ស្តុក៖ {rew.stock}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleEditReward(rew)}
+                              className="p-2 rounded-lg border border-[#d5e0ec] hover:bg-[#e8eff5] text-[#2b5278]"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void onDeleteReward(rew.id)}
+                              className="p-2 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => handleEditReward(rew)}
-                            className="p-2 rounded-lg border border-[#d5e0ec] hover:bg-[#e8eff5] text-[#2b5278]"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void onDeleteReward(rew.id)}
-                            className="p-2 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </section>
 

@@ -5,6 +5,7 @@ export type TabId = 'home' | 'scan' | 'rewards' | 'tech';
 export type AdminTabId =
   | 'promo'
   | 'models'
+  | 'verifications'
   | 'rewards'
   | 'tech'
   | 'technicians';
@@ -66,7 +67,7 @@ export interface RacModel {
   isDoublePromo: boolean;
 }
 
-export type InstallationStatus = 'verified' | 'pending' | 'rejected';
+export type InstallationStatus = 'pending' | 'successed' | 'verified' | 'rejected';
 
 export interface InstallationRecord {
   id: string;
@@ -79,6 +80,10 @@ export interface InstallationRecord {
   basePoints: number;
   bonusPoints: number;
   totalPoints: number;
+  pendingPoints?: number;
+  referenceImageUrl?: string;
+  reviewedAt?: string;
+  rejectionReason?: string;
   status: InstallationStatus;
 }
 

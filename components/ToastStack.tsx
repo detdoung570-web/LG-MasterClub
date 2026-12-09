@@ -28,12 +28,12 @@ export default function ToastStack({ toasts, onDismiss }: ToastStackProps) {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -10, scale: 0.97 }}
                 transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                className={`pointer-events-auto flex items-start gap-3 px-3.5 py-3 rounded-xl border shadow-lg shadow-[#2b5278]/10 backdrop-blur-md ${
+                className={`pointer-events-auto flex items-start gap-3 px-3.5 py-3 rounded-xl border shadow-lg shadow-[#2b5278]/10 ${
                   isSuccess
-                    ? 'bg-gradient-to-b from-white/95 to-emerald-50/95 border-emerald-200 text-slate-900'
+                    ? 'bg-white border-emerald-200 text-slate-900'
                     : isError
-                      ? 'bg-gradient-to-b from-white/95 to-rose-50/95 border-rose-200 text-slate-900'
-                      : 'bg-gradient-to-b from-[#dfe6ed]/95 via-[#eef2f6]/95 to-[#c3d1e0]/95 border-[#8da4bc] text-[#1e293b]'
+                      ? 'bg-white border-rose-200 text-slate-900'
+                      : 'bg-[#e8eff5] border-[#b8c7d9] text-[#1e293b]'
                 }`}
               >
                 {isSuccess ? (
