@@ -14,6 +14,7 @@ import {
   extractValidLgSerial,
   LG_STRICT_SERIAL_REGEX,
 } from '@/lib/lgSerialValidator';
+import { scrollMainViewToTop } from '@/lib/scrollUtils';
 
 interface BarcodeDetectorResult {
   rawValue?: string;
@@ -523,8 +524,9 @@ export default function LgSerialScannerModal({
         <button
           type="button"
           onClick={handleCancelClose}
+          onDoubleClick={() => scrollMainViewToTop()}
           aria-label="Close scanner"
-          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 inline-flex items-center gap-1.5 transition-colors"
+          className="touch-manipulation min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 inline-flex items-center gap-1.5 transition-colors"
         >
           <X className="w-4 h-4" />
           <span>បិទ</span>
@@ -641,7 +643,8 @@ export default function LgSerialScannerModal({
           <button
             type="button"
             onClick={handleCancelClose}
-            className="min-h-[48px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+            onDoubleClick={() => scrollMainViewToTop()}
+            className="touch-manipulation min-h-[48px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
           >
             <X className="w-4 h-4" />
             <span>Cancel</span>
@@ -651,7 +654,8 @@ export default function LgSerialScannerModal({
             type="button"
             disabled={!cameraReady || isManualCapturing || isSuccessHighlight}
             onClick={() => void handleManualCapture()}
-            className="min-h-[48px] px-4 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+            onDoubleClick={() => scrollMainViewToTop()}
+            className="touch-manipulation min-h-[48px] px-4 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
           >
             {isManualCapturing ? (
               <>
