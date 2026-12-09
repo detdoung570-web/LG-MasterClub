@@ -33,7 +33,7 @@ function getAuthStore(): ClaimedAuthStore {
   return globalForAuth.__lgMasterClubAuthStore;
 }
 
-function getSigningSecret(): string {
+export function getSigningSecret(): string {
   return process.env.SESSION_SECRET?.trim() || getAuthStore().sessionSecret;
 }
 
@@ -419,6 +419,10 @@ export interface CredentialVerifyResult {
   authProvider?: 'supabase' | 'configured';
   error?: string;
   setupRequired?: boolean;
+  approvalStatus?: 'pending' | 'approved' | 'rejected' | 'active';
+  canSetPassword?: boolean;
+  rejectionReason?: string;
+  email?: string;
 }
 
 export async function verifyTechnicianCredentials(
@@ -441,6 +445,136 @@ export async function verifyTechnicianCredentials(
 
   const supabase = createServerSupabaseClient();
 
+  // 0. Check user_registrations / pending approval state first so unapproved users are always blocked
+  if (supabase) {
+    try {
+      const regRpc = await supabase.rpc('check_registration_status', {
+        p_identifier: cleanId,
+      });
+      if (!regRpc.error && Array.isArray(regRpc.data) && regRpc.data.length > 0) {
+        const reg = regRpc.data[0] as {
+          id?: string;
+          technician_id?: string;
+          email?: string;
+          full_name?: string;
+          status?: string;
+          password_set?: boolean;
+          can_set_password?: boolean;
+          rejection_reason?: string;
+        };
+        if (reg.status === 'pending') {
+          return {
+            ok: false,
+            approvalStatus: 'pending',
+            email: reg.email,
+            error:
+              'គណនីរបស់អ្នកបានចុះឈ្មោះរួចរាល់ កំពុងរង់ចាំការពិនិត្យ និងអនុម័តពី Admin (Pending Admin Approval).',
+          };
+        }
+        if (reg.status === 'rejected') {
+          return {
+            ok: false,
+            approvalStatus: 'rejected',
+            rejectionReason: reg.rejection_reason,
+            email: reg.email,
+            error: reg.rejection_reason
+              ? `គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin៖ ${reg.rejection_reason}`
+              : 'គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin (Registration Rejected).',
+          };
+        }
+        if (reg.status === 'approved' && !reg.password_set) {
+          return {
+            ok: false,
+            approvalStatus: 'approved',
+            canSetPassword: Boolean(reg.can_set_password ?? true),
+            email: reg.email,
+            error:
+              'គណនីរបស់អ្នកត្រូវបានអនុម័តរួចរាល់! សូមកំណត់ពាក្យសម្ងាត់ជាមុនសិន (Account approved — please complete Set Password).',
+          };
+        }
+      }
+    } catch {
+      // RPC may not exist prior to migration; continue checks below
+    }
+  }
+
+  // 0b. Check server fallback registration store if migration hasn't been applied yet
+  const fallbackStore = (
+    globalThis as typeof globalThis & {
+      __lgMasterClubRegistrations?: Map<
+        string,
+        {
+          id: string;
+          technicianId?: string;
+          fullName: string;
+          email: string;
+          phone: string;
+          status: 'pending' | 'approved' | 'rejected' | 'active';
+          passwordSet: boolean;
+          canSetPassword: boolean;
+          rejectionReason?: string;
+          passwordHash?: string;
+        }
+      >;
+    }
+  ).__lgMasterClubRegistrations;
+
+  if (fallbackStore) {
+    const cleanLower = cleanId.toLowerCase();
+    for (const reg of fallbackStore.values()) {
+      if (
+        reg.email.toLowerCase() === cleanLower ||
+        reg.phone === cleanId ||
+        reg.id === cleanId
+      ) {
+        if (reg.status === 'pending') {
+          return {
+            ok: false,
+            approvalStatus: 'pending',
+            email: reg.email,
+            error:
+              'គណនីរបស់អ្នកបានចុះឈ្មោះរួចរាល់ កំពុងរង់ចាំការពិនិត្យ និងអនុម័តពី Admin (Pending Admin Approval).',
+          };
+        }
+        if (reg.status === 'rejected') {
+          return {
+            ok: false,
+            approvalStatus: 'rejected',
+            rejectionReason: reg.rejectionReason,
+            email: reg.email,
+            error: reg.rejectionReason
+              ? `គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin៖ ${reg.rejectionReason}`
+              : 'គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin (Registration Rejected).',
+          };
+        }
+        if (reg.status === 'approved' && !reg.passwordSet) {
+          return {
+            ok: false,
+            approvalStatus: 'approved',
+            canSetPassword: reg.canSetPassword,
+            email: reg.email,
+            error:
+              'គណនីរបស់អ្នកត្រូវបានអនុម័តរួចរាល់! សូមកំណត់ពាក្យសម្ងាត់ជាមុនសិន (Account approved — please complete Set Password).',
+          };
+        }
+        if (reg.status === 'active' && reg.passwordHash) {
+          if (verifyPasswordHash(cleanPwd, reg.passwordHash)) {
+            return {
+              ok: true,
+              session: {
+                role: 'technician',
+                technicianId: reg.technicianId ?? reg.id,
+                email: reg.email,
+                displayName: reg.fullName,
+              },
+            };
+          }
+          return { ok: false, error: invalidError };
+        }
+      }
+    }
+  }
+
   // 1. Check Supabase Auth + Supabase technicians table when configured
   if (supabase) {
     // 1a. Direct Supabase Auth sign-in when identifier is an email
@@ -453,6 +587,25 @@ export async function verifyTechnicianCredentials(
         if (!error && data.user) {
           const emailPrefix = cleanId.split('@')[0]?.toLowerCase() ?? '';
           const matchedRow = await findSupabaseTechnician(supabase, cleanId);
+          const matchedStatus = String(
+            (matchedRow as { status?: string } | null)?.status ?? 'active'
+          ).toLowerCase();
+          if (matchedStatus === 'pending') {
+            return {
+              ok: false,
+              approvalStatus: 'pending',
+              error:
+                'គណនីរបស់អ្នកកំពុងរង់ចាំការពិនិត្យ និងអនុម័តពី Admin (Pending Admin Approval).',
+            };
+          }
+          if (matchedStatus === 'rejected') {
+            return {
+              ok: false,
+              approvalStatus: 'rejected',
+              error:
+                'គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin (Account Rejected).',
+            };
+          }
           const localMatch = DEFAULT_TECHNICIANS.find(
             (t) =>
               t.username?.toLowerCase() === emailPrefix ||
@@ -487,6 +640,46 @@ export async function verifyTechnicianCredentials(
     // 1b. Query Supabase technicians table by phone / id / username
     const supaRow = await findSupabaseTechnician(supabase, cleanId);
     if (supaRow) {
+      const supaTyped = supaRow as {
+        status?: string;
+        password_set?: boolean;
+        can_set_password?: boolean;
+        rejection_reason?: string;
+      };
+      const supaStatus = String(supaTyped.status ?? 'active').toLowerCase();
+      if (supaStatus === 'pending') {
+        return {
+          ok: false,
+          approvalStatus: 'pending',
+          email: supaRow.email,
+          error:
+            'គណនីរបស់អ្នកបានចុះឈ្មោះរួចរាល់ កំពុងរង់ចាំការពិនិត្យ និងអនុម័តពី Admin (Pending Admin Approval).',
+        };
+      }
+      if (supaStatus === 'rejected') {
+        return {
+          ok: false,
+          approvalStatus: 'rejected',
+          rejectionReason: supaTyped.rejection_reason,
+          email: supaRow.email,
+          error:
+            'គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin (Registration Rejected).',
+        };
+      }
+      if (
+        supaStatus === 'approved' &&
+        supaTyped.password_set === false &&
+        supaTyped.can_set_password === true
+      ) {
+        return {
+          ok: false,
+          approvalStatus: 'approved',
+          canSetPassword: true,
+          email: supaRow.email,
+          error:
+            'គណនីរបស់អ្នកត្រូវបានអនុម័តរួចរាល់! សូមកំណត់ពាក្យសម្ងាត់ជាមុនសិន (Account approved — please complete Set Password).',
+        };
+      }
       // If row links to an email in Supabase Auth, verify password via Supabase Auth
       if (supaRow.email) {
         try {

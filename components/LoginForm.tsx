@@ -3,30 +3,33 @@
 import { useState } from 'react';
 import {
   AlertCircle,
-  AtSign,
   CheckCircle2,
   Eye,
   EyeOff,
   KeyRound,
-  Loader2,
   Lock,
   Mail,
   Phone,
   ShieldCheck,
-  User,
   UserPlus,
   Wrench,
 } from 'lucide-react';
+import RegisterAndSetPassword from '@/components/RegisterAndSetPassword';
 import type { MutationResult } from '@/lib/supabaseClient';
 import type {
   AuthConfigStatus,
   AuthRole,
+  AuthSession,
   TechnicianProfile,
+  UserApprovalStatus,
 } from '@/types/club';
 
 export interface LoginSubmitOutcome {
   error: string | null;
   setupRequired?: boolean;
+  approvalStatus?: UserApprovalStatus;
+  canSetPassword?: boolean;
+  email?: string;
 }
 
 interface LoginFormProps {
@@ -41,6 +44,7 @@ interface LoginFormProps {
     username?: string;
     telegramId?: number;
   }) => Promise<MutationResult<TechnicianProfile>>;
+  onRegistrationAuthSuccess?: (session: AuthSession, token?: string) => void;
   onAdminSubmit: (
     emailOrUsername: string,
     password: string
@@ -52,25 +56,54 @@ interface LoginFormProps {
   }) => Promise<{ success: boolean; error?: string }>;
 }
 
+function readActivationQueryParams(): {
+  hasParams: boolean;
+  email: string;
+  token: string;
+} {
+  if (typeof window === 'undefined') {
+    return { hasParams: false, email: '', token: '' };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const token = params.get('setup_token') ?? '';
+  const email = params.get('email') ?? '';
+  return {
+    hasParams: Boolean(token || email),
+    email,
+    token,
+  };
+}
+
 export default function LoginForm({
   authStatus,
   onTechnicianSubmit,
   onTechnicianRegister,
+  onRegistrationAuthSuccess,
   onAdminSubmit,
   onClaimInitialPassword,
 }: LoginFormProps) {
+  void onTechnicianRegister;
+  const [initialActivation] = useState(() => readActivationQueryParams());
   const [roleTab, setRoleTab] = useState<AuthRole>('technician');
-  const [techAuthMode, setTechAuthMode] = useState<'login' | 'register'>('login');
+  const [techAuthMode, setTechAuthMode] = useState<'login' | 'register'>(() =>
+    initialActivation.hasParams ? 'register' : 'login'
+  );
 
   // Technician Login State
   const [techIdentifier, setTechIdentifier] = useState('');
   const [techPassword, setTechPassword] = useState('');
 
-  // Technician Registration State
-  const [regDisplayName, setRegDisplayName] = useState('');
-  const [regPhone, setRegPhone] = useState('');
-  const [regUsername, setRegUsername] = useState('');
-  const [isRegistering, setIsRegistering] = useState(false);
+  // Registration & Set Password handoff state
+  const [regInitialEmail, setRegInitialEmail] = useState(
+    () => initialActivation.email
+  );
+  const [regInitialToken] = useState(() => initialActivation.token);
+  const [regInitialMode, setRegInitialMode] = useState<'signup' | 'status'>(
+    () => (initialActivation.hasParams ? 'status' : 'signup')
+  );
+  const [pendingSetupEmail, setPendingSetupEmail] = useState<string | null>(
+    null
+  );
 
   // Admin Login State
   const [adminEmail, setAdminEmail] = useState('');
@@ -98,14 +131,19 @@ export default function LoginForm({
     setTechAuthMode('login');
     setErrorMessage(null);
     setSuccessMessage(null);
+    setPendingSetupEmail(null);
     setShowSetupForm(false);
     setShowPassword(false);
   };
 
   const handleTechModeSwitch = (mode: 'login' | 'register') => {
     setTechAuthMode(mode);
+    if (mode === 'register') {
+      setRegInitialMode('signup');
+    }
     setErrorMessage(null);
     setSuccessMessage(null);
+    setPendingSetupEmail(null);
     setShowSetupForm(false);
   };
 
@@ -113,6 +151,7 @@ export default function LoginForm({
     e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);
+    setPendingSetupEmail(null);
 
     if (roleTab === 'technician') {
       if (!techIdentifier.trim() || !techPassword.trim()) {
@@ -141,65 +180,13 @@ export default function LoginForm({
 
     if (outcome.error) {
       setErrorMessage(outcome.error);
+      if (outcome.approvalStatus === 'approved' && outcome.canSetPassword) {
+        setPendingSetupEmail(outcome.email || techIdentifier.trim());
+      }
       if (outcome.setupRequired) {
         setShowSetupForm(true);
       }
     }
-  };
-
-  const handleRegisterSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMessage(null);
-    setSuccessMessage(null);
-
-    const cleanName = regDisplayName.trim();
-    const cleanPhone = regPhone.trim();
-
-    if (cleanName.length < 2) {
-      setErrorMessage(
-        'សូមបញ្ចូលឈ្មោះពេញរបស់អ្នកឱ្យបានត្រឹមត្រូវ (Full name is required).'
-      );
-      return;
-    }
-
-    if (cleanPhone.replace(/\D/g, '').length < 8) {
-      setErrorMessage(
-        'សូមបញ្ចូលលេខទូរស័ព្ទឱ្យបានត្រឹមត្រូវ យ៉ាងតិច ៨ ខ្ទង់ (Valid phone number required).'
-      );
-      return;
-    }
-
-    if (!onTechnicianRegister) {
-      setErrorMessage(
-        'មុខងារចុះឈ្មោះជាងថ្មីមិនទាន់ត្រូវបានភ្ជាប់ទេ (Registration handler missing).'
-      );
-      return;
-    }
-
-    setIsRegistering(true);
-    const res = await onTechnicianRegister({
-      displayName: cleanName,
-      phone: cleanPhone,
-      username: regUsername.trim() || undefined,
-    });
-    setIsRegistering(false);
-
-    if (!res.success) {
-      setErrorMessage(
-        res.error ??
-          'មិនអាចចុះឈ្មោះគណនីជាងថ្មីបានទេ (Unable to register technician).'
-      );
-      return;
-    }
-
-    setTechIdentifier(cleanPhone);
-    setRegDisplayName('');
-    setRegPhone('');
-    setRegUsername('');
-    setTechAuthMode('login');
-    setSuccessMessage(
-      'ចុះឈ្មោះគណនីជាងថ្មីបានជោគជ័យ! សូមរង់ចាំការអនុម័តពី Admin (Pending Approval) មុននឹងចូលប្រើប្រាស់។'
-    );
   };
 
   const handleSetupSubmit = async (e: React.FormEvent) => {
@@ -353,108 +340,17 @@ export default function LoginForm({
             )}
           </div>
 
-          {/* TECHNICIAN REGISTRATION FORM */}
+          {/* TECHNICIAN REGISTRATION & SET PASSWORD FLOW */}
           {roleTab === 'technician' && techAuthMode === 'register' ? (
-            <form onSubmit={handleRegisterSubmit} className="space-y-4" noValidate>
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="reg-fullname-input"
-                  className="block text-xs font-semibold text-slate-700"
-                >
-                  ឈ្មោះពេញរបស់ជាង (Full Name) *
-                </label>
-                <div className="relative">
-                  <User className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
-                  <input
-                    id="reg-fullname-input"
-                    type="text"
-                    value={regDisplayName}
-                    onChange={(e) => setRegDisplayName(e.target.value)}
-                    placeholder="ឧ. សុខា ម៉ាស៊ីនត្រជាក់ (Sokha Aircon)"
-                    required
-                    className="w-full min-h-[46px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-10 pr-3.5 text-sm transition-colors"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="reg-phone-input"
-                  className="block text-xs font-semibold text-slate-700"
-                >
-                  លេខទូរស័ព្ទ (Phone Number) *
-                </label>
-                <div className="relative">
-                  <Phone className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
-                  <input
-                    id="reg-phone-input"
-                    type="tel"
-                    value={regPhone}
-                    onChange={(e) => setRegPhone(e.target.value)}
-                    placeholder="012 345 678"
-                    required
-                    className="w-full min-h-[46px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-10 pr-3.5 text-sm font-mono transition-colors"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="reg-telegram-input"
-                  className="block text-xs font-semibold text-slate-700"
-                >
-                  Telegram Username (បើមាន / Optional)
-                </label>
-                <div className="relative">
-                  <AtSign className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
-                  <input
-                    id="reg-telegram-input"
-                    type="text"
-                    value={regUsername}
-                    onChange={(e) => setRegUsername(e.target.value)}
-                    placeholder="sokha_aircon"
-                    className="w-full min-h-[46px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-10 pr-3.5 text-sm font-mono transition-colors"
-                  />
-                </div>
-              </div>
-
-              {errorMessage && (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2 rounded-xl bg-rose-50 border border-rose-200 px-3 py-2.5 text-xs text-rose-800"
-                >
-                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                  <span>{errorMessage}</span>
-                </div>
-              )}
-
-              {successMessage && (
-                <div
-                  role="status"
-                  className="flex items-start gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5 text-xs text-emerald-800"
-                >
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>{successMessage}</span>
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={isRegistering}
-                className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#2b5278] hover:bg-[#224261] active:scale-[0.98] transition-all text-white text-sm font-bold shadow-md shadow-[#2b5278]/20 inline-flex items-center justify-center gap-2 disabled:opacity-60"
-              >
-                {isRegistering ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <UserPlus className="w-4 h-4" />
-                )}
-                <span>
-                  {isRegistering
-                    ? 'កំពុងបញ្ជូនការចុះឈ្មោះ...'
-                    : 'ដាក់ស្នើចុះឈ្មោះ (Submit Registration)'}
-                </span>
-              </button>
-            </form>
+            <RegisterAndSetPassword
+              initialEmail={regInitialEmail}
+              initialToken={regInitialToken}
+              initialMode={regInitialMode}
+              onAuthSuccess={(session, token) => {
+                onRegistrationAuthSuccess?.(session, token);
+              }}
+              onBackToLogin={() => handleTechModeSwitch('login')}
+            />
           ) : (
             /* LOGIN FORM (TECHNICIAN OR ADMIN) */
             <form onSubmit={handleSubmit} className="space-y-4" noValidate>
@@ -585,10 +481,27 @@ export default function LoginForm({
               {errorMessage && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-xl bg-rose-50 border border-rose-200 px-3 py-2.5 text-xs text-rose-800"
+                  className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2.5 text-xs text-rose-800 space-y-2"
                 >
-                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                  <span>{errorMessage}</span>
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <span>{errorMessage}</span>
+                  </div>
+                  {pendingSetupEmail && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRegInitialEmail(pendingSetupEmail);
+                        setRegInitialMode('status');
+                        setTechAuthMode('register');
+                        setErrorMessage(null);
+                      }}
+                      className="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      <span>ទៅកាន់ទំព័រកំណត់ពាក្យសម្ងាត់ (Set Password)</span>
+                    </button>
+                  )}
                 </div>
               )}
 

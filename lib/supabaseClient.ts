@@ -233,7 +233,10 @@ function mapTechnicianRow(row: DbRow): TechnicianProfile {
 
   const rawStatus = strVal(row, 'status').toLowerCase();
   const status: TechnicianStatus =
-    rawStatus === 'pending' || rawStatus === 'rejected' || rawStatus === 'approved'
+    rawStatus === 'pending' ||
+    rawStatus === 'rejected' ||
+    rawStatus === 'approved' ||
+    rawStatus === 'active'
       ? rawStatus
       : 'approved';
 
@@ -511,6 +514,10 @@ export interface SignInResult {
   token?: string;
   error?: string;
   setupRequired?: boolean;
+  approvalStatus?: 'pending' | 'approved' | 'rejected' | 'active';
+  canSetPassword?: boolean;
+  rejectionReason?: string;
+  email?: string;
 }
 
 export async function fetchAuthSession(
@@ -625,6 +632,10 @@ export async function signInTechnician(params: {
           data.error ??
           'លេខទូរស័ព្ទ/លេខសម្គាល់ជាង ឬ ពាក្យសម្ងាត់មិនត្រឹមត្រូវទេ (Invalid phone/ID or password).',
         setupRequired: Boolean(data.setupRequired),
+        approvalStatus: data.approvalStatus,
+        canSetPassword: Boolean(data.canSetPassword),
+        rejectionReason: data.rejectionReason,
+        email: data.email,
       };
     }
 

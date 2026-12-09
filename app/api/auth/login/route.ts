@@ -65,6 +65,7 @@ export async function POST(req: NextRequest) {
       : await verifyAdminCredentials(identifier, password);
 
   if (!result.ok || !result.session) {
+    const statusCode = result.approvalStatus ? 403 : 401;
     return NextResponse.json(
       {
         success: false,
@@ -72,8 +73,12 @@ export async function POST(req: NextRequest) {
           result.error ??
           'ឈ្មោះគណនី ឬ ពាក្យសម្ងាត់មិនត្រឹមត្រូវទេ (Invalid username or password).',
         setupRequired: Boolean(result.setupRequired),
+        approvalStatus: result.approvalStatus,
+        canSetPassword: Boolean(result.canSetPassword),
+        rejectionReason: result.rejectionReason,
+        email: result.email,
       },
-      { status: 401 }
+      { status: statusCode }
     );
   }
 

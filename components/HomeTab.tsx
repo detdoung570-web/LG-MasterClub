@@ -1,22 +1,29 @@
-'use client';
+"use client";
 
+import { useState } from "react";
 import {
   AirVent,
   Calendar,
+  Check,
   CheckCircle2,
   ChevronRight,
   Clock,
+  Copy,
   Gift,
+  Hash,
+  Layers,
   QrCode,
   Sparkles,
   Wrench,
+  X,
   XCircle,
-} from 'lucide-react';
+} from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import type {
   InstallationRecord,
   PromoBannerConfig,
   TechnicianProfile,
-} from '@/types/club';
+} from "@/types/club";
 
 interface HomeTabProps {
   profile: TechnicianProfile;
@@ -33,20 +40,34 @@ export default function HomeTab({
   onNavigateToScan,
   onNavigateToRewards,
 }: HomeTabProps) {
+  const [selectedInstallation, setSelectedInstallation] =
+    useState<InstallationRecord | null>(null);
+  const [copiedSerial, setCopiedSerial] = useState(false);
+
+  const handleCopySerial = async (serialNumber: string) => {
+    try {
+      await navigator.clipboard.writeText(serialNumber);
+      setCopiedSerial(true);
+      window.setTimeout(() => setCopiedSerial(false), 2000);
+    } catch {
+      // Fallback ignored if clipboard blocked
+    }
+  };
+
   return (
     <div className="space-y-5">
       {/* Dynamic Admin-Managed Double Points Promo Banner */}
       <section
         aria-label="Double Points Promotion"
-        className="relative overflow-hidden rounded-2xl bg-[#ffffff] p-4 shadow-sm"
+        className="relative overflow-hidden rounded-2xl bg-white border border-[#d5e0ec] p-4 shadow-sm"
       >
         <div className="relative space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#2b5278] text-[11px] font-semibold text-white tracking-wide shadow-xs">
-              <Sparkles className="w-3 h-3 text-[#dfe6ed] shrink-0" />
+              <Sparkles className="w-3 h-3 text-white shrink-0" />
               <span>{promoBanner.badgeKm}</span>
             </span>
-            <span className="px-2 py-0.5 rounded-md bg-[#ffffff] border border-[#b8c7d9] text-[11px] font-bold text-[#1e293b] font-mono tabular-nums whitespace-nowrap shadow-2xs">
+            <span className="px-2 py-0.5 rounded-md bg-white border border-[#b8c7d9] text-[11px] font-bold text-[#1e293b] font-mono tabular-nums whitespace-nowrap shadow-2xs">
               {promoBanner.multiplierBadgeKm}
             </span>
           </div>
@@ -60,7 +81,7 @@ export default function HomeTab({
             </p>
           </div>
 
-          <div className="pt-2 border-t border-[#b8c7d9] flex items-center justify-between gap-2 text-[11.5px] text-slate-800">
+          <div className="pt-2 border-t border-[#d5e0ec] flex items-center justify-between gap-2 text-[11.5px] text-slate-800">
             <span className="inline-flex items-center gap-1.5 font-medium">
               <Calendar className="w-3.5 h-3.5 text-[#2b5278] shrink-0" />
               <span>{promoBanner.dateRangeKm}</span>
@@ -90,17 +111,22 @@ export default function HomeTab({
       </button>
 
       {/* 2-Column Stats Grid */}
-      <section aria-label="Technician summary statistics" className="grid grid-cols-2 gap-3">
+      <section
+        aria-label="Technician summary statistics"
+        className="grid grid-cols-2 gap-3"
+      >
         <div className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-4 flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">ដំឡើងសរុប</span>
-            <div className="w-8 h-8 rounded-lg bg-[#e8eff5] border border-[#b8c7d9] flex items-center justify-center">
+            <span className="text-xs font-medium text-slate-500">
+              ដំឡើងសរុប
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-white border border-[#b8c7d9] flex items-center justify-center">
               <Wrench className="w-4 h-4 text-[#2b5278]" strokeWidth={2} />
             </div>
           </div>
           <div className="mt-3">
             <p className="text-2xl font-bold text-slate-900 font-mono tabular-nums leading-none">
-              {profile.totalInstallations}{' '}
+              {profile.totalInstallations}{" "}
               <span className="text-sm font-sans font-semibold text-slate-600">
                 គ្រឿង
               </span>
@@ -117,14 +143,16 @@ export default function HomeTab({
           className="text-left rounded-2xl bg-white border border-[#d5e0ec] shadow-sm hover:border-[#b8c7d9] active:scale-[0.99] transition-all p-4 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
         >
           <div className="flex items-center justify-between w-full">
-            <span className="text-xs font-medium text-slate-500">ដោះដូររង្វាន់</span>
-            <div className="w-8 h-8 rounded-lg bg-[#e8eff5] border border-[#b8c7d9] flex items-center justify-center">
+            <span className="text-xs font-medium text-slate-500">
+              ដោះដូររង្វាន់
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-white border border-[#b8c7d9] flex items-center justify-center">
               <Gift className="w-4 h-4 text-[#2b5278]" strokeWidth={2} />
             </div>
           </div>
           <div className="mt-3">
             <p className="text-2xl font-bold text-slate-900 font-mono tabular-nums leading-none">
-              {profile.totalRedeemed}{' '}
+              {profile.totalRedeemed}{" "}
               <span className="text-sm font-sans font-semibold text-slate-600">
                 លើក
               </span>
@@ -159,13 +187,21 @@ export default function HomeTab({
         ) : (
           <div className="space-y-2.5">
             {installations.map((item) => (
-              <article
+              <button
                 key={item.id}
-                className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm px-3.5 py-3.5 flex items-center justify-between gap-3"
+                type="button"
+                onClick={() => {
+                  setCopiedSerial(false);
+                  setSelectedInstallation(item);
+                }}
+                className="w-full text-left rounded-2xl bg-white border border-[#d5e0ec] hover:border-[#2b5278]/60 active:scale-[0.99] transition-all shadow-sm px-3.5 py-3.5 flex items-center justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-[#e8eff5] border border-[#b8c7d9] flex items-center justify-center shrink-0">
-                    <AirVent className="w-5 h-5 text-[#2b5278]" strokeWidth={1.8} />
+                  <div className="w-10 h-10 rounded-xl bg-white border border-[#b8c7d9] flex items-center justify-center shrink-0">
+                    <AirVent
+                      className="w-5 h-5 text-slate-700"
+                      strokeWidth={1.8}
+                    />
                   </div>
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-slate-900 font-mono tracking-tight truncate">
@@ -178,43 +214,205 @@ export default function HomeTab({
                 </div>
 
                 <div className="text-right shrink-0 flex flex-col items-end">
-                  {item.status === 'verified' || item.status === 'successed' ? (
-                    <>
-                      <p className="text-sm font-bold text-emerald-700 font-mono tabular-nums">
-                        +{item.totalPoints} Pts
-                      </p>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10.5px] font-semibold text-emerald-700 mt-1 whitespace-nowrap">
-                        <CheckCircle2 className="w-3 h-3 shrink-0" />
-                        <span>Successed</span>
-                      </span>
-                    </>
-                  ) : item.status === 'pending' ? (
-                    <>
-                      <p className="text-sm font-bold text-amber-700 font-mono tabular-nums">
-                        +{item.pendingPoints ?? 150} Pts
-                      </p>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-300 text-[10.5px] font-semibold text-amber-800 mt-1 whitespace-nowrap">
-                        <Clock className="w-3 h-3 shrink-0" />
-                        <span>Pending</span>
-                      </span>
-                    </>
+                  <p className="text-sm font-bold text-[#2b5278] font-mono tabular-nums">
+                    +{item.totalPoints} Pts
+                  </p>
+                  {item.status === "verified" ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-emerald-300 text-[10.5px] font-semibold text-emerald-700 mt-1 whitespace-nowrap">
+                      <CheckCircle2 className="w-3 h-3 shrink-0" />
+                      <span>ផ្ទៀងផ្ទាត់រួច</span>
+                    </span>
+                  ) : item.status === "pending" ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#b8c7d9] text-[10.5px] font-semibold text-[#1e293b] mt-1 whitespace-nowrap">
+                      <Clock className="w-3 h-3 shrink-0" />
+                      <span>កំពុងពិនិត្យ</span>
+                    </span>
                   ) : (
-                    <>
-                      <p className="text-sm font-bold text-rose-700 font-mono tabular-nums">
-                        0 Pts
-                      </p>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[10.5px] font-semibold text-rose-700 mt-1 whitespace-nowrap">
-                        <XCircle className="w-3 h-3 shrink-0" />
-                        <span>Rejected</span>
-                      </span>
-                    </>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-rose-300 text-[10.5px] font-semibold text-rose-700 mt-1 whitespace-nowrap">
+                      <XCircle className="w-3 h-3 shrink-0" />
+                      <span>បដិសេធ</span>
+                    </span>
                   )}
                 </div>
-              </article>
+              </button>
             ))}
           </div>
         )}
       </section>
+
+      {/* Full Installation Details Pop-Up Modal */}
+      <AnimatePresence>
+        {selectedInstallation && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="installation-detail-title"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          >
+            {/* Backdrop */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setSelectedInstallation(null)}
+              className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
+            />
+
+            {/* Modal Card */}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              className="relative z-10 w-full max-w-sm rounded-2xl bg-white border border-[#d5e0ec] shadow-2xl overflow-hidden"
+            >
+              {/* Modal Header */}
+              <div className="px-4 py-3.5 border-b border-[#d5e0ec] flex items-center justify-between gap-3 bg-white">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-white border border-[#b8c7d9] flex items-center justify-center shrink-0">
+                    <AirVent className="w-4.5 h-4.5 text-[#2b5278]" />
+                  </div>
+                  <div className="min-w-0">
+                    <h4
+                      id="installation-detail-title"
+                      className="text-sm font-bold text-slate-900 truncate"
+                    >
+                      ព័ត៌មានលម្អិតនៃការដំឡើង
+                    </h4>
+                    <p className="text-[11px] text-slate-500">
+                      Installation Record Details
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedInstallation(null)}
+                  aria-label="Close modal"
+                  className="w-8 h-8 rounded-lg bg-white border border-[#d5e0ec] hover:bg-slate-50 text-slate-500 hover:text-slate-900 flex items-center justify-center transition-colors shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Modal Body */}
+              <div className="p-4 space-y-3.5 bg-white">
+                {/* Points & Status Highlight Box */}
+                <div className="rounded-xl bg-white border border-[#d5e0ec] p-3.5 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-medium text-slate-500">
+                      ពិន្ទុទទួលបានសរុប
+                    </p>
+                    <p className="text-xl font-bold text-[#2b5278] font-mono tabular-nums mt-0.5">
+                      +{selectedInstallation.totalPoints} Pts
+                    </p>
+                    {selectedInstallation.bonusPoints > 0 && (
+                      <p className="text-[11px] text-slate-500 font-mono mt-0.5">
+                        ({selectedInstallation.basePoints} Base +{" "}
+                        {selectedInstallation.bonusPoints} Bonus)
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    {selectedInstallation.status === "verified" ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-xs font-semibold text-emerald-700">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>ផ្ទៀងផ្ទាត់រួច</span>
+                      </span>
+                    ) : selectedInstallation.status === "pending" ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-[#b8c7d9] text-xs font-semibold text-[#1e293b]">
+                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                        <span>កំពុងពិនិត្យ</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-rose-300 text-xs font-semibold text-rose-700">
+                        <XCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>បដិសេធ</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Detailed Info Rows */}
+                <div className="rounded-xl bg-white border border-[#d5e0ec] divide-y divide-[#d5e0ec]">
+                  {/* Model Code */}
+                  <div className="p-3 space-y-1">
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                      <Layers className="w-3.5 h-3.5 text-[#2b5278]" />
+                      <span>លេខកូដម៉ូដែល (Model Code)</span>
+                    </div>
+                    <p className="text-sm font-bold text-slate-900 font-mono break-all">
+                      {selectedInstallation.modelCode}
+                    </p>
+                    {selectedInstallation.modelName && (
+                      <p className="text-xs text-slate-600">
+                        {selectedInstallation.modelName}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Serial Number + Copy Button */}
+                  <div className="p-3 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                        <Hash className="w-3.5 h-3.5 text-[#2b5278]" />
+                        <span>លេខស៊េរីម៉ាស៊ីន (Serial Number)</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopySerial(
+                            selectedInstallation.serialNumber
+                          )
+                        }
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#b8c7d9] hover:border-[#2b5278] text-[10.5px] font-semibold text-[#2b5278] transition-colors"
+                      >
+                        {copiedSerial ? (
+                          <>
+                            <Check className="w-3 h-3 text-emerald-600" />
+                            <span className="text-emerald-700">បានចម្លង</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <p className="text-sm font-bold text-slate-900 font-mono break-all select-all">
+                      {selectedInstallation.serialNumber}
+                    </p>
+                  </div>
+
+                  {/* Installed Date */}
+                  <div className="p-3 space-y-1">
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                      <Calendar className="w-3.5 h-3.5 text-[#2b5278]" />
+                      <span>ថ្ងៃខែឆ្នាំដែលបានដំឡើង (Installed Date)</span>
+                    </div>
+                    <p className="text-sm font-bold text-slate-900 font-mono">
+                      {selectedInstallation.installedAt}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Modal Footer */}
+              <div className="px-4 py-3 border-t border-[#d5e0ec] bg-white">
+                <button
+                  type="button"
+                  onClick={() => setSelectedInstallation(null)}
+                  className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold transition-colors"
+                >
+                  បិទ (Close)
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

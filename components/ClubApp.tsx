@@ -226,6 +226,9 @@ export default function ClubApp() {
           res.error ??
           'លេខទូរស័ព្ទ/លេខសម្គាល់ជាង ឬ ពាក្យសម្ងាត់មិនត្រឹមត្រូវទេ (Invalid phone/ID or password).',
         setupRequired: res.setupRequired,
+        approvalStatus: res.approvalStatus,
+        canSetPassword: res.canSetPassword,
+        email: res.email,
       };
     }
     hapticNotification('success');
@@ -235,6 +238,23 @@ export default function ClubApp() {
     setActiveTab('home');
     void refreshLiveData();
     return { error: null };
+  };
+
+  const handleRegistrationAuthSuccess = (
+    session: AuthSession,
+    token?: string
+  ) => {
+    hapticNotification('success');
+    setCurrentUser(session);
+    setAuthToken(token ?? null);
+    setIsAdminPreviewingTech(false);
+    setActiveTab('home');
+    void refreshLiveData();
+    pushToast(
+      'success',
+      'សូមស្វាគមន៍មកកាន់ LG Master Club!',
+      `${session.displayName} • គណនីសកម្មហើយ`
+    );
   };
 
   const handleTechnicianRegister = async (payload: {
@@ -634,8 +654,6 @@ export default function ClubApp() {
     return { success: true };
   };
 
-  void authToken;
-
   // --- Render Views ---
   if (!currentUser) {
     return (
@@ -645,6 +663,7 @@ export default function ClubApp() {
           authStatus={authStatus}
           onTechnicianSubmit={handleTechnicianSubmit}
           onTechnicianRegister={handleTechnicianRegister}
+          onRegistrationAuthSuccess={handleRegistrationAuthSuccess}
           onAdminSubmit={handleAdminSubmit}
           onClaimInitialPassword={handleClaimInitialPassword}
         />
@@ -658,6 +677,7 @@ export default function ClubApp() {
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
         <AdminDashboard
           session={currentUser}
+          authToken={authToken}
           state={clubState}
           isSupabaseConfigured={isSupabaseConfigured}
           isSyncing={isSyncing}

@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import AdminSubmissionReview from '@/components/AdminSubmissionReview';
+import AdminUserApprovals from '@/components/AdminUserApprovals';
 import {
   importSerialsFromExcelFile,
   uploadRewardImageToSupabase,
@@ -59,6 +60,7 @@ import type {
 
 interface AdminDashboardProps {
   session: AuthSession;
+  authToken?: string | null;
   state: ClubState;
   isSupabaseConfigured: boolean;
   isSyncing: boolean;
@@ -155,6 +157,12 @@ const ADMIN_TABS: {
     icon: Video,
   },
   {
+    id: 'user_approvals',
+    labelKm: 'អនុម័តអ្នកប្រើថ្មី',
+    labelEn: 'User Approvals',
+    icon: UserCheck,
+  },
+  {
     id: 'technicians',
     labelKm: 'គណនីជាងបច្ចេកទេស',
     labelEn: 'Technicians',
@@ -177,6 +185,7 @@ function resolveRewardImageString(img: unknown): string {
 
 export default function AdminDashboard({
   session,
+  authToken,
   state,
   isSupabaseConfigured,
   isSyncing,
@@ -883,7 +892,7 @@ export default function AdminDashboard({
             const Icon = tab.icon;
             const active = activeTab === tab.id;
             const badgeCount =
-              tab.id === 'technicians'
+              tab.id === 'technicians' || tab.id === 'user_approvals'
                 ? pendingTechnicians.length
                 : tab.id === 'rewards'
                   ? pendingRedemptionsCount
@@ -928,7 +937,7 @@ export default function AdminDashboard({
               const Icon = tab.icon;
               const active = activeTab === tab.id;
               const badgeCount =
-                tab.id === 'technicians'
+                tab.id === 'technicians' || tab.id === 'user_approvals'
                   ? pendingTechnicians.length
                   : tab.id === 'rewards'
                     ? pendingRedemptionsCount
@@ -1917,6 +1926,14 @@ export default function AdminDashboard({
                   </div>
                 </section>
               </div>
+            )}
+
+            {/* TAB 4.5: USER REGISTRATION APPROVALS */}
+            {activeTab === 'user_approvals' && (
+              <AdminUserApprovals
+                authToken={authToken}
+                onRegistrationReviewed={onRefreshData}
+              />
             )}
 
             {/* TAB 5: TECHNICIANS */}

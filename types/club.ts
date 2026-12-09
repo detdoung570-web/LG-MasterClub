@@ -8,13 +8,35 @@ export type AdminTabId =
   | 'verifications'
   | 'rewards'
   | 'tech'
+  | 'user_approvals'
   | 'technicians';
 
 export type AuthRole = 'technician' | 'admin';
 
 export type TechnicianTier = 'Silver' | 'Gold' | 'VIP';
 
-export type TechnicianStatus = 'pending' | 'approved' | 'rejected';
+export type UserApprovalStatus = 'pending' | 'approved' | 'rejected' | 'active';
+
+export type TechnicianStatus = UserApprovalStatus;
+
+export interface UserRegistrationRecord {
+  id: string;
+  technicianId?: string;
+  authUserId?: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  department?: string;
+  telegramUsername?: string;
+  status: UserApprovalStatus;
+  passwordSet: boolean;
+  canSetPassword: boolean;
+  approvedAt?: string;
+  approvedBy?: string;
+  rejectedAt?: string;
+  rejectionReason?: string;
+  createdAt: string;
+}
 
 export interface AuthSession {
   role: AuthRole;
