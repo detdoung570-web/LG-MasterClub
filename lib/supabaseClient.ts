@@ -999,6 +999,22 @@ export function resetChecklistForTechnicianState(
   return next;
 }
 
+// Toggle a single checklist item for a technician in local state.
+// Checklist state is stored client-side in `checkedChecklistByTech`
+// (Record<technicianId, itemId[]>), so this is a pure state transform.
+export function toggleChecklistForTechnicianState(
+  checkedByTech: Record<string, string[]>,
+  technicianKey: string,
+  itemId: string,
+): Record<string, string[]> {
+  if (!technicianKey || !itemId) return checkedByTech;
+  const current = checkedByTech[technicianKey] ?? [];
+  const nextForTech = current.includes(itemId)
+    ? current.filter((id) => id !== itemId)
+    : [...current, itemId];
+  return { ...checkedByTech, [technicianKey]: nextForTech };
+}
+
 export async function claimSerialNumber(
   state: ClubState,
   payload: {
@@ -1628,6 +1644,16 @@ export async function updateTechnicianStatusInSupabase(
     success: true,
     data: data ? mapTechnicianRow(data as DbRow) : undefined,
   };
+}
+
+// Alias used by ClubApp.tsx for the admin approval flow.
+// Same implementation as updateTechnicianStatusInSupabase, exposed under
+// the name the component imports.
+export async function updateTechnicianApprovalStatusInSupabase(
+  technicianId: string,
+  status: TechnicianStatus,
+): Promise<MutationResult<TechnicianProfile>> {
+  return updateTechnicianStatusInSupabase(technicianId, status);
 }
 
 // ============================================================================
