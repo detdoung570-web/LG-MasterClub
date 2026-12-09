@@ -944,43 +944,56 @@ export async function adminCreateTechnicianInSupabase(payload: {
   };
 }
 
-export async function updateTechnicianAccountInSupabase(payload: {
-  technicianId: string;
-  displayName: string;
-  phone: string;
-  username?: string;
-}): Promise<MutationResult<TechnicianProfile>> {
+// Updates an existing technician's admin-editable fields (points / tier / status).
+// Signature matches the call site in ClubApp.tsx:
+//   updateTechnicianAccountInSupabase(clubState, technicianId, updates)
+export async function updateTechnicianAccountInSupabase(
+  state: ClubState,
+  technicianId: string,
+  updates: {
+    points?: number;
+    tierName?: TechnicianTier;
+    status?: TechnicianStatus;
+  },
+): Promise<MutationResult<TechnicianProfile>> {
   if (!supabase) {
     return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
   }
 
-  const cleanName = payload.displayName.trim();
-  const cleanPhone = payload.phone.trim();
-
-  if (!cleanName || cleanPhone.length < 8) {
+  const existing = state.technicians.find((t) => t.id === technicianId);
+  if (!existing) {
     return {
       success: false,
-      error:
-        "សូមបញ្ចូលឈ្មោះពេញ និង លេខទូរស័ព្ទឱ្យបានត្រឹមត្រូវ (Full name and valid phone required).",
+      error: "រកមិនឃើញគណនីជាងនេះទេ (Technician not found).",
     };
+  }
+
+  const patch: Record<string, unknown> = {};
+  if (updates.points !== undefined) {
+    patch.points = Math.max(0, Math.round(updates.points));
+  }
+  if (updates.tierName !== undefined) {
+    patch.tier = updates.tierName;
+    patch.tier_name = updates.tierName;
+    patch.tier_label_km = getTierLabelKm(updates.tierName);
+  }
+  if (updates.status !== undefined) {
+    patch.status = updates.status;
+  }
+
+  if (Object.keys(patch).length === 0) {
+    return { success: true, data: existing };
   }
 
   const { data, error } = await supabase
     .from("technicians")
-    .update({
-      display_name: cleanName,
-      phone: cleanPhone,
-      username: payload.username?.trim().replace(/^@/, "") || null,
-    })
-    .eq("id", payload.technicianId)
+    .update(patch)
+    .eq("id", technicianId)
     .select()
     .single();
 
   if (error) {
-    return {
-      success: false,
-      error: `មិនអាចកែប្រែព័ត៌មានគណនីបានទេ៖ ${error.message}`,
-    };
+    return { success: false, error: `Supabase update error: ${error.message}` };
   }
 
   return {
@@ -989,30 +1002,39 @@ export async function updateTechnicianAccountInSupabase(payload: {
   };
 }
 
+// Resets the client-side checklist state for one technician.
+// Signature matches the call site in ClubApp.tsx:
+//   resetChecklistForTechnicianState(prev, activeTechnician.id)
 export function resetChecklistForTechnicianState(
-  checkedByTech: Record<string, string[]>,
-  technicianKey: string,
-): Record<string, string[]> {
-  if (!technicianKey) return checkedByTech;
-  const next = { ...checkedByTech };
-  delete next[technicianKey];
-  return next;
+  state: ClubState,
+  technicianId: string,
+): ClubState {
+  if (!technicianId) return state;
+  const next = { ...state.checkedChecklistByTech };
+  delete next[technicianId];
+  return { ...state, checkedChecklistByTech: next };
 }
 
-// Toggle a single checklist item for a technician in local state.
-// Checklist state is stored client-side in `checkedChecklistByTech`
-// (Record<technicianId, itemId[]>), so this is a pure state transform.
+// Toggles a single checklist item for a technician in client-side state.
+// Signature matches the call site in ClubApp.tsx:
+//   toggleChecklistForTechnicianState(prev, activeTechnician.id, itemId)
 export function toggleChecklistForTechnicianState(
-  checkedByTech: Record<string, string[]>,
-  technicianKey: string,
+  state: ClubState,
+  technicianId: string,
   itemId: string,
-): Record<string, string[]> {
-  if (!technicianKey || !itemId) return checkedByTech;
-  const current = checkedByTech[technicianKey] ?? [];
+): ClubState {
+  if (!technicianId || !itemId) return state;
+  const current = state.checkedChecklistByTech[technicianId] ?? [];
   const nextForTech = current.includes(itemId)
     ? current.filter((id) => id !== itemId)
     : [...current, itemId];
-  return { ...checkedByTech, [technicianKey]: nextForTech };
+  return {
+    ...state,
+    checkedChecklistByTech: {
+      ...state.checkedChecklistByTech,
+      [technicianId]: nextForTech,
+    },
+  };
 }
 
 export async function claimSerialNumber(
@@ -1621,6 +1643,10 @@ export async function deleteChecklistItemFromSupabase(
   return { success: true };
 }
 
+// ============================================================================
+// Status Updates: Technician Approval / Installation / Redemption
+// ============================================================================
+
 export async function updateTechnicianStatusInSupabase(
   technicianId: string,
   status: TechnicianStatus,
@@ -1647,13 +1673,124 @@ export async function updateTechnicianStatusInSupabase(
 }
 
 // Alias used by ClubApp.tsx for the admin approval flow.
-// Same implementation as updateTechnicianStatusInSupabase, exposed under
-// the name the component imports.
 export async function updateTechnicianApprovalStatusInSupabase(
   technicianId: string,
   status: TechnicianStatus,
 ): Promise<MutationResult<TechnicianProfile>> {
   return updateTechnicianStatusInSupabase(technicianId, status);
+}
+
+// Updates an installation record's status.
+// Signature matches the call site in ClubApp.tsx:
+//   updateInstallationStatusInSupabase(clubState, installationId, status)
+export async function updateInstallationStatusInSupabase(
+  state: ClubState,
+  installationId: string,
+  status: InstallationStatus,
+): Promise<MutationResult<InstallationRecord>> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
+
+  const existing = state.installations.find((i) => i.id === installationId);
+
+  const { data, error } = await supabase
+    .from("installations")
+    .update({ status })
+    .eq("id", installationId)
+    .select()
+    .single();
+
+  if (error) {
+    return { success: false, error: `Supabase update error: ${error.message}` };
+  }
+
+  const techNameMap = existing
+    ? new Map([[existing.technicianId, existing.technicianName]])
+    : new Map<string, string>();
+
+  return {
+    success: true,
+    data: data ? mapInstallationRow(data as DbRow, techNameMap) : undefined,
+  };
+}
+
+// Updates a redemption request's status.
+// On transition pending -> rejected, refunds the technician's points and
+// restocks the reward (matches the "rejected and refunded" toast in ClubApp).
+// Signature matches the call site in ClubApp.tsx:
+//   updateRedemptionStatusInSupabase(clubState, redemptionId, status)
+export async function updateRedemptionStatusInSupabase(
+  state: ClubState,
+  redemptionId: string,
+  status: RedemptionStatus,
+): Promise<MutationResult<RedemptionRecord>> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
+
+  const existing = state.redemptions.find((r) => r.id === redemptionId);
+  if (!existing) {
+    return {
+      success: false,
+      error: "រកមិនឃើញសំណើដោះដូរនេះទេ (Redemption not found).",
+    };
+  }
+
+  const wasAlreadyRejected = existing.status === "rejected";
+  const isNowRejected = status === "rejected";
+  const shouldRefund = isNowRejected && !wasAlreadyRejected;
+
+  const { data, error } = await supabase
+    .from("redemptions")
+    .update({ status })
+    .eq("id", redemptionId)
+    .select()
+    .single();
+
+  if (error) {
+    return { success: false, error: `Supabase update error: ${error.message}` };
+  }
+
+  if (shouldRefund) {
+    const tech = state.technicians.find(
+      (t) => t.id === existing.technicianId,
+    );
+    const reward = state.rewards.find((r) => r.id === existing.rewardId);
+
+    if (tech) {
+      const { error: techErr } = await supabase
+        .from("technicians")
+        .update({
+          points: tech.points + existing.pointsCost,
+          total_redeemed: Math.max(0, tech.totalRedeemed - 1),
+        })
+        .eq("id", tech.id);
+
+      if (techErr) {
+        return {
+          success: false,
+          error: `បានបដិសេធ ប៉ុន្តែមិនអាចសងពិន្ទុវិញបានទេ: ${techErr.message}`,
+        };
+      }
+    }
+
+    if (reward) {
+      await supabase
+        .from("rewards")
+        .update({ stock: reward.stock + 1 })
+        .eq("id", reward.id);
+    }
+  }
+
+  const techNameMap = new Map([
+    [existing.technicianId, existing.technicianName],
+  ]);
+
+  return {
+    success: true,
+    data: data ? mapRedemptionRow(data as DbRow, techNameMap) : undefined,
+  };
 }
 
 // ============================================================================
