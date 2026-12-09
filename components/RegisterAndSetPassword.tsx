@@ -22,6 +22,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
+import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import type { AuthSession, UserRegistrationRecord } from '@/types/club';
 
 export const PENDING_REG_IDENTIFIER_KEY = 'lg_pending_reg_identifier';
@@ -554,7 +555,8 @@ export default function RegisterAndSetPassword({
             setErrorMessage(null);
             setInfoMessage(null);
           }}
-          className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold border inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+          onDoubleClick={() => scrollMainViewToTop()}
+          className={`touch-manipulation min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold border inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
             viewMode === 'signup'
               ? 'bg-[#e8eff5] border-[#2b5278] text-[#2b5278]'
               : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
@@ -571,7 +573,8 @@ export default function RegisterAndSetPassword({
             setErrorMessage(null);
             setInfoMessage(null);
           }}
-          className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold border inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+          onDoubleClick={() => scrollMainViewToTop()}
+          className={`touch-manipulation min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold border inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
             viewMode === 'status'
               ? 'bg-[#e8eff5] border-[#2b5278] text-[#2b5278]'
               : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
@@ -717,7 +720,8 @@ export default function RegisterAndSetPassword({
           <button
             type="submit"
             disabled={isRegistering}
-            className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-sm font-bold shadow-sm inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+            onDoubleClick={() => scrollMainViewToTop()}
+            className="touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-sm font-bold shadow-sm inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
           >
             {isRegistering ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -757,7 +761,8 @@ export default function RegisterAndSetPassword({
             <button
               type="submit"
               disabled={isCheckingStatus}
-              className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 disabled:opacity-60"
+              onDoubleClick={() => scrollMainViewToTop()}
+              className="touch-manipulation min-h-[42px] px-3.5 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 disabled:opacity-60"
             >
               {isCheckingStatus ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -810,7 +815,8 @@ export default function RegisterAndSetPassword({
                 onClick={() =>
                   void handleCheckStatus(record.phone || record.email)
                 }
-                className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-white border border-amber-300 hover:bg-amber-100/60 text-xs font-bold text-amber-900 inline-flex items-center justify-center gap-1.5"
+                onDoubleClick={() => scrollMainViewToTop()}
+                className="touch-manipulation w-full min-h-[40px] px-3 py-2 rounded-xl bg-white border border-amber-300 hover:bg-amber-100/60 text-xs font-bold text-amber-900 inline-flex items-center justify-center gap-1.5"
               >
                 <RefreshCw
                   className={`w-3.5 h-3.5 ${isCheckingStatus ? 'animate-spin' : ''}`}
@@ -893,10 +899,11 @@ export default function RegisterAndSetPassword({
                     <button
                       type="button"
                       onClick={() => setShowNewPassword((prev) => !prev)}
+                      onDoubleClick={() => scrollMainViewToTop()}
                       aria-label={
                         showNewPassword ? 'Hide password' : 'Show password'
                       }
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-[#2b5278]"
+                      className="touch-manipulation absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-[#2b5278]"
                     >
                       {showNewPassword ? (
                         <EyeOff className="w-4 h-4" />
@@ -953,10 +960,11 @@ export default function RegisterAndSetPassword({
                     <button
                       type="button"
                       onClick={() => setShowConfirmPassword((prev) => !prev)}
+                      onDoubleClick={() => scrollMainViewToTop()}
                       aria-label={
                         showConfirmPassword ? 'Hide password' : 'Show password'
                       }
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-[#2b5278]"
+                      className="touch-manipulation absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-[#2b5278]"
                     >
                       {showConfirmPassword ? (
                         <EyeOff className="w-4 h-4" />
@@ -970,7 +978,8 @@ export default function RegisterAndSetPassword({
                 <button
                   type="submit"
                   disabled={isSettingPassword}
-                  className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-sm font-bold shadow-sm inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+                  onDoubleClick={() => scrollMainViewToTop()}
+                  className="touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-sm font-bold shadow-sm inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
                 >
                   {isSettingPassword ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -1010,7 +1019,8 @@ export default function RegisterAndSetPassword({
                   onClick={() =>
                     onAuthSuccess(activatedSession.session, activatedSession.token)
                   }
-                  className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold"
+                  onDoubleClick={() => scrollMainViewToTop()}
+                  className="touch-manipulation w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold"
                 >
                   ចូលប្រើប្រាស់កម្មវិធីឥឡូវនេះ (Enter App)
                 </button>
@@ -1025,7 +1035,8 @@ export default function RegisterAndSetPassword({
                           lookupIdentifier
                       )
                     }
-                    className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                    onDoubleClick={() => scrollMainViewToTop()}
+                    className="touch-manipulation w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
                     <span>ទៅកាន់ទំព័រចូលប្រើ (Go to Login)</span>
