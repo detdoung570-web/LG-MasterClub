@@ -10,6 +10,6 @@ export async function POST(req: NextRequest) {
   }
 
   const res = NextResponse.json({ success: true }, { status: 200 });
-  clearSessionCookie(res);
+  clearSessionCookie(res, req);
   return res;
 }

@@ -63,6 +63,8 @@ export interface PromoBannerConfig {
 
 export interface TechnicianProfile {
   id: string;
+  authUserId?: string;
+  email?: string;
   telegramId: number;
   phone: string;
   displayName: string;

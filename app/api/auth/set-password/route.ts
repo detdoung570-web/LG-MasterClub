@@ -80,7 +80,7 @@ export async function POST(req: NextRequest) {
       },
       { status: 200 }
     );
-    attachSessionCookie(res, token);
+    attachSessionCookie(res, token, req);
     return res;
   } catch (err) {
     console.error('[POST /api/auth/set-password] Unhandled server error:', err);

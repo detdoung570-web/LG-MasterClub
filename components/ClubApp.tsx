@@ -1,10 +1,22 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { ShieldCheck } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import AdminDashboard from '@/components/AdminDashboard';
 import BottomNav from '@/components/BottomNav';
+
+const AdminDashboard = dynamic(() => import('@/components/AdminDashboard'), {
+  ssr: false,
+  loading: () => (
+    <div className="min-h-screen bg-[#f4f7fa] flex items-center justify-center p-6">
+      <div className="w-full max-w-md rounded-2xl bg-white border border-[#d5e0ec] p-6 space-y-3 shadow-sm">
+        <div className="h-5 w-44 rounded bg-slate-200 animate-pulse" />
+        <div className="h-24 rounded-xl bg-slate-100 animate-pulse" />
+      </div>
+    </div>
+  ),
+});
 import HeaderProfile from '@/components/HeaderProfile';
 import HomeTab from '@/components/HomeTab';
 import LoginForm, { type LoginSubmitOutcome } from '@/components/LoginForm';
@@ -12,6 +24,7 @@ import RewardsTab from '@/components/RewardsTab';
 import ScanTab from '@/components/ScanTab';
 import TechHubTab from '@/components/TechHubTab';
 import ToastStack from '@/components/ToastStack';
+import { useAuth } from '@/hooks/useAuth';
 import { useTelegram } from '@/hooks/useTelegram';
 import { getTierLabelKm } from '@/lib/clubData';
 import {
@@ -23,7 +36,6 @@ import {
   deleteRacModelFromSupabase,
   deleteRewardFromSupabase,
   deleteTrainingVideoFromSupabase,
-  fetchAuthSession,
   fetchLiveClubState,
   isSupabaseConfigured,
   redeemReward,
@@ -35,7 +47,6 @@ import {
   saveTrainingVideoToSupabase,
   signInAdmin,
   signInTechnician,
-  signOutSession,
   subscribeToClubRealtime,
   toggleChecklistForTechnicianState,
   updateInstallationStatusInSupabase,
@@ -44,7 +55,6 @@ import {
   type MutationResult,
 } from '@/lib/supabaseClient';
 import type {
-  AuthConfigStatus,
   AuthRole,
   AuthSession,
   ChecklistItem,
@@ -69,17 +79,24 @@ export default function ClubApp() {
     openNativeQrScanner,
   } = useTelegram();
 
+  const {
+    currentUser,
+    authToken,
+    authStatus,
+    isAuthLoading,
+    setAuthenticatedSession,
+    updateAuthStatus,
+    logout,
+  } = useAuth();
+
   // Strictly live Supabase state (no localStorage fallback persistence)
   const [clubState, setClubState] = useState<ClubState>(() =>
     createEmptyClubState()
   );
   const [isSyncing, setIsSyncing] = useState(false);
+  const [hasCompletedInitialSync, setHasCompletedInitialSync] = useState(false);
   const [syncErrors, setSyncErrors] = useState<string[]>([]);
 
-  // Always start unauthenticated (currentUser = null) — never auto-login
-  const [currentUser, setCurrentUser] = useState<AuthSession | null>(null);
-  const [authToken, setAuthToken] = useState<string | null>(null);
-  const [authStatus, setAuthStatus] = useState<AuthConfigStatus | null>(null);
   const [isAdminPreviewingTech, setIsAdminPreviewingTech] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>('home');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -115,27 +132,19 @@ export default function ClubApp() {
       setSyncErrors(result.errors);
     } finally {
       setIsSyncing(false);
+      setHasCompletedInitialSync(true);
     }
   }, []);
 
-  // Restore existing explicitly-authenticated session on mount + fetch live Supabase data
+  // Fetch live Supabase data on mount (auth state is resolved independently by useAuth)
   useEffect(() => {
     let isMounted = true;
-
-    void fetchAuthSession().then(({ session, authStatus: nextStatus }) => {
-      if (!isMounted) return;
-      if (nextStatus) {
-        setAuthStatus(nextStatus);
-      }
-      if (session) {
-        setCurrentUser(session);
-      }
-    });
 
     void fetchLiveClubState(checkedChecklistRef.current).then((result) => {
       if (!isMounted) return;
       setClubState(result.state);
       setSyncErrors(result.errors);
+      setHasCompletedInitialSync(true);
     });
 
     return () => {
@@ -164,23 +173,49 @@ export default function ClubApp() {
     };
   }, [refreshLiveData]);
 
-  // Active technician profile derived from live Supabase technicians list (safe fallback when list is empty)
+  // Active profile strictly matched by authenticated user id / authUserId / email — never falls back to technicians[0]
   const activeTechnician: TechnicianProfile = useMemo(() => {
+    if (currentUser?.role === 'admin') {
+      return {
+        id: 'admin-session',
+        email: currentUser.email,
+        telegramId: 0,
+        phone: '',
+        displayName:
+          currentUser.displayName || currentUser.email || 'GGear Admin',
+        roleBadgeKm: 'Admin',
+        tierName: 'VIP',
+        tierLabelKm: currentUser.email || 'Admin Account',
+        points: 0,
+        totalInstallations: 0,
+        totalRedeemed: 0,
+      };
+    }
+
     const targetId = currentUser?.technicianId;
-    const found =
-      (targetId
-        ? clubState.technicians.find((t) => t.id === targetId)
-        : undefined) ?? clubState.technicians[0];
+    const targetEmail = currentUser?.email?.trim().toLowerCase();
+
+    const found = clubState.technicians.find((t) => {
+      if (targetId && (t.id === targetId || t.authUserId === targetId)) {
+        return true;
+      }
+      if (targetEmail && t.email && t.email.toLowerCase() === targetEmail) {
+        return true;
+      }
+      return false;
+    });
 
     if (found) {
       return found;
     }
 
     return {
-      id: targetId ?? 'unlinked-technician',
+      id: targetId ?? targetEmail ?? 'unlinked-technician',
+      email: currentUser?.email,
       telegramId: 0,
       phone: '',
-      displayName: currentUser?.displayName || 'Technician',
+      displayName:
+        currentUser?.displayName || currentUser?.email || 'Technician',
       roleBadgeKm: 'ជាង',
       tierName: 'Silver',
       tierLabelKm: getTierLabelKm('Silver'),
@@ -232,8 +267,7 @@ export default function ClubApp() {
       };
     }
     hapticNotification('success');
-    setCurrentUser(res.session);
-    setAuthToken(res.token ?? null);
+    setAuthenticatedSession(res.session, res.token ?? null);
     setIsAdminPreviewingTech(false);
     setActiveTab('home');
     void refreshLiveData();
@@ -245,8 +279,7 @@ export default function ClubApp() {
     token?: string
   ) => {
     hapticNotification('success');
-    setCurrentUser(session);
-    setAuthToken(token ?? null);
+    setAuthenticatedSession(session, token ?? null);
     setIsAdminPreviewingTech(false);
     setActiveTab('home');
     void refreshLiveData();
@@ -298,8 +331,7 @@ export default function ClubApp() {
       };
     }
     hapticNotification('success');
-    setCurrentUser(res.session);
-    setAuthToken(res.token ?? null);
+    setAuthenticatedSession(res.session, res.token ?? null);
     setIsAdminPreviewingTech(false);
     void refreshLiveData();
     return { error: null };
@@ -312,21 +344,21 @@ export default function ClubApp() {
   }) => {
     const res = await claimInitialRolePassword(params);
     if (res.success && res.authStatus) {
-      setAuthStatus(res.authStatus);
+      updateAuthStatus(res.authStatus);
     }
     return { success: res.success, error: res.error };
   };
 
   const handleLogout = async () => {
     hapticImpact('light');
-    await signOutSession();
-    setCurrentUser(null);
-    setAuthToken(null);
+    checkedChecklistRef.current = {};
+    setClubState((prev) => ({
+      ...prev,
+      checkedChecklistByTech: {},
+    }));
     setIsAdminPreviewingTech(false);
     setActiveTab('home');
-    void fetchAuthSession(null).then(({ authStatus: refreshed }) => {
-      if (refreshed) setAuthStatus(refreshed);
-    });
+    await logout();
   };
 
   // --- Technician App Handlers (Live Supabase Fetch on Every Tab Switch) ---
@@ -655,6 +687,24 @@ export default function ClubApp() {
   };
 
   // --- Render Views ---
+  if (isAuthLoading) {
+    return (
+      <div className="min-h-screen bg-[#f4f7fa] text-slate-900 flex flex-col items-center justify-center px-4">
+        <div className="w-full max-w-md rounded-2xl bg-white border border-[#d5e0ec] p-6 shadow-sm space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-full bg-slate-200 animate-pulse shrink-0" />
+            <div className="flex-1 space-y-2">
+              <div className="h-4 w-40 rounded bg-slate-200 animate-pulse" />
+              <div className="h-3 w-28 rounded bg-slate-100 animate-pulse" />
+            </div>
+          </div>
+          <div className="h-24 rounded-xl bg-slate-100 animate-pulse" />
+          <div className="h-12 rounded-xl bg-slate-100 animate-pulse" />
+        </div>
+      </div>
+    );
+  }
+
   if (!currentUser) {
     return (
       <>
@@ -736,6 +786,9 @@ export default function ClubApp() {
         <HeaderProfile
           profile={activeTechnician}
           isSyncing={isSyncing}
+          isProfileLoading={
+            !hasCompletedInitialSync && currentUser.role === 'technician'
+          }
           onRefresh={() => void refreshLiveData()}
           onLogout={handleLogout}
         />

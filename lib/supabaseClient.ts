@@ -242,6 +242,8 @@ function mapTechnicianRow(row: DbRow): TechnicianProfile {
 
   return {
     id: String(row.id ?? ''),
+    authUserId: strVal(row, 'auth_user_id') || undefined,
+    email: strVal(row, 'email').toLowerCase() || undefined,
     telegramId: numVal(row, 0, 'telegram_id'),
     phone: strVal(row, 'phone'),
     displayName: strVal(row, 'display_name', 'name', 'username') || 'Technician',
@@ -564,10 +566,43 @@ export async function fetchAuthSession(
       const { data } = await supabase.auth.getSession();
       const supaUser = data.session?.user;
       if (supaUser) {
+        const supaEmail = (supaUser.email ?? '').trim().toLowerCase();
         const metaRole =
           supaUser.app_metadata?.role ?? supaUser.user_metadata?.role;
-        const role: AuthRole = metaRole === 'admin' ? 'admin' : 'technician';
+        const adminHint = (authStatus?.adminEmailHint ?? 'admin@ggear.com.kh')
+          .trim()
+          .toLowerCase();
+        const isAdminEmail =
+          Boolean(supaEmail) &&
+          (supaEmail === adminHint || supaEmail.startsWith('admin@'));
+        const role: AuthRole =
+          metaRole === 'admin' || (metaRole !== 'technician' && isAdminEmail)
+            ? 'admin'
+            : 'technician';
+
+        let matchedTechnicianId: string | undefined =
+          role === 'technician' ? supaUser.id : undefined;
+        let matchedDisplayName: string | undefined;
+
+        if (role === 'technician' && supaEmail) {
+          try {
+            const { data: techRows } = await supabase
+              .from('technicians')
+              .select('id, display_name')
+              .eq('email', supaEmail)
+              .limit(1);
+            if (Array.isArray(techRows) && techRows.length > 0) {
+              const row = techRows[0] as { id?: string; display_name?: string };
+              if (row.id) matchedTechnicianId = String(row.id);
+              if (row.display_name) matchedDisplayName = row.display_name;
+            }
+          } catch {
+            // Optional email column may not exist in older schemas
+          }
+        }
+
         const displayName =
+          matchedDisplayName ||
           (typeof supaUser.user_metadata?.display_name === 'string'
             ? supaUser.user_metadata.display_name
             : null) ||
@@ -577,7 +612,7 @@ export async function fetchAuthSession(
         return {
           session: {
             role,
-            technicianId: role === 'technician' ? supaUser.id : undefined,
+            technicianId: matchedTechnicianId,
             email: supaUser.email ?? undefined,
             displayName,
           },
@@ -639,14 +674,25 @@ export async function signInTechnician(params: {
       };
     }
 
-    if (supabase && data.authProvider === 'supabase' && cleanId.includes('@')) {
-      try {
-        await supabase.auth.signInWithPassword({
-          email: cleanId,
-          password: cleanPwd,
-        });
-      } catch {
-        // Server HttpOnly session cookie is already active
+    if (supabase) {
+      if (data.authProvider === 'supabase' && cleanId.includes('@')) {
+        try {
+          await supabase.auth.signInWithPassword({
+            email: cleanId,
+            password: cleanPwd,
+          });
+        } catch {
+          // Server HttpOnly session cookie is already active
+        }
+      } else {
+        try {
+          const { data: existingSupa } = await supabase.auth.getSession();
+          if (existingSupa.session) {
+            await supabase.auth.signOut();
+          }
+        } catch {
+          // Ignore stale session cleanup errors
+        }
       }
     }
 
@@ -706,14 +752,25 @@ export async function signInAdmin(params: {
       };
     }
 
-    if (supabase && data.authProvider === 'supabase' && cleanUser.includes('@')) {
-      try {
-        await supabase.auth.signInWithPassword({
-          email: cleanUser,
-          password: cleanPwd,
-        });
-      } catch {
-        // Server HttpOnly session cookie is already active
+    if (supabase) {
+      if (data.authProvider === 'supabase' && cleanUser.includes('@')) {
+        try {
+          await supabase.auth.signInWithPassword({
+            email: cleanUser,
+            password: cleanPwd,
+          });
+        } catch {
+          // Server HttpOnly session cookie is already active
+        }
+      } else {
+        try {
+          const { data: existingSupa } = await supabase.auth.getSession();
+          if (existingSupa.session) {
+            await supabase.auth.signOut();
+          }
+        } catch {
+          // Ignore stale session cleanup errors
+        }
       }
     }
 

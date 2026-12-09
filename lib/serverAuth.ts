@@ -275,17 +275,36 @@ export function readSessionFromRequest(req: NextRequest): AuthSession | null {
   return verifySessionToken(cookieToken);
 }
 
-export function attachSessionCookie(res: NextResponse, token: string): void {
+function isHttpsRequest(req?: NextRequest): boolean {
+  if (!req) return true;
+  const forwardedProto = req.headers.get('x-forwarded-proto');
+  if (forwardedProto) {
+    return forwardedProto.split(',')[0]?.trim().toLowerCase() === 'https';
+  }
+  return req.nextUrl?.protocol === 'https:';
+}
+
+export function attachSessionCookie(
+  res: NextResponse,
+  token: string,
+  req?: NextRequest
+): void {
+  const cookieAttrs = isHttpsRequest(req)
+    ? 'HttpOnly; Secure; SameSite=None; Partitioned; Path=/'
+    : 'HttpOnly; SameSite=Lax; Path=/';
   res.headers.append(
     'Set-Cookie',
-    `${SESSION_COOKIE_NAME}=${token}; HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=${SESSION_TTL_SECONDS}`
+    `${SESSION_COOKIE_NAME}=${token}; ${cookieAttrs}; Max-Age=${SESSION_TTL_SECONDS}`
   );
 }
 
-export function clearSessionCookie(res: NextResponse): void {
+export function clearSessionCookie(res: NextResponse, req?: NextRequest): void {
+  const cookieAttrs = isHttpsRequest(req)
+    ? 'HttpOnly; Secure; SameSite=None; Partitioned; Path=/'
+    : 'HttpOnly; SameSite=Lax; Path=/';
   res.headers.append(
     'Set-Cookie',
-    `${SESSION_COOKIE_NAME}=; HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=0`
+    `${SESSION_COOKIE_NAME}=; ${cookieAttrs}; Max-Age=0`
   );
 }
 
