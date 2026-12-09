@@ -19,6 +19,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import { scrollMainViewToTop } from "@/lib/scrollUtils";
 import type {
   InstallationRecord,
   PromoBannerConfig,
@@ -89,7 +90,8 @@ export default function HomeTab({
             <button
               type="button"
               onClick={onNavigateToScan}
-              className="inline-flex items-center gap-0.5 text-[11.5px] font-bold text-[#2b5278] hover:text-[#1e3a56] transition-colors whitespace-nowrap"
+              onDoubleClick={() => scrollMainViewToTop()}
+              className="touch-manipulation inline-flex items-center gap-0.5 text-[11.5px] font-bold text-[#2b5278] hover:text-[#1e3a56] transition-colors whitespace-nowrap"
             >
               <span>ស្កេនឥឡូវនេះ</span>
               <ChevronRight className="w-3.5 h-3.5" />
@@ -102,7 +104,8 @@ export default function HomeTab({
       <button
         type="button"
         onClick={onNavigateToScan}
-        className="w-full min-h-[54px] px-4 py-3.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] active:scale-[0.98] transition-all duration-150 shadow-md shadow-[#2b5278]/20 flex items-center justify-center gap-2.5 text-white font-bold text-[13.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-white focus-visible:ring-[#2b5278]"
+        onDoubleClick={() => scrollMainViewToTop()}
+        className="touch-manipulation w-full min-h-[54px] px-4 py-3.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] active:scale-[0.98] transition-all duration-150 shadow-md shadow-[#2b5278]/20 flex items-center justify-center gap-2.5 text-white font-bold text-[13.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-white focus-visible:ring-[#2b5278]"
       >
         <QrCode className="w-5 h-5 shrink-0" strokeWidth={2.2} />
         <span className="leading-snug text-center">
@@ -140,7 +143,8 @@ export default function HomeTab({
         <button
           type="button"
           onClick={onNavigateToRewards}
-          className="text-left rounded-2xl bg-white border border-[#d5e0ec] shadow-sm hover:border-[#b8c7d9] active:scale-[0.99] transition-all p-4 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
+          onDoubleClick={() => scrollMainViewToTop()}
+          className="touch-manipulation text-left rounded-2xl bg-white border border-[#d5e0ec] shadow-sm hover:border-[#b8c7d9] active:scale-[0.99] transition-all p-4 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
         >
           <div className="flex items-center justify-between w-full">
             <span className="text-xs font-medium text-slate-500">
@@ -208,7 +212,8 @@ export default function HomeTab({
                     setCopiedSerial(false);
                     setSelectedInstallation(item);
                   }}
-                  className="w-full text-left rounded-2xl bg-white border border-[#d5e0ec] hover:border-[#2b5278]/60 active:scale-[0.99] transition-all shadow-sm px-3.5 py-3.5 flex items-center justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
+                  onDoubleClick={() => scrollMainViewToTop()}
+                  className="touch-manipulation w-full text-left rounded-2xl bg-white border border-[#d5e0ec] hover:border-[#2b5278]/60 active:scale-[0.99] transition-all shadow-sm px-3.5 py-3.5 flex items-center justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-10 h-10 rounded-xl bg-white border border-[#b8c7d9] flex items-center justify-center shrink-0">
@@ -303,8 +308,9 @@ export default function HomeTab({
                 <button
                   type="button"
                   onClick={() => setSelectedInstallation(null)}
+                  onDoubleClick={() => scrollMainViewToTop()}
                   aria-label="Close modal"
-                  className="w-8 h-8 rounded-lg bg-white border border-[#d5e0ec] hover:bg-slate-50 text-slate-500 hover:text-slate-900 flex items-center justify-center transition-colors shrink-0"
+                  className="touch-manipulation w-8 h-8 rounded-lg bg-white border border-[#d5e0ec] hover:bg-slate-50 text-slate-500 hover:text-slate-900 flex items-center justify-center transition-colors shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -381,7 +387,8 @@ export default function HomeTab({
                             selectedInstallation.serialNumber
                           )
                         }
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#b8c7d9] hover:border-[#2b5278] text-[10.5px] font-semibold text-[#2b5278] transition-colors"
+                        onDoubleClick={() => scrollMainViewToTop()}
+                        className="touch-manipulation inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#b8c7d9] hover:border-[#2b5278] text-[10.5px] font-semibold text-[#2b5278] transition-colors"
                       >
                         {copiedSerial ? (
                           <>
@@ -419,7 +426,8 @@ export default function HomeTab({
                 <button
                   type="button"
                   onClick={() => setSelectedInstallation(null)}
-                  className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold transition-colors"
+                  onDoubleClick={() => scrollMainViewToTop()}
+                  className="touch-manipulation w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold transition-colors"
                 >
                   បិទ (Close)
                 </button>
