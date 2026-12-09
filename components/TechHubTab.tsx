@@ -13,6 +13,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
+import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import { parseSafeVideoUrl, toYouTubeEmbedUrl } from '@/lib/videoUtils';
 import type { ChecklistItem, TrainingVideo } from '@/types/club';
 
@@ -99,7 +100,8 @@ export default function TechHubTab({
                 onHapticSelection();
                 onResetChecklist();
               }}
-              className="text-[11px] font-medium text-slate-500 hover:text-[#2b5278] px-2 py-1 rounded-lg hover:bg-[#dfe6ed]/60 transition-colors whitespace-nowrap shrink-0"
+              onDoubleClick={() => scrollMainViewToTop()}
+              className="touch-manipulation text-[11px] font-medium text-slate-500 hover:text-[#2b5278] px-2 py-1 rounded-lg hover:bg-[#dfe6ed]/60 transition-colors whitespace-nowrap shrink-0"
             >
               កំណត់ឡើងវិញ
             </button>
@@ -133,7 +135,8 @@ export default function TechHubTab({
                     onHapticSelection();
                     onToggleChecklist(item.id);
                   }}
-                  className={`w-full text-left min-h-[60px] rounded-xl border p-3.5 flex items-start gap-3 transition-all active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
+                  onDoubleClick={() => scrollMainViewToTop()}
+                  className={`touch-manipulation w-full text-left min-h-[60px] rounded-xl border p-3.5 flex items-start gap-3 transition-all active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
                     isChecked
                       ? 'bg-emerald-50 border-emerald-300'
                       : 'bg-slate-50 border-slate-200 hover:border-[#8da4bc]'
@@ -285,8 +288,9 @@ export default function TechHubTab({
                             onHapticSelection();
                             setPlayingVideoId(video.id);
                           }}
+                          onDoubleClick={() => scrollMainViewToTop()}
                           aria-label={`Play ${video.titleKm}`}
-                          className="relative w-24 h-16 rounded-xl overflow-hidden border border-[#8da4bc]/60 bg-slate-900 shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
+                          className="touch-manipulation relative w-24 h-16 rounded-xl overflow-hidden border border-[#8da4bc]/60 bg-slate-900 shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
                         >
                           {thumbnailSrc ? (
                             <Image
@@ -319,7 +323,8 @@ export default function TechHubTab({
                               onHapticSelection();
                               setPlayingVideoId(isOpen ? null : video.id);
                             }}
-                            className="text-left text-[13.5px] font-bold text-slate-900 hover:text-[#2b5278] leading-snug transition-colors"
+                            onDoubleClick={() => scrollMainViewToTop()}
+                            className="touch-manipulation text-left text-[13.5px] font-bold text-slate-900 hover:text-[#2b5278] leading-snug transition-colors"
                           >
                             {video.titleKm}
                           </button>
@@ -328,8 +333,9 @@ export default function TechHubTab({
                             <button
                               type="button"
                               onClick={() => setPlayingVideoId(null)}
+                              onDoubleClick={() => scrollMainViewToTop()}
                               aria-label="Close video player"
-                              className="min-w-[32px] min-h-[32px] rounded-lg bg-[#e8eff5] border border-[#b8c7d9] text-[#1e293b] hover:bg-[#dfe6ed] flex items-center justify-center shrink-0 transition-colors"
+                              className="touch-manipulation min-w-[32px] min-h-[32px] rounded-lg bg-[#e8eff5] border border-[#b8c7d9] text-[#1e293b] hover:bg-[#dfe6ed] flex items-center justify-center shrink-0 transition-colors"
                             >
                               <X className="w-4 h-4" />
                             </button>
@@ -360,7 +366,8 @@ export default function TechHubTab({
                           onHapticSelection();
                           setPlayingVideoId(video.id);
                         }}
-                        className="w-full min-h-[40px] rounded-xl bg-[#e8eff5] hover:bg-[#dfe6ed] border border-[#b8c7d9] text-xs font-bold text-[#1e293b] flex items-center justify-center gap-1.5 shadow-2xs transition-all"
+                        onDoubleClick={() => scrollMainViewToTop()}
+                        className="touch-manipulation w-full min-h-[40px] rounded-xl bg-[#e8eff5] hover:bg-[#dfe6ed] border border-[#b8c7d9] text-xs font-bold text-[#1e293b] flex items-center justify-center gap-1.5 shadow-2xs transition-all"
                       >
                         <Play className="w-3.5 h-3.5 fill-[#2b5278] text-[#2b5278]" />
                         <span>ទស្សនាវីដេអូបង្រៀន (Watch Video)</span>
