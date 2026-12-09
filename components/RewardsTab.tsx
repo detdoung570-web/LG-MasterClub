@@ -12,6 +12,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import type { RedemptionRecord, RewardItem } from '@/types/club';
 
 interface RewardsTabProps {
@@ -173,7 +174,8 @@ export default function RewardsTab({
                       type="button"
                       disabled={!canAfford}
                       onClick={() => openConfirmModal(reward)}
-                      className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278] ${
+                      onDoubleClick={() => scrollMainViewToTop()}
+                      className={`touch-manipulation min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278] ${
                         canAfford
                           ? 'bg-[#2b5278] hover:bg-[#1e3a5f] text-white shadow-sm shadow-[#2b5278]/20'
                           : 'bg-slate-100 border border-slate-200 text-slate-400 cursor-not-allowed'
@@ -293,8 +295,9 @@ export default function RewardsTab({
                 <button
                   type="button"
                   onClick={() => setSelectedReward(null)}
+                  onDoubleClick={() => scrollMainViewToTop()}
                   aria-label="Close modal"
-                  className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-[#2b5278] hover:bg-[#dfe6ed]/50 transition-colors"
+                  className="touch-manipulation min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-[#2b5278] hover:bg-[#dfe6ed]/50 transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -343,7 +346,8 @@ export default function RewardsTab({
                         key={size}
                         type="button"
                         onClick={() => setShirtSize(size)}
-                        className={`min-h-[40px] rounded-xl text-xs font-bold border transition-all ${
+                        onDoubleClick={() => scrollMainViewToTop()}
+                        className={`touch-manipulation min-h-[40px] rounded-xl text-xs font-bold border transition-all ${
                           shirtSize === size
                             ? 'bg-[#2b5278] border-[#2b5278] text-white shadow-xs'
                             : 'bg-slate-50 border-slate-300 text-slate-700 hover:border-[#b8c7d9]'
@@ -405,7 +409,8 @@ export default function RewardsTab({
                   type="button"
                   disabled={isRedeeming}
                   onClick={() => setSelectedReward(null)}
-                  className="min-h-[44px] px-3 py-2.5 rounded-xl bg-[#e8eff5] hover:bg-[#dce6f0] border border-[#b8c7d9] text-[#1e293b] text-xs font-bold transition-all"
+                  onDoubleClick={() => scrollMainViewToTop()}
+                  className="touch-manipulation min-h-[44px] px-3 py-2.5 rounded-xl bg-[#e8eff5] hover:bg-[#dce6f0] border border-[#b8c7d9] text-[#1e293b] text-xs font-bold transition-all"
                 >
                   បោះបង់ (Cancel)
                 </button>
@@ -413,7 +418,8 @@ export default function RewardsTab({
                   type="button"
                   disabled={isRedeeming}
                   onClick={handleConfirmRedeem}
-                  className="min-h-[44px] px-3 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold shadow-sm transition-all inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
+                  onDoubleClick={() => scrollMainViewToTop()}
+                  className="touch-manipulation min-h-[44px] px-3 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold shadow-sm transition-all inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
                 >
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>{isRedeeming ? 'កំពុងដំណើរការ...' : 'បញ្ជាក់ដោះដូរ'}</span>
