@@ -27,6 +27,7 @@ import {
   normalizeSerialCandidate,
 } from '@/lib/lgSerialValidator';
 import { uploadCleaningReferenceToSupabase } from '@/lib/supabaseClient';
+import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import type { InstallationRecord, RacModel } from '@/types/club';
 
 export interface CameraScanTabProps {
@@ -606,6 +607,7 @@ export default function CameraScanTab({
               handleOpenCameraScan();
             }
           }}
+          onDoubleClick={() => scrollMainViewToTop()}
           role="button"
           tabIndex={0}
           onKeyDown={(e) => {
@@ -615,7 +617,7 @@ export default function CameraScanTab({
             }
           }}
           aria-label="បើកកាមេរ៉ាស្កេន LG Serial Number ស្វ័យប្រវត្តិ"
-          className="relative h-52 rounded-xl bg-slate-900 border border-slate-800 overflow-hidden flex flex-col items-center justify-center text-center cursor-pointer hover:border-[#38bdf8]/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
+          className="touch-manipulation relative h-52 rounded-xl bg-slate-900 border border-slate-800 overflow-hidden flex flex-col items-center justify-center text-center cursor-pointer hover:border-[#38bdf8]/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
         >
           <span
             aria-hidden="true"
@@ -688,8 +690,9 @@ export default function CameraScanTab({
           <button
             type="button"
             onClick={handleOpenCameraScan}
+            onDoubleClick={() => scrollMainViewToTop()}
             disabled={isScanningPhoto}
-            className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white shadow-sm text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
+            className="touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white shadow-sm text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
           >
             <Camera className="w-4 h-4 shrink-0" />
             <span>ស្កេន Barcode / Serial ផ្ទាល់</span>
@@ -701,8 +704,9 @@ export default function CameraScanTab({
               onHapticImpact('light');
               photoFileInputRef.current?.click();
             }}
+            onDoubleClick={() => scrollMainViewToTop()}
             disabled={isScanningPhoto}
-            className="w-full min-h-[46px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#e8eff5] border border-[#b8c7d9] text-[#1e293b] text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
+            className="touch-manipulation w-full min-h-[46px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#e8eff5] border border-[#b8c7d9] text-[#1e293b] text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
           >
             {isScanningPhoto ? (
               <>
@@ -817,8 +821,9 @@ export default function CameraScanTab({
                   setScanSuccessNote(null);
                   clearReferencePhoto();
                 }}
+                onDoubleClick={() => scrollMainViewToTop()}
                 aria-label="Clear serial number"
-                className="absolute right-1 min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-[#2b5278] transition-colors"
+                className="touch-manipulation absolute right-1 min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-[#2b5278] transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -875,7 +880,8 @@ export default function CameraScanTab({
                     onHapticImpact('medium');
                     referenceCaptureInputRef.current?.click();
                   }}
-                  className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-[#2b5278] text-[#2b5278] text-xs font-bold flex items-center justify-center gap-2 shadow-2xs active:scale-[0.98] transition-all disabled:opacity-60"
+                  onDoubleClick={() => scrollMainViewToTop()}
+                  className="touch-manipulation w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-[#2b5278] text-[#2b5278] text-xs font-bold flex items-center justify-center gap-2 shadow-2xs active:scale-[0.98] transition-all disabled:opacity-60"
                 >
                   {isCompressingPhoto ? (
                     <>
@@ -894,7 +900,8 @@ export default function CameraScanTab({
                   <button
                     type="button"
                     onClick={() => setLightboxImageUrl(referencePreviewUrl)}
-                    className="relative w-16 h-16 rounded-lg overflow-hidden border border-[#b8c7d9] shrink-0 bg-slate-100"
+                    onDoubleClick={() => scrollMainViewToTop()}
+                    className="touch-manipulation relative w-16 h-16 rounded-lg overflow-hidden border border-[#b8c7d9] shrink-0 bg-slate-100"
                     aria-label="Preview captured reference photo"
                   >
                     <Image
@@ -926,7 +933,8 @@ export default function CameraScanTab({
                       onHapticImpact('light');
                       referenceCaptureInputRef.current?.click();
                     }}
-                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#e8eff5] hover:bg-[#dce6f0] border border-[#b8c7d9] text-[#1e293b] text-[11px] font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                    onDoubleClick={() => scrollMainViewToTop()}
+                    className="touch-manipulation min-h-[36px] px-3 py-1.5 rounded-lg bg-[#e8eff5] hover:bg-[#dce6f0] border border-[#b8c7d9] text-[#1e293b] text-[11px] font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors"
                   >
                     <RefreshCw className="w-3.5 h-3.5 text-[#2b5278]" />
                     <span>Retake</span>
@@ -957,7 +965,8 @@ export default function CameraScanTab({
             !referenceFile ||
             !selectedModel
           }
-          className="w-full min-h-[50px] px-4 py-3 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] active:scale-[0.98] transition-all text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md shadow-[#2b5278]/20 disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-white focus-visible:ring-[#2b5278]"
+          onDoubleClick={() => scrollMainViewToTop()}
+          className="touch-manipulation w-full min-h-[50px] px-4 py-3 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] active:scale-[0.98] transition-all text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md shadow-[#2b5278]/20 disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-white focus-visible:ring-[#2b5278]"
         >
           {isSubmitting ? (
             <>
@@ -1017,8 +1026,9 @@ export default function CameraScanTab({
                         onClick={() =>
                           setLightboxImageUrl(item.referenceImageUrl ?? null)
                         }
+                        onDoubleClick={() => scrollMainViewToTop()}
                         aria-label={`View reference photo for ${item.serialNumber}`}
-                        className="relative w-12 h-12 rounded-xl overflow-hidden bg-[#e8eff5] border border-[#b8c7d9] shrink-0"
+                        className="touch-manipulation relative w-12 h-12 rounded-xl overflow-hidden bg-[#e8eff5] border border-[#b8c7d9] shrink-0"
                       >
                         <Image
                           src={item.referenceImageUrl}
@@ -1161,7 +1171,8 @@ export default function CameraScanTab({
                 <button
                   type="button"
                   onClick={() => setConfirmedClaim(null)}
-                  className="min-h-[44px] px-3 py-2.5 rounded-xl bg-[#e8eff5] hover:bg-[#dce6f0] border border-[#b8c7d9] text-[#1e293b] text-xs font-bold transition-all"
+                  onDoubleClick={() => scrollMainViewToTop()}
+                  className="touch-manipulation min-h-[44px] px-3 py-2.5 rounded-xl bg-[#e8eff5] hover:bg-[#dce6f0] border border-[#b8c7d9] text-[#1e293b] text-xs font-bold transition-all"
                 >
                   ស្កេនបន្ថែម
                 </button>
@@ -1171,7 +1182,8 @@ export default function CameraScanTab({
                     setConfirmedClaim(null);
                     onNavigateHome();
                   }}
-                  className="min-h-[44px] px-3 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold shadow-sm transition-all"
+                  onDoubleClick={() => scrollMainViewToTop()}
+                  className="touch-manipulation min-h-[44px] px-3 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold shadow-sm transition-all"
                 >
                   ទៅទំព័រដើម
                 </button>
@@ -1205,8 +1217,9 @@ export default function CameraScanTab({
                 <button
                   type="button"
                   onClick={() => setLightboxImageUrl(null)}
+                  onDoubleClick={() => scrollMainViewToTop()}
                   aria-label="Close image preview"
-                  className="p-1 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                  className="touch-manipulation p-1 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
                 >
                   <X className="w-4 h-4" />
                 </button>
