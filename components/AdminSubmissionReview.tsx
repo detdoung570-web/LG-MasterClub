@@ -52,6 +52,9 @@ export default function AdminSubmissionReview({
   const [inspectItem, setInspectItem] = useState<InstallationRecord | null>(
     null
   );
+  const [inspectPhotoTab, setInspectPhotoTab] = useState<'reference' | 'serial'>(
+    'reference'
+  );
   const [isZoomed, setIsZoomed] = useState<boolean>(false);
 
   // Rejection Reason Modal State
@@ -268,35 +271,40 @@ export default function AdminSubmissionReview({
                 >
                   {/* Left: Photo Preview + Metadata */}
                   <div className="flex items-start gap-3.5 min-w-0">
-                    {item.referenceImageUrl ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsZoomed(false);
-                          setInspectItem(item);
-                        }}
-                        aria-label={`Inspect photo for ${item.serialNumber}`}
-                        className="group relative w-20 h-20 rounded-xl overflow-hidden bg-[#e8eff5] border border-[#b8c7d9] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
-                      >
-                        <Image
-                          src={item.referenceImageUrl}
-                          alt={`AC cleaning reference for ${item.serialNumber}`}
-                          fill
-                          sizes="80px"
-                          unoptimized
-                          referrerPolicy="no-referrer"
-                          className="object-cover group-hover:scale-105 transition-transform"
-                        />
-                        <span className="absolute bottom-1 right-1 w-6 h-6 rounded-md bg-slate-900/75 text-white flex items-center justify-center">
-                          <ZoomIn className="w-3.5 h-3.5" />
-                        </span>
-                      </button>
-                    ) : (
-                      <div className="w-20 h-20 rounded-xl bg-[#f4f7fa] border border-[#d5e0ec] flex flex-col items-center justify-center text-slate-400 shrink-0 text-[10px] gap-1">
-                        <CameraOff className="w-5 h-5" />
-                        <span>No Photo</span>
-                      </div>
-                    )}
+                    {(() => {
+                      const primaryPhoto =
+                        item.referenceImageUrl || item.referencePhotoUrl;
+                      return primaryPhoto ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsZoomed(false);
+                            setInspectPhotoTab('reference');
+                            setInspectItem(item);
+                          }}
+                          aria-label={`Inspect photo for ${item.serialNumber}`}
+                          className="group relative w-20 h-20 rounded-xl overflow-hidden bg-[#e8eff5] border border-[#b8c7d9] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
+                        >
+                          <Image
+                            src={primaryPhoto}
+                            alt={`AC cleaning reference for ${item.serialNumber}`}
+                            fill
+                            sizes="80px"
+                            unoptimized
+                            referrerPolicy="no-referrer"
+                            className="object-cover group-hover:scale-105 transition-transform"
+                          />
+                          <span className="absolute bottom-1 right-1 w-6 h-6 rounded-md bg-slate-900/75 text-white flex items-center justify-center">
+                            <ZoomIn className="w-3.5 h-3.5" />
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="w-20 h-20 rounded-xl bg-[#f4f7fa] border border-[#d5e0ec] flex flex-col items-center justify-center text-slate-400 shrink-0 text-[10px] gap-1">
+                          <CameraOff className="w-5 h-5" />
+                          <span>No Photo</span>
+                        </div>
+                      );
+                    })()}
 
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -363,11 +371,12 @@ export default function AdminSubmissionReview({
 
                   {/* Right: Action Buttons */}
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {item.referenceImageUrl && (
+                    {(item.referenceImageUrl || item.referencePhotoUrl) && (
                       <button
                         type="button"
                         onClick={() => {
                           setIsZoomed(false);
+                          setInspectPhotoTab('reference');
                           setInspectItem(item);
                         }}
                         className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#e8eff5] hover:bg-[#dce6f0] border border-[#b8c7d9] text-[#1e293b] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
@@ -414,7 +423,8 @@ export default function AdminSubmissionReview({
 
       {/* Reference Photo Zoom & Inspection Modal */}
       <AnimatePresence>
-        {inspectItem && inspectItem.referenceImageUrl && (
+        {inspectItem &&
+          (inspectItem.referenceImageUrl || inspectItem.referencePhotoUrl) && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -471,6 +481,39 @@ export default function AdminSubmissionReview({
                 </div>
               </div>
 
+              {inspectItem.serialPhotoUrl && (
+                <div className="px-4 py-2 bg-[#f4f7fa] border-b border-[#e2e8f0] flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsZoomed(false);
+                      setInspectPhotoTab('reference');
+                    }}
+                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors ${
+                      inspectPhotoTab === 'reference'
+                        ? 'bg-[#2b5278] text-white'
+                        : 'bg-white border border-[#d5e0ec] text-slate-700'
+                    }`}
+                  >
+                    Work Site Photo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsZoomed(false);
+                      setInspectPhotoTab('serial');
+                    }}
+                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors ${
+                      inspectPhotoTab === 'serial'
+                        ? 'bg-[#2b5278] text-white'
+                        : 'bg-white border border-[#d5e0ec] text-slate-700'
+                    }`}
+                  >
+                    Serial Sticker Photo
+                  </button>
+                </div>
+              )}
+
               <div className="relative bg-slate-950 overflow-auto flex-1 min-h-[320px] max-h-[62vh] flex items-center justify-center">
                 <div
                   className={`relative transition-transform duration-200 ${
@@ -479,7 +522,13 @@ export default function AdminSubmissionReview({
                   onClick={() => setIsZoomed((prev) => !prev)}
                 >
                   <Image
-                    src={inspectItem.referenceImageUrl}
+                    src={
+                      inspectPhotoTab === 'serial' && inspectItem.serialPhotoUrl
+                        ? inspectItem.serialPhotoUrl
+                        : inspectItem.referenceImageUrl ||
+                          inspectItem.referencePhotoUrl ||
+                          ''
+                    }
                     alt={`Inspection photo for ${inspectItem.serialNumber}`}
                     fill
                     sizes="672px"

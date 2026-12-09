@@ -440,13 +440,19 @@ export default function ClubApp() {
     serialNumber: string;
     basePoints: number;
     bonusPoints: number;
+    referencePhotoUrl?: string;
     referenceImageUrl?: string;
+    serialPhotoUrl?: string;
     pendingPoints?: number;
     submissionStatus?: InstallationStatus;
   }) => {
+    const resolvedReferenceUrl =
+      payload.referencePhotoUrl ?? payload.referenceImageUrl;
     const result = await claimSerialNumber(clubState, {
       technicianId: activeTechnician.id,
       ...payload,
+      referencePhotoUrl: resolvedReferenceUrl,
+      referenceImageUrl: resolvedReferenceUrl,
     });
 
     if (!result.success || !result.record) {
@@ -918,10 +924,12 @@ export default function ClubApp() {
 
               {activeTab === 'scan' && (
                 <ScanTab
+                  technicianId={activeTechnician.id}
                   racModels={clubState.racModels}
                   existingSerials={clubState.installations.map(
                     (i) => i.serialNumber
                   )}
+                  installations={technicianInstallations}
                   onClaimSerial={handleClaimSerial}
                   onTriggerNativeScanner={openNativeQrScanner}
                   onHapticImpact={hapticImpact}

@@ -106,6 +106,8 @@ export interface InstallationRecord {
   totalPoints: number;
   pendingPoints?: number;
   referenceImageUrl?: string;
+  referencePhotoUrl?: string;
+  serialPhotoUrl?: string;
   reviewedAt?: string;
   rejectionReason?: string;
   status: InstallationStatus;

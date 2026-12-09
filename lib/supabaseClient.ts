@@ -310,7 +310,12 @@ function mapInstallationRow(
     totalPoints,
     pendingPoints,
     referenceImageUrl:
-      strVal(row, 'reference_image_url', 'photo_url') || undefined,
+      strVal(row, 'reference_image_url', 'reference_photo_url', 'photo_url') ||
+      undefined,
+    referencePhotoUrl:
+      strVal(row, 'reference_image_url', 'reference_photo_url', 'photo_url') ||
+      undefined,
+    serialPhotoUrl: strVal(row, 'serial_photo_url') || undefined,
     reviewedAt: row.reviewed_at ? formatRowDate(row.reviewed_at) : undefined,
     rejectionReason: strVal(row, 'rejection_reason') || undefined,
     status,
@@ -863,6 +868,69 @@ export interface MutationResult<T = undefined> {
   data?: T;
 }
 
+const VERIFICATION_PHOTO_BUCKETS = [
+  'cleaning-references',
+  'installation-proofs',
+  'verification-photos',
+] as const;
+
+export async function uploadVerificationPhotoToSupabase(
+  file: File,
+  options: {
+    technicianId?: string;
+    serialNumber: string;
+    kind?: 'reference' | 'serial';
+  }
+): Promise<string> {
+  if (!supabase) {
+    throw new Error(MISSING_SUPABASE_KEYS_ERROR);
+  }
+
+  const safeTechId =
+    (options.technicianId || 'technician')
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]/g, '') || 'technician';
+  const safeSerial =
+    options.serialNumber
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '') || 'SERIAL';
+  const timestamp = Date.now();
+  const kindSuffix = options.kind === 'serial' ? '_serial' : '';
+  const storagePath = `${safeTechId}/${safeSerial}_${timestamp}${kindSuffix}.jpg`;
+
+  let lastErrorMessage = 'Unknown storage error';
+
+  for (const bucket of VERIFICATION_PHOTO_BUCKETS) {
+    const { error: uploadError } = await supabase.storage
+      .from(bucket)
+      .upload(storagePath, file, {
+        cacheControl: '3600',
+        upsert: true,
+        contentType: file.type || 'image/jpeg',
+      });
+
+    if (!uploadError) {
+      const { data } = supabase.storage.from(bucket).getPublicUrl(storagePath);
+      return data.publicUrl;
+    }
+
+    lastErrorMessage = uploadError.message;
+    const msgLower = uploadError.message.toLowerCase();
+    const isMissingBucket =
+      msgLower.includes('bucket') &&
+      (msgLower.includes('not found') || msgLower.includes('does not exist'));
+
+    if (!isMissingBucket) {
+      break;
+    }
+  }
+
+  throw new Error(
+    `មិនអាច Upload រូបភាពបានទេ (${lastErrorMessage}) — សូមពិនិត្យ Supabase Storage bucket។`
+  );
+}
+
 export async function uploadCleaningReferenceToSupabase(
   file: File
 ): Promise<string> {
@@ -904,6 +972,8 @@ export async function claimSerialNumber(
     basePoints: number;
     bonusPoints: number;
     referenceImageUrl?: string;
+    referencePhotoUrl?: string;
+    serialPhotoUrl?: string;
     pendingPoints?: number;
     submissionStatus?: InstallationStatus;
   }
@@ -950,8 +1020,15 @@ export async function claimSerialNumber(
     };
   }
 
+  const resolvedReferencePhotoUrl =
+    payload.referencePhotoUrl?.trim() ||
+    payload.referenceImageUrl?.trim() ||
+    null;
+  const resolvedSerialPhotoUrl = payload.serialPhotoUrl?.trim() || null;
+
   const isPendingFlow =
-    payload.submissionStatus === 'pending' || Boolean(payload.referenceImageUrl);
+    payload.submissionStatus === 'pending' ||
+    Boolean(resolvedReferencePhotoUrl);
   const pendingPts =
     payload.pendingPoints ??
     (payload.basePoints + payload.bonusPoints > 0
@@ -968,9 +1045,12 @@ export async function claimSerialNumber(
     bonus_points: isPendingFlow ? 0 : payload.bonusPoints,
     total_points: isPendingFlow ? 0 : payload.basePoints + payload.bonusPoints,
     pending_points: pendingPts,
-    reference_image_url: payload.referenceImageUrl?.trim() || null,
+    reference_image_url: resolvedReferencePhotoUrl,
     status: targetStatus,
   };
+  if (resolvedSerialPhotoUrl) {
+    insertPayload.serial_photo_url = resolvedSerialPhotoUrl;
+  }
 
   let { data: insertedRow, error: insertErr } = await supabase
     .from('installations')
@@ -978,33 +1058,42 @@ export async function claimSerialNumber(
     .select()
     .single();
 
-  // Graceful fallback if optional migration columns (pending_points / reference_image_url) do not exist yet
-  if (
-    insertErr &&
-    (insertErr.message.toLowerCase().includes('pending_points') ||
-      insertErr.message.toLowerCase().includes('reference_image_url'))
-  ) {
-    const fallbackPayload: Record<string, unknown> = {
-      technician_id: tech.id,
-      model_code: payload.modelCode,
-      model_name: payload.modelName,
-      serial_number: normalizedSerial,
-      base_points: isPendingFlow ? pendingPts : payload.basePoints,
-      bonus_points: isPendingFlow ? 0 : payload.bonusPoints,
-      total_points: isPendingFlow ? 0 : payload.basePoints + payload.bonusPoints,
-      status: targetStatus,
-    };
-    if (!insertErr.message.toLowerCase().includes('reference_image_url')) {
-      fallbackPayload.reference_image_url =
-        payload.referenceImageUrl?.trim() || null;
+  // Graceful fallback if optional migration columns (pending_points / reference_image_url / serial_photo_url) do not exist yet
+  if (insertErr) {
+    const errLower = insertErr.message.toLowerCase();
+    const hasMissingOptionalColumn =
+      errLower.includes('pending_points') ||
+      errLower.includes('reference_image_url') ||
+      errLower.includes('serial_photo_url');
+
+    if (hasMissingOptionalColumn) {
+      const fallbackPayload: Record<string, unknown> = {
+        technician_id: tech.id,
+        model_code: payload.modelCode,
+        model_name: payload.modelName,
+        serial_number: normalizedSerial,
+        base_points: isPendingFlow ? pendingPts : payload.basePoints,
+        bonus_points: isPendingFlow ? 0 : payload.bonusPoints,
+        total_points: isPendingFlow ? 0 : payload.basePoints + payload.bonusPoints,
+        status: targetStatus,
+      };
+      if (!errLower.includes('pending_points')) {
+        fallbackPayload.pending_points = pendingPts;
+      }
+      if (!errLower.includes('reference_image_url')) {
+        fallbackPayload.reference_image_url = resolvedReferencePhotoUrl;
+      }
+      if (!errLower.includes('serial_photo_url') && resolvedSerialPhotoUrl) {
+        fallbackPayload.serial_photo_url = resolvedSerialPhotoUrl;
+      }
+      const retry = await supabase
+        .from('installations')
+        .insert(fallbackPayload)
+        .select()
+        .single();
+      insertedRow = retry.data;
+      insertErr = retry.error;
     }
-    const retry = await supabase
-      .from('installations')
-      .insert(fallbackPayload)
-      .select()
-      .single();
-    insertedRow = retry.data;
-    insertErr = retry.error;
   }
 
   if (insertErr || !insertedRow) {
