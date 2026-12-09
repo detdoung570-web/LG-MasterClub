@@ -1375,7 +1375,7 @@ export default function ScanTab({
                   រូបភាពស្លាកលេខស៊េរី (Optional Serial Sticker Photo)
                 </p>
                 <p className="text-[10.5px] text-slate-500">
-                  ថតបន្ថែមជិតស្លាក Serial ប្រសិនបើវាយបញ្ចូលដោយដៃ (មិនបង្ខំ)
+                  ថតបន្ថែមជិតស្លាក Serial ប្រសិនបើវាយបញ្ចូលដោយដៃ ឬ Camera មិនអាចចាប់ S/N បាន (Option)
                 </p>
               </div>
               {serialPhotoPreviewUrl && (
@@ -1498,7 +1498,7 @@ export default function ScanTab({
                 ជំហានទី ២ · ថតរូបភាពយោង (Reference Photo) *
               </p>
               <p className="text-[11px] text-slate-600 leading-relaxed">
-                ថតរូបភាពយោង (Reference Photo) - កន្លែងលាងម៉ាស៊ីនត្រជាក់ ឬទីតាំងដំឡើង
+                ថតរូបភាពដែលបានសម្អាតជាក់ស្ដែង - កន្លែងលាងម៉ាស៊ីនត្រជាក់ ឬទីតាំងដំឡើង
                 (Indoor/Outdoor Unit Site)
               </p>
             </div>
