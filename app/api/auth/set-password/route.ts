@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   attachSessionCookie,
+  enrichAndLinkTechnicianSession,
   signSessionToken,
   verifyCsrfOrigin,
 } from '@/lib/serverAuth';
@@ -32,7 +33,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { identifier, email, password } = body as Record<string, unknown>;
+    const { identifier, email, password, telegramId } = body as Record<string, unknown>;
     const resolvedIdentifier =
       typeof identifier === 'string' && identifier.trim()
         ? identifier
@@ -70,11 +71,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const token = signSessionToken(result.session);
+    const enrichedSession = await enrichAndLinkTechnicianSession(
+      result.session,
+      telegramId
+    );
+    const token = signSessionToken(enrichedSession);
     const res = NextResponse.json(
       {
         success: true,
-        session: result.session,
+        session: enrichedSession,
         record: result.record,
         token,
       },

@@ -41,6 +41,8 @@ export interface UserRegistrationRecord {
 export interface AuthSession {
   role: AuthRole;
   technicianId?: string;
+  phone?: string;
+  telegramId?: string;
   email?: string;
   displayName: string;
 }

@@ -768,6 +768,7 @@ export async function signInTechnician(params: {
   identifier: string;
   password: string;
   technicians: TechnicianProfile[];
+  telegramId?: string | null;
 }): Promise<SignInResult> {
   const cleanId = params.identifier.trim();
   const cleanPwd = params.password;
@@ -792,6 +793,7 @@ export async function signInTechnician(params: {
         role: 'technician',
         identifier: cleanId,
         password: cleanPwd,
+        telegramId: params.telegramId ?? undefined,
       }),
     });
 
@@ -844,6 +846,49 @@ export async function signInTechnician(params: {
       error:
         'មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេផ្ទៀងផ្ទាត់បានទេ (Unable to reach authentication server).',
     };
+  }
+}
+
+export async function attemptTechnicianAutoLogin(params: {
+  technicianId?: string | null;
+  phone?: string | null;
+  telegramId?: string | null;
+}): Promise<SignInResult> {
+  if (!params.technicianId && !params.phone && !params.telegramId) {
+    return { success: false };
+  }
+
+  try {
+    const res = await fetch('/api/auth/auto-login', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'LGMasterClub',
+      },
+      body: JSON.stringify({
+        technicianId: params.technicianId ?? undefined,
+        phone: params.phone ?? undefined,
+        telegramId: params.telegramId ?? undefined,
+      }),
+    });
+
+    const data = (await res.json()) as SignInResult;
+    if (!res.ok || !data.success || !data.session) {
+      return {
+        success: false,
+        error: data.error,
+        approvalStatus: data.approvalStatus,
+      };
+    }
+
+    return {
+      success: true,
+      session: data.session,
+      token: data.token,
+    };
+  } catch {
+    return { success: false };
   }
 }
 
@@ -2608,7 +2653,6 @@ export async function createTechnicianInSupabase(payload: {
     display_name: cleanName,
     phone: cleanPhone,
     username: payload.username?.trim() || null,
-    telegram_id: payload.telegramId ?? 0,
     role_badge_km: 'ជាង',
     tier_name: tierName,
     tier_label_km: getTierLabelKm(tierName),
@@ -2617,6 +2661,10 @@ export async function createTechnicianInSupabase(payload: {
     total_redeemed: 0,
     status,
   };
+
+  if (payload.telegramId && payload.telegramId > 0) {
+    baseRecord.telegram_id = payload.telegramId;
+  }
 
   let { data, error } = await supabase
     .from('technicians')
@@ -2634,6 +2682,25 @@ export async function createTechnicianInSupabase(payload: {
       .single();
     data = retry.data;
     error = retry.error;
+  }
+
+  if (
+    error &&
+    error.message.toLowerCase().includes('telegram_id') &&
+    (error.message.toLowerCase().includes('null') ||
+      error.message.toLowerCase().includes('duplicate'))
+  ) {
+    const withUniquePlaceholder: Record<string, unknown> = {
+      ...baseRecord,
+      telegram_id: `-${Date.now().toString().slice(-8)}${Math.floor(10 + Math.random() * 89)}`,
+    };
+    const retryTg = await supabase
+      .from('technicians')
+      .insert(withUniquePlaceholder)
+      .select()
+      .single();
+    data = retryTg.data;
+    error = retryTg.error;
   }
 
   if (error) {

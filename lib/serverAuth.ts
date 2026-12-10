@@ -24,7 +24,7 @@ export {
 };
 
 export const SESSION_COOKIE_NAME = 'lg_club_session';
-const SESSION_TTL_SECONDS = 60 * 60 * 24; // 24 hours
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days persistent Mini App session
 const DEFAULT_ADMIN_IDENTIFIERS = ['admin@ggear.com.kh', 'admin'];
 
 interface ClaimedAuthStore {
@@ -142,6 +142,8 @@ export function claimInitialCredentials(params: {
 interface SignedSessionPayload {
   role: AuthRole;
   technicianId?: string;
+  phone?: string;
+  telegramId?: string;
   email?: string;
   displayName: string;
   iat: number;
@@ -153,6 +155,8 @@ export function signSessionToken(session: AuthSession): string {
   const payload: SignedSessionPayload = {
     role: session.role,
     technicianId: session.technicianId,
+    phone: session.phone,
+    telegramId: session.telegramId,
     email: session.email,
     displayName: session.displayName,
     iat: now,
@@ -204,6 +208,9 @@ export function verifySessionToken(token: string | null | undefined): AuthSessio
       role: parsed.role,
       technicianId:
         typeof parsed.technicianId === 'string' ? parsed.technicianId : undefined,
+      phone: typeof parsed.phone === 'string' ? parsed.phone : undefined,
+      telegramId:
+        typeof parsed.telegramId === 'string' ? parsed.telegramId : undefined,
       email: typeof parsed.email === 'string' ? parsed.email : undefined,
       displayName: parsed.displayName,
     };
@@ -287,12 +294,16 @@ interface SupabaseTechnicianRow {
   phone?: string;
   username?: string;
   email?: string;
+  telegram_id?: string | number | null;
   display_name?: string;
   name?: string;
   password_hash?: string;
   password?: string;
   passcode?: string;
   role?: string;
+  status?: string | null;
+  tier_name?: string | null;
+  points?: number | string | null;
 }
 
 function normalizePhoneOrId(value: string): string {
@@ -303,6 +314,145 @@ function isUuidString(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
     value.trim()
   );
+}
+
+export function sanitizeTelegramId(raw: unknown): string | null {
+  if (raw === null || raw === undefined) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed || trimmed === '0' || trimmed.startsWith('-')) return null;
+  if (!/^[0-9A-Za-z_]{1,64}$/.test(trimmed)) return null;
+  return trimmed;
+}
+
+function extractTelegramIdString(raw: unknown): string | undefined {
+  return sanitizeTelegramId(raw) ?? undefined;
+}
+
+async function clearConflictingTelegramId(
+  supabase: SupabaseClient,
+  technicianId: string,
+  tgId: string
+): Promise<void> {
+  const clearNullRes = await supabase
+    .from('technicians')
+    .update({ telegram_id: null })
+    .eq('telegram_id', tgId)
+    .neq('id', technicianId);
+
+  if (!clearNullRes.error) {
+    return;
+  }
+
+  // Fallback when telegram_id column is NOT NULL: reassign conflicting rows to unique negative placeholders
+  const existingConflict = await supabase
+    .from('technicians')
+    .select('id')
+    .eq('telegram_id', tgId)
+    .neq('id', technicianId);
+
+  if (!existingConflict.error && Array.isArray(existingConflict.data)) {
+    for (const conflictRow of existingConflict.data) {
+      const conflictId = String((conflictRow as { id?: string }).id ?? '');
+      if (!conflictId) continue;
+      const placeholder = `-${Date.now().toString().slice(-8)}${Math.floor(10 + Math.random() * 89)}`;
+      await supabase
+        .from('technicians')
+        .update({ telegram_id: placeholder })
+        .eq('id', conflictId);
+    }
+  }
+}
+
+export async function linkTelegramIdToTechnician(
+  supabase: SupabaseClient,
+  technicianId: string,
+  rawTelegramId: unknown
+): Promise<string | undefined> {
+  const tgId = sanitizeTelegramId(rawTelegramId);
+  if (!tgId || !technicianId || !isUuidString(technicianId)) {
+    return undefined;
+  }
+
+  try {
+    await clearConflictingTelegramId(supabase, technicianId, tgId);
+
+    const firstUpd = await supabase
+      .from('technicians')
+      .update({ telegram_id: tgId })
+      .eq('id', technicianId);
+
+    if (!firstUpd.error) {
+      return tgId;
+    }
+
+    const msg = firstUpd.error.message.toLowerCase();
+    if (msg.includes('duplicate') || msg.includes('23505') || msg.includes('telegram_id')) {
+      await clearConflictingTelegramId(supabase, technicianId, tgId);
+      const retryUpd = await supabase
+        .from('technicians')
+        .update({ telegram_id: tgId })
+        .eq('id', technicianId);
+      if (!retryUpd.error) {
+        return tgId;
+      }
+    }
+  } catch {
+    // Non-fatal: do not block login if telegram_id schema differs
+  }
+
+  return undefined;
+}
+
+export async function enrichAndLinkTechnicianSession(
+  session: AuthSession,
+  rawTelegramId?: unknown
+): Promise<AuthSession> {
+  if (session.role !== 'technician') return session;
+
+  const supabase = createServerSupabaseClient();
+  if (!supabase || !session.technicianId) {
+    return session;
+  }
+
+  let nextSession: AuthSession = { ...session };
+
+  if (isUuidString(session.technicianId)) {
+    try {
+      const { data, error } = await supabase
+        .from('technicians')
+        .select('*')
+        .eq('id', session.technicianId)
+        .limit(1);
+      if (!error && Array.isArray(data) && data.length > 0) {
+        const row = data[0] as SupabaseTechnicianRow;
+        nextSession = {
+          ...nextSession,
+          phone: row.phone || nextSession.phone,
+          telegramId:
+            extractTelegramIdString(row.telegram_id) ?? nextSession.telegramId,
+          email: row.email || nextSession.email,
+          displayName:
+            row.display_name || row.name || nextSession.displayName,
+        };
+      }
+    } catch {
+      // Ignore read fallback
+    }
+
+    const tgId = sanitizeTelegramId(rawTelegramId);
+    if (tgId && nextSession.telegramId !== tgId) {
+      const linked = await linkTelegramIdToTechnician(
+        supabase,
+        session.technicianId,
+        tgId
+      );
+      if (linked) {
+        nextSession.telegramId = linked;
+      }
+    }
+  }
+
+  return nextSession;
 }
 
 async function findSupabaseTechnician(
@@ -425,6 +575,209 @@ export interface CredentialVerifyResult {
 }
 
 export async function verifyTechnicianCredentials(
+  identifier: string,
+  password: string,
+  rawTelegramId?: unknown
+): Promise<CredentialVerifyResult> {
+  const result = await verifyTechnicianCredentialsCore(identifier, password);
+  if (result.ok && result.session) {
+    result.session = await enrichAndLinkTechnicianSession(
+      result.session,
+      rawTelegramId
+    );
+  }
+  return result;
+}
+
+export async function verifyTechnicianAutoLogin(params: {
+  technicianId?: unknown;
+  phone?: unknown;
+  telegramId?: unknown;
+}): Promise<CredentialVerifyResult> {
+  const cleanTechId =
+    typeof params.technicianId === 'string' ? params.technicianId.trim() : '';
+  const cleanPhone =
+    typeof params.phone === 'string' ? params.phone.trim() : '';
+  const cleanTgId = sanitizeTelegramId(params.telegramId);
+
+  if (!cleanTechId && !cleanPhone && !cleanTgId) {
+    return {
+      ok: false,
+      error: 'No saved technician session or Telegram user ID provided.',
+    };
+  }
+
+  const supabase = createServerSupabaseClient();
+  if (!supabase) {
+    const normalizedPhone = cleanPhone ? normalizePhoneOrId(cleanPhone) : '';
+    const localMatch = DEFAULT_TECHNICIANS.find(
+      (t) =>
+        (cleanTechId && t.id.toLowerCase() === cleanTechId.toLowerCase()) ||
+        (normalizedPhone && normalizePhoneOrId(t.phone) === normalizedPhone) ||
+        (cleanTgId && t.telegramId && String(t.telegramId) === cleanTgId)
+    );
+    if (!localMatch) {
+      return { ok: false, error: 'Technician account not found.' };
+    }
+    return {
+      ok: true,
+      session: {
+        role: 'technician',
+        technicianId: localMatch.id,
+        phone: localMatch.phone || undefined,
+        telegramId:
+          cleanTgId ||
+          (localMatch.telegramId ? String(localMatch.telegramId) : undefined),
+        email: localMatch.email,
+        displayName: localMatch.displayName,
+      },
+    };
+  }
+
+  let matchedRow: SupabaseTechnicianRow | null = null;
+
+  // 1. Lookup by telegram_id first when launched inside Telegram
+  if (cleanTgId) {
+    try {
+      const { data, error } = await supabase
+        .from('technicians')
+        .select('*')
+        .eq('telegram_id', cleanTgId)
+        .limit(1);
+      if (!error && Array.isArray(data) && data.length > 0) {
+        matchedRow = data[0] as SupabaseTechnicianRow;
+      }
+    } catch {
+      // Continue to UUID / phone lookup
+    }
+  }
+
+  // 2. Lookup by stored technician id
+  if (!matchedRow && cleanTechId && isUuidString(cleanTechId)) {
+    try {
+      const { data, error } = await supabase
+        .from('technicians')
+        .select('*')
+        .eq('id', cleanTechId)
+        .limit(1);
+      if (!error && Array.isArray(data) && data.length > 0) {
+        matchedRow = data[0] as SupabaseTechnicianRow;
+      }
+    } catch {
+      // Continue to phone lookup
+    }
+  }
+
+  // 3. Lookup by stored phone
+  if (!matchedRow && cleanPhone) {
+    matchedRow = await findSupabaseTechnician(supabase, cleanPhone);
+  }
+
+  if (!matchedRow || !matchedRow.id) {
+    return {
+      ok: false,
+      error: 'មិនមានគណនីជាងសកម្មដែលត្រូវគ្នាទេ (Technician record not found).',
+    };
+  }
+
+  const rowStatus = String(matchedRow.status ?? 'active').toLowerCase();
+  if (rowStatus !== 'active' && rowStatus !== 'approved') {
+    return {
+      ok: false,
+      approvalStatus:
+        rowStatus === 'pending' || rowStatus === 'rejected'
+          ? rowStatus
+          : 'rejected',
+      error:
+        rowStatus === 'pending'
+          ? 'គណនីរបស់អ្នកកំពុងរង់ចាំការអនុម័ត (Pending Admin Approval).'
+          : 'គណនីរបស់អ្នកមិនសកម្ម ឬ ត្រូវបានបិទ (Account is inactive or blocked).',
+    };
+  }
+
+  let resolvedTelegramId = extractTelegramIdString(matchedRow.telegram_id);
+  if (cleanTgId && resolvedTelegramId !== cleanTgId) {
+    const linked = await linkTelegramIdToTechnician(
+      supabase,
+      matchedRow.id,
+      cleanTgId
+    );
+    if (linked) {
+      resolvedTelegramId = linked;
+    }
+  }
+
+  return {
+    ok: true,
+    session: {
+      role: 'technician',
+      technicianId: matchedRow.id,
+      phone: matchedRow.phone || undefined,
+      telegramId: resolvedTelegramId,
+      email: matchedRow.email || undefined,
+      displayName:
+        matchedRow.display_name ||
+        matchedRow.name ||
+        matchedRow.username ||
+        matchedRow.phone ||
+        'Technician',
+    },
+  };
+}
+
+export async function verifyActiveSession(
+  session: AuthSession | null
+): Promise<AuthSession | null> {
+  if (!session) return null;
+  if (session.role !== 'technician') return session;
+
+  const supabase = createServerSupabaseClient();
+  if (!supabase) return session;
+
+  let row: SupabaseTechnicianRow | null = null;
+  if (session.technicianId && isUuidString(session.technicianId)) {
+    try {
+      const { data, error } = await supabase
+        .from('technicians')
+        .select('*')
+        .eq('id', session.technicianId)
+        .limit(1);
+      if (!error && Array.isArray(data) && data.length > 0) {
+        row = data[0] as SupabaseTechnicianRow;
+      }
+    } catch {
+      return session;
+    }
+  }
+
+  if (!row && session.phone) {
+    row = await findSupabaseTechnician(supabase, session.phone);
+  }
+
+  if (!row) {
+    // Do not invalidate synthetic fallback technicians if table check fails/unavailable
+    if (session.technicianId && !isUuidString(session.technicianId)) {
+      return session;
+    }
+    return null;
+  }
+
+  const rowStatus = String(row.status ?? 'active').toLowerCase();
+  if (rowStatus !== 'active' && rowStatus !== 'approved') {
+    return null;
+  }
+
+  return {
+    ...session,
+    technicianId: row.id ?? session.technicianId,
+    phone: row.phone || session.phone,
+    telegramId: extractTelegramIdString(row.telegram_id) ?? session.telegramId,
+    email: row.email || session.email,
+    displayName: row.display_name || row.name || session.displayName,
+  };
+}
+
+async function verifyTechnicianCredentialsCore(
   identifier: string,
   password: string
 ): Promise<CredentialVerifyResult> {

@@ -25,7 +25,7 @@ import ScanTab from '@/components/ScanTab';
 import TechHubTab from '@/components/TechHubTab';
 import ToastStack from '@/components/ToastStack';
 import { useAuth } from '@/hooks/useAuth';
-import { useTelegram } from '@/hooks/useTelegram';
+import { getTelegramUserId, useTelegram } from '@/hooks/useTelegram';
 import { getTierLabelKm } from '@/lib/clubData';
 import { formatPointsValue, sumPointsValue } from '@/lib/pointsUtils';
 import { scrollMainViewToTop } from '@/lib/scrollUtils';
@@ -76,6 +76,7 @@ import type {
 
 export default function ClubApp() {
   const {
+    telegramUserId,
     hapticImpact,
     hapticNotification,
     hapticSelection,
@@ -197,7 +198,7 @@ export default function ClubApp() {
     }
   }, []);
 
-  // Fetch live Supabase data on mount (auth state is resolved independently by useAuth)
+  // Fetch live Supabase data on mount and whenever authenticated user restores
   useEffect(() => {
     let isMounted = true;
 
@@ -211,7 +212,7 @@ export default function ClubApp() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [currentUser?.technicianId, currentUser?.role]);
 
   // Automatic Supabase Realtime subscription so Admin changes sync immediately to Telegram Mini App
   useEffect(() => {
@@ -255,10 +256,27 @@ export default function ClubApp() {
 
     const targetId = currentUser?.technicianId;
     const targetEmail = currentUser?.email?.trim().toLowerCase();
+    const targetPhoneDigits = currentUser?.phone
+      ? currentUser.phone.replace(/\D/g, '')
+      : '';
+    const targetTelegramId = currentUser?.telegramId?.trim();
     const targetName = currentUser?.displayName?.trim().toLowerCase();
 
     const found = clubState.technicians.find((t) => {
       if (targetId && (t.id === targetId || t.authUserId === targetId)) {
+        return true;
+      }
+      if (
+        targetTelegramId &&
+        t.telegramId &&
+        String(t.telegramId) === targetTelegramId
+      ) {
+        return true;
+      }
+      if (
+        targetPhoneDigits.length >= 8 &&
+        t.phone.replace(/\D/g, '') === targetPhoneDigits
+      ) {
         return true;
       }
       if (targetEmail && t.email && t.email.toLowerCase() === targetEmail) {
@@ -321,6 +339,7 @@ export default function ClubApp() {
       identifier,
       password,
       technicians: clubState.technicians,
+      telegramId: telegramUserId ?? getTelegramUserId(),
     });
     if (!res.success || !res.session) {
       hapticNotification('error');

@@ -23,6 +23,7 @@ import {
   UserPlus,
   XCircle,
 } from 'lucide-react';
+import { getTelegramUserId } from '@/hooks/useTelegram';
 import { supabase } from '@/lib/supabaseClient';
 import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import type { AuthSession, UserRegistrationRecord } from '@/types/club';
@@ -529,6 +530,7 @@ export default function RegisterAndSetPassword({
             identifier: setupIdentifier,
             email: record.email,
             password: newPassword,
+            telegramId: getTelegramUserId() ?? undefined,
           }),
         });
       } catch (networkErr) {

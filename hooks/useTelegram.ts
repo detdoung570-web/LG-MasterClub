@@ -8,8 +8,18 @@ interface TelegramHapticFeedback {
   selectionChanged: () => void;
 }
 
+interface TelegramWebAppUser {
+  id?: number | string;
+  first_name?: string;
+  last_name?: string;
+  username?: string;
+}
+
 interface TelegramWebAppInstance {
   initData: string;
+  initDataUnsafe?: {
+    user?: TelegramWebAppUser;
+  };
   version?: string;
   colorScheme?: 'light' | 'dark';
   isExpanded?: boolean;
@@ -81,9 +91,22 @@ function getServerWebApp(): TelegramWebAppInstance | null {
   return null;
 }
 
+export function extractTelegramUserId(
+  webApp: TelegramWebAppInstance | null | undefined
+): string | null {
+  const rawId = webApp?.initDataUnsafe?.user?.id;
+  if (rawId === undefined || rawId === null) return null;
+  const normalized = String(rawId).trim();
+  if (!normalized || normalized === '0') return null;
+  return normalized;
+}
+
+export function getTelegramUserId(): string | null {
+  return extractTelegramUserId(getClientWebApp());
+}
+
 /**
- * Telegram Mini App UI & hardware helpers (WebView expand, haptics, native QR popup).
- * Intentionally does NOT read initDataUnsafe.user or perform automatic authentication.
+ * Telegram Mini App UI & hardware helpers (WebView expand, haptics, native QR popup, user ID lookup).
  */
 export function useTelegram() {
   const webApp = useSyncExternalStore(
@@ -93,6 +116,7 @@ export function useTelegram() {
   );
 
   const isInTelegram = Boolean(webApp && webApp.initData);
+  const telegramUserId = extractTelegramUserId(webApp);
 
   useEffect(() => {
     if (!webApp) return;
@@ -178,6 +202,7 @@ export function useTelegram() {
   return {
     webApp,
     isInTelegram,
+    telegramUserId,
     hapticImpact,
     hapticNotification,
     hapticSelection,

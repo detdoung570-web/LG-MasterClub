@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { role, identifier, password } = body as Record<string, unknown>;
+  const { role, identifier, password, telegramId } = body as Record<string, unknown>;
 
   if (
     (role !== 'technician' && role !== 'admin') ||
@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
 
   const result =
     role === 'technician'
-      ? await verifyTechnicianCredentials(identifier, password)
+      ? await verifyTechnicianCredentials(identifier, password, telegramId)
       : await verifyAdminCredentials(identifier, password);
 
   if (!result.ok || !result.session) {

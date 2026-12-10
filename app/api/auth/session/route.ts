@@ -1,14 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  clearSessionCookie,
   getAuthConfigurationStatus,
   readSessionFromRequest,
+  verifyActiveSession,
 } from '@/lib/serverAuth';
 
 export async function GET(req: NextRequest) {
-  const session = readSessionFromRequest(req);
+  const rawSession = readSessionFromRequest(req);
+  const session = await verifyActiveSession(rawSession);
   const authStatus = getAuthConfigurationStatus();
 
-  return NextResponse.json(
+  const res = NextResponse.json(
     {
       session,
       authStatus,
@@ -20,4 +23,10 @@ export async function GET(req: NextRequest) {
       },
     }
   );
+
+  if (rawSession && !session) {
+    clearSessionCookie(res, req);
+  }
+
+  return res;
 }

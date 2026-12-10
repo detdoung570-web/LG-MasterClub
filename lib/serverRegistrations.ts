@@ -307,9 +307,7 @@ async function insertTechnicianRowResilient(
       if (telegramIdStep === 1) {
         delete payload.telegram_id;
       } else {
-        payload.telegram_id = -Math.floor(
-          (Date.now() % 1000000000) + Math.random() * 1000 + 1
-        );
+        payload.telegram_id = `-${Date.now().toString().slice(-8)}${Math.floor(10 + Math.random() * 89)}`;
       }
       continue;
     }
@@ -322,11 +320,9 @@ async function insertTechnicianRowResilient(
     if (
       lower.includes('null value in column') &&
       lower.includes('telegram_id') &&
-      !('telegram_id' in payload)
+      payload.telegram_id == null
     ) {
-      payload.telegram_id = -Math.floor(
-        (Date.now() % 1000000000) + Math.random() * 1000 + 1
-      );
+      payload.telegram_id = `-${Date.now().toString().slice(-8)}${Math.floor(10 + Math.random() * 89)}`;
       continue;
     }
 
@@ -536,7 +532,6 @@ export async function ensureTechnicianForRegistration(
       email: reg.email || null,
       department: reg.department || null,
       username: reg.telegramUsername || null,
-      telegram_id: 0,
       role_badge_km: 'ជាង',
       tier_name: 'Silver',
       tier_label_km: 'ជាងកម្រិតប្រាក់ · Silver',
@@ -888,7 +883,6 @@ export async function registerPendingUserOnServer(payload: {
         email: resolvedEmail,
         department: department ?? null,
         username: telegramUsername ?? null,
-        telegram_id: 0,
         role_badge_km: 'ជាង',
         tier_name: 'Silver',
         tier_label_km: 'ជាងកម្រិតប្រាក់ · Silver',
@@ -1427,6 +1421,7 @@ export async function completeSetPasswordOnServer(params: {
           session: {
             role: 'technician',
             technicianId: updatedRecord.technicianId ?? updatedRecord.id,
+            phone: updatedRecord.phone || undefined,
             email: cleanEmail,
             displayName: updatedRecord.fullName,
           },
@@ -1487,6 +1482,7 @@ export async function completeSetPasswordOnServer(params: {
       session: {
         role: 'technician',
         technicianId: updatedRecord.technicianId ?? updatedRecord.id,
+        phone: updatedRecord.phone || undefined,
         email: cleanEmail || undefined,
         displayName: updatedRecord.fullName,
       },
@@ -1509,6 +1505,7 @@ export async function completeSetPasswordOnServer(params: {
     session: {
       role: 'technician',
       technicianId: updatedRecord.technicianId ?? updatedRecord.id,
+      phone: updatedRecord.phone || undefined,
       email: cleanEmail || undefined,
       displayName: updatedRecord.fullName,
     },
