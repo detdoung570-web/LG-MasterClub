@@ -62,6 +62,11 @@ interface LoginFormProps {
   }) => Promise<{ success: boolean; error?: string }>;
 }
 
+type TechnicianAuthMode = 'login' | 'register' | 'status';
+
+const inputBaseClass =
+  'w-full min-h-[46px] rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-2 focus:ring-[#2b5278]/15 text-sm transition-colors';
+
 export default function LoginForm({
   authStatus,
   onTechnicianSubmit,
@@ -72,9 +77,7 @@ export default function LoginForm({
 }: LoginFormProps) {
   void onTechnicianRegister;
   const [roleTab, setRoleTab] = useState<AuthRole>('technician');
-  const [techAuthMode, setTechAuthMode] = useState<'login' | 'register'>(
-    'login'
-  );
+  const [techAuthMode, setTechAuthMode] = useState<TechnicianAuthMode>('login');
 
   // Technician Login State
   const [techIdentifier, setTechIdentifier] = useState('');
@@ -88,12 +91,10 @@ export default function LoginForm({
   const [regInitialIdentifier, setRegInitialIdentifier] = useState('');
   const [regInitialRecord, setRegInitialRecord] =
     useState<UserRegistrationRecord | null>(null);
-  const [regInitialMode, setRegInitialMode] = useState<'signup' | 'status'>(
-    'signup'
-  );
   const [pendingSetupIdentifier, setPendingSetupIdentifier] = useState<
     string | null
   >(null);
+  const [handoffVersion, setHandoffVersion] = useState(0);
 
   // Admin Login State
   const [adminEmail, setAdminEmail] = useState('');
@@ -160,13 +161,13 @@ export default function LoginForm({
         const rec = data.record;
 
         if (rec.status === 'approved' && !rec.passwordSet) {
-          // Automatically display the "Create Your Password" form directly in the app
+          // Automatically display the "Create Your Password" form directly inside the unified card
           setLoginLookupNotice(null);
           setErrorMessage(null);
           setRegInitialRecord(rec);
           setRegInitialIdentifier(rec.phone || rec.email || clean);
-          setRegInitialMode('status');
-          setTechAuthMode('register');
+          setHandoffVersion((v) => v + 1);
+          setTechAuthMode('status');
           return;
         }
 
@@ -195,7 +196,7 @@ export default function LoginForm({
           return;
         }
 
-        // Already approved & password set -> show standard Login screen
+        // Already approved & password set -> stay on standard Login screen
         if (rec.status === 'active' || rec.passwordSet) {
           if (isMountAutoCheck) {
             writePendingRegIdentifier(null);
@@ -241,8 +242,8 @@ export default function LoginForm({
           setErrorMessage(null);
           setRegInitialRecord(rec);
           setRegInitialIdentifier(rec.phone || rec.email || savedId);
-          setRegInitialMode('status');
-          setTechAuthMode('register');
+          setHandoffVersion((v) => v + 1);
+          setTechAuthMode('status');
         } else if (rec.status === 'pending') {
           setTechIdentifier(rec.phone || savedId);
           setLoginLookupNotice({
@@ -302,12 +303,27 @@ export default function LoginForm({
     setShowPassword(false);
   };
 
-  const handleTechModeSwitch = (mode: 'login' | 'register') => {
+  const handleTechModeSwitch = (
+    mode: TechnicianAuthMode,
+    prefillIdentifier?: string
+  ) => {
     setTechAuthMode(mode);
     if (mode === 'register') {
       setRegInitialRecord(null);
       setRegInitialIdentifier('');
-      setRegInitialMode('signup');
+      setHandoffVersion((v) => v + 1);
+    } else if (mode === 'status') {
+      const candidate =
+        prefillIdentifier?.trim() ||
+        techIdentifier.trim() ||
+        regInitialIdentifier.trim();
+      if (candidate) {
+        setRegInitialIdentifier(candidate);
+      }
+      if (prefillIdentifier) {
+        setRegInitialRecord(null);
+      }
+      setHandoffVersion((v) => v + 1);
     }
     setErrorMessage(null);
     setSuccessMessage(null);
@@ -361,12 +377,11 @@ export default function LoginForm({
 
     if (outcome.error) {
       if (outcome.approvalStatus === 'approved' && outcome.canSetPassword) {
-        // Automatically open the "Create Your Password" screen directly
         setPendingSetupIdentifier(outcome.email || techIdentifier.trim());
         setRegInitialRecord(null);
         setRegInitialIdentifier(techIdentifier.trim() || outcome.email || '');
-        setRegInitialMode('status');
-        setTechAuthMode('register');
+        setHandoffVersion((v) => v + 1);
+        setTechAuthMode('status');
         setErrorMessage(null);
         return;
       }
@@ -426,9 +441,27 @@ export default function LoginForm({
     );
   };
 
+  const sectionHeading =
+    roleTab === 'admin'
+      ? 'ចូលប្រើជាអ្នកគ្រប់គ្រង (Admin Login)'
+      : techAuthMode === 'register'
+        ? 'ចុះឈ្មោះជាងថ្មី (Technician Registration)'
+        : techAuthMode === 'status'
+          ? 'ស្ថានភាព & បង្កើតពាក្យសម្ងាត់ (Status & Password)'
+          : 'ចូលប្រើជាជាងបច្ចេកទេស (Technician Login)';
+
+  const sectionDescription =
+    roleTab === 'admin'
+      ? 'គ្រប់គ្រងប្រូម៉ូសិន ម៉ូដែល រង្វាន់ វីដេអូបង្រៀន និងគណនីជាងទាំងអស់'
+      : techAuthMode === 'register'
+        ? 'បំពេញព័ត៌មានជាងរបស់អ្នក ដើម្បីដាក់ស្នើការអនុម័តពី Admin'
+        : techAuthMode === 'status'
+          ? 'ពិនិត្យស្ថានភាពចុះឈ្មោះ ឬ បង្កើតពាក្យសម្ងាត់ថ្មីបន្ទាប់ពីអនុម័ត'
+          : 'ប្រើលេខទូរស័ព្ទ ឬ ឈ្មោះគណនី និងពាក្យសម្ងាត់ ដើម្បីចូលប្រើប្រាស់';
+
   return (
-    <div className="min-h-screen bg-[#f4f7fa] text-slate-900 flex flex-col items-center justify-center px-4 py-8">
-      <div className="w-full max-w-md space-y-6">
+    <div className="min-h-screen bg-[#f4f7fa] text-slate-900 flex flex-col items-center justify-center px-4 py-6 sm:py-10">
+      <div className="w-full max-w-[460px] space-y-5">
         {/* Brand Lockup */}
         <div className="text-center space-y-2.5">
           <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[#2b5278] shadow-md shadow-[#2b5278]/20">
@@ -439,14 +472,14 @@ export default function LoginForm({
               LG Master Installation Club
             </h1>
             <p className="mt-1 text-xs text-slate-600 font-medium">
-              GGear Partner Cambodia · Loyalty &amp; Technical Hub
+              GGEAR Partner Cambodia · Loyalty &amp; Technical Hub
             </p>
           </div>
         </div>
 
-        {/* Role-Based Login / Register Card */}
-        <div className="rounded-2xl bg-white border border-[#d5e0ec] p-5 shadow-xl shadow-[#2b5278]/10 space-y-5">
-          {/* Role Segmented Tabs */}
+        {/* Single Unified Card Container (Login + Register + Check Status & Password all inside) */}
+        <div className="rounded-2xl sm:rounded-3xl bg-white border border-[#d5e0ec] p-5 sm:p-6 shadow-xl shadow-[#2b5278]/10 space-y-5">
+          {/* Role Segmented Switcher */}
           <div
             role="tablist"
             aria-label="Login role selection"
@@ -458,7 +491,7 @@ export default function LoginForm({
               aria-selected={roleTab === 'technician'}
               onClick={() => handleTabSwitch('technician')}
               onDoubleClick={() => scrollMainViewToTop()}
-              className={`touch-manipulation min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+              className={`touch-manipulation min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                 roleTab === 'technician'
                   ? 'bg-[#2b5278] text-white shadow-xs'
                   : 'text-slate-700 hover:text-[#2b5278]'
@@ -474,7 +507,7 @@ export default function LoginForm({
               aria-selected={roleTab === 'admin'}
               onClick={() => handleTabSwitch('admin')}
               onDoubleClick={() => scrollMainViewToTop()}
-              className={`touch-manipulation min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+              className={`touch-manipulation min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                 roleTab === 'admin'
                   ? 'bg-[#2b5278] text-white shadow-xs'
                   : 'text-slate-700 hover:text-[#2b5278]'
@@ -485,62 +518,88 @@ export default function LoginForm({
             </button>
           </div>
 
-          {/* Role Heading + Technician Login/Register Toggle */}
-          <div className="space-y-3">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">
-                {roleTab === 'admin'
-                  ? 'ចូលប្រើជាអ្នកគ្រប់គ្រង (Admin Login)'
-                  : techAuthMode === 'register'
-                    ? 'ចុះឈ្មោះ និង បង្កើតពាក្យសម្ងាត់ (Register & Setup)'
-                    : 'ចូលប្រើជាជាងបច្ចេកទេស (Technician Login)'}
-              </h2>
-              <p className="text-xs text-slate-600 mt-0.5">
-                {roleTab === 'admin'
-                  ? 'គ្រប់គ្រងប្រូម៉ូសិន ម៉ូដែល រង្វាន់ វីដេអូបង្រៀន និងគណនីជាងទាំងអស់'
-                  : techAuthMode === 'register'
-                    ? 'បំពេញព័ត៌មានដើម្បីចុះឈ្មោះ ឬ ពិនិត្យស្ថានភាពអនុម័ត និងបង្កើតពាក្យសម្ងាត់'
-                    : 'ប្រើលេខទូរស័ព្ទ ឬ ឈ្មោះគណនី ដើម្បីចូលប្រើប្រាស់ ឬ បង្កើតពាក្យសម្ងាត់ថ្មីបន្ទាប់ពីអនុម័ត'}
-              </p>
-            </div>
+          {/* Technician Flow Switcher (Unified inside the card, single-line controls) */}
+          {roleTab === 'technician' && (
+            <div
+              role="tablist"
+              aria-label="Technician authentication mode"
+              className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={techAuthMode === 'login'}
+                onClick={() => handleTechModeSwitch('login')}
+                onDoubleClick={() => scrollMainViewToTop()}
+                className={`touch-manipulation min-h-[44px] px-2 py-2 rounded-lg text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+                  techAuthMode === 'login'
+                    ? 'bg-white text-[#2b5278] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Lock className="w-3.5 h-3.5 shrink-0" />
+                <span>ចូលប្រើ</span>
+              </button>
 
-            {roleTab === 'technician' && (
-              <div className="grid grid-cols-2 gap-2 pt-0.5">
-                <button
-                  type="button"
-                  onClick={() => handleTechModeSwitch('login')}
-                  onDoubleClick={() => scrollMainViewToTop()}
-                  className={`touch-manipulation min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-                    techAuthMode === 'login'
-                      ? 'bg-[#e8eff5] border-[#2b5278] text-[#2b5278]'
-                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  ចូលប្រើ (Login)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleTechModeSwitch('register')}
-                  onDoubleClick={() => scrollMainViewToTop()}
-                  className={`touch-manipulation min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold border inline-flex items-center justify-center gap-1.5 transition-colors ${
-                    techAuthMode === 'register'
-                      ? 'bg-[#e8eff5] border-[#2b5278] text-[#2b5278]'
-                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>ចុះឈ្មោះជាងថ្មី</span>
-                </button>
-              </div>
-            )}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={techAuthMode === 'register'}
+                onClick={() => handleTechModeSwitch('register')}
+                onDoubleClick={() => scrollMainViewToTop()}
+                className={`touch-manipulation min-h-[44px] px-2 py-2 rounded-lg text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+                  techAuthMode === 'register'
+                    ? 'bg-white text-[#2b5278] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <UserPlus className="w-3.5 h-3.5 shrink-0" />
+                <span>ចុះឈ្មោះថ្មី</span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={techAuthMode === 'status'}
+                onClick={() => handleTechModeSwitch('status')}
+                onDoubleClick={() => scrollMainViewToTop()}
+                className={`touch-manipulation min-h-[44px] px-2 py-2 rounded-lg text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+                  techAuthMode === 'status'
+                    ? 'bg-white text-[#2b5278] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                <span>ស្ថានភាព</span>
+              </button>
+            </div>
+          )}
+
+          {/* Active Section Heading */}
+          <div className="space-y-1">
+            <h2 className="text-sm font-bold text-slate-900">
+              {sectionHeading}
+            </h2>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              {sectionDescription}
+            </p>
           </div>
 
-          {/* TECHNICIAN REGISTRATION & DIRECT CREATE PASSWORD FLOW */}
-          {roleTab === 'technician' && techAuthMode === 'register' ? (
+          {/* TECHNICIAN REGISTRATION OR STATUS/PASSWORD FLOW (Inside Unified Card) */}
+          {roleTab === 'technician' && techAuthMode !== 'login' ? (
             <RegisterAndSetPassword
+              key={handoffVersion}
               initialIdentifier={regInitialIdentifier}
               initialRecord={regInitialRecord}
-              initialMode={regInitialMode}
+              controlledMode={
+                techAuthMode === 'register' ? 'signup' : 'status'
+              }
+              hideModeSwitcher
+              onModeChange={(mode) => {
+                setTechAuthMode(mode === 'signup' ? 'register' : 'status');
+                setErrorMessage(null);
+                setSuccessMessage(null);
+              }}
               onAuthSuccess={(session, token) => {
                 writePendingRegIdentifier(null);
                 onRegistrationAuthSuccess?.(session, token);
@@ -585,7 +644,7 @@ export default function LoginForm({
                         placeholder="012 882 419 ឬ sokha_aircon"
                         autoComplete="username"
                         required
-                        className="w-full min-h-[46px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-10 pr-3.5 text-sm transition-colors"
+                        className={`${inputBaseClass} pl-10 pr-3.5`}
                       />
                     </div>
                   </div>
@@ -594,20 +653,37 @@ export default function LoginForm({
                   {loginLookupNotice && (
                     <div
                       role="status"
-                      className={`rounded-xl border px-3 py-2.5 text-xs flex items-start gap-2 ${
+                      className={`rounded-xl border px-3.5 py-2.5 text-xs space-y-2 ${
                         loginLookupNotice.status === 'pending'
-                          ? 'bg-amber-50 border-amber-300 text-amber-900'
-                          : 'bg-rose-50 border-rose-200 text-rose-800'
+                          ? 'bg-amber-50/90 border-amber-200 text-amber-900'
+                          : 'bg-rose-50/90 border-rose-200 text-rose-800'
                       }`}
                     >
-                      <Clock
-                        className={`w-4 h-4 shrink-0 mt-0.5 ${
-                          loginLookupNotice.status === 'pending'
-                            ? 'text-amber-700'
-                            : 'text-rose-600'
-                        }`}
-                      />
-                      <span>{loginLookupNotice.message}</span>
+                      <div className="flex items-start gap-2">
+                        <Clock
+                          className={`w-4 h-4 shrink-0 mt-0.5 ${
+                            loginLookupNotice.status === 'pending'
+                              ? 'text-amber-700'
+                              : 'text-rose-600'
+                          }`}
+                        />
+                        <span className="leading-relaxed">
+                          {loginLookupNotice.message}
+                        </span>
+                      </div>
+                      {loginLookupNotice.status === 'pending' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleTechModeSwitch('status', techIdentifier)
+                          }
+                          onDoubleClick={() => scrollMainViewToTop()}
+                          className="touch-manipulation min-h-[40px] px-3 py-1.5 rounded-lg bg-white border border-amber-200 hover:bg-amber-100/60 text-amber-900 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                        >
+                          <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                          <span>ពិនិត្យស្ថានភាពលម្អិត (Check Status)</span>
+                        </button>
+                      )}
                     </div>
                   )}
 
@@ -628,7 +704,7 @@ export default function LoginForm({
                         placeholder="••••••••"
                         autoComplete="current-password"
                         required
-                        className="w-full min-h-[46px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-10 pr-11 text-sm transition-colors"
+                        className={`${inputBaseClass} pl-10 pr-12`}
                       />
                       <button
                         type="button"
@@ -637,7 +713,7 @@ export default function LoginForm({
                         aria-label={
                           showPassword ? 'Hide password' : 'Show password'
                         }
-                        className="touch-manipulation absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-[#2b5278] transition-colors"
+                        className="touch-manipulation absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-[#2b5278] transition-colors"
                       >
                         {showPassword ? (
                           <EyeOff className="w-4 h-4" />
@@ -669,7 +745,7 @@ export default function LoginForm({
                         }
                         autoComplete="username"
                         required
-                        className="w-full min-h-[46px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-10 pr-3.5 text-sm transition-colors"
+                        className={`${inputBaseClass} pl-10 pr-3.5`}
                       />
                     </div>
                   </div>
@@ -691,7 +767,7 @@ export default function LoginForm({
                         placeholder="••••••••"
                         autoComplete="current-password"
                         required
-                        className="w-full min-h-[46px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-10 pr-11 text-sm transition-colors"
+                        className={`${inputBaseClass} pl-10 pr-12`}
                       />
                       <button
                         type="button"
@@ -700,7 +776,7 @@ export default function LoginForm({
                         aria-label={
                           showPassword ? 'Hide password' : 'Show password'
                         }
-                        className="touch-manipulation absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-[#2b5278] transition-colors"
+                        className="touch-manipulation absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-[#2b5278] transition-colors"
                       >
                         {showPassword ? (
                           <EyeOff className="w-4 h-4" />
@@ -716,26 +792,22 @@ export default function LoginForm({
               {errorMessage && (
                 <div
                   role="alert"
-                  className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2.5 text-xs text-rose-800 space-y-2"
+                  className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-800 space-y-2"
                 >
                   <div className="flex items-start gap-2">
                     <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                    <span>{errorMessage}</span>
+                    <span className="leading-relaxed">{errorMessage}</span>
                   </div>
                   {pendingSetupIdentifier && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setRegInitialRecord(null);
-                        setRegInitialIdentifier(pendingSetupIdentifier);
-                        setRegInitialMode('status');
-                        setTechAuthMode('register');
-                        setErrorMessage(null);
-                      }}
+                      onClick={() =>
+                        handleTechModeSwitch('status', pendingSetupIdentifier)
+                      }
                       onDoubleClick={() => scrollMainViewToTop()}
-                      className="touch-manipulation w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                      className="touch-manipulation w-full min-h-[44px] px-3 py-2 rounded-lg bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
                     >
-                      <KeyRound className="w-3.5 h-3.5" />
+                      <KeyRound className="w-3.5 h-3.5 shrink-0" />
                       <span>បង្កើតពាក្យសម្ងាត់ថ្មី (Create Password)</span>
                     </button>
                   )}
@@ -745,10 +817,10 @@ export default function LoginForm({
               {successMessage && (
                 <div
                   role="status"
-                  className="flex items-start gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5 text-xs text-emerald-800"
+                  className="flex items-start gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-800"
                 >
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>{successMessage}</span>
+                  <span className="leading-relaxed">{successMessage}</span>
                 </div>
               )}
 
@@ -760,6 +832,23 @@ export default function LoginForm({
               >
                 {isSubmitting ? 'កំពុងផ្ទៀងផ្ទាត់...' : 'ចូលប្រើប្រាស់ / Login'}
               </button>
+
+              {/* Secondary action inside card to open Status & Password setup */}
+              {roleTab === 'technician' && (
+                <div className="pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleTechModeSwitch('status', techIdentifier)
+                    }
+                    onDoubleClick={() => scrollMainViewToTop()}
+                    className="touch-manipulation w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-slate-50 hover:bg-[#e8eff5]/70 border border-[#d5e0ec] text-[#2b5278] text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                    <span>ស្ថានភាព &amp; បង្កើតពាក្យសម្ងាត់</span>
+                  </button>
+                </div>
+              )}
             </form>
           )}
 
@@ -792,7 +881,7 @@ export default function LoginForm({
                     value={setupAdminEmail}
                     onChange={(e) => setSetupAdminEmail(e.target.value)}
                     required
-                    className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 text-xs"
+                    className="w-full min-h-[44px] rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-2 focus:ring-[#2b5278]/15 px-3.5 text-xs"
                   />
                 </div>
               )}
@@ -812,7 +901,7 @@ export default function LoginForm({
                   placeholder="••••••••"
                   minLength={8}
                   required
-                  className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 text-xs"
+                  className="w-full min-h-[44px] rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-2 focus:ring-[#2b5278]/15 px-3.5 text-xs"
                 />
               </div>
 
@@ -831,7 +920,7 @@ export default function LoginForm({
                   placeholder="••••••••"
                   minLength={8}
                   required
-                  className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 text-xs"
+                  className="w-full min-h-[44px] rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-2 focus:ring-[#2b5278]/15 px-3.5 text-xs"
                 />
               </div>
 
@@ -839,7 +928,7 @@ export default function LoginForm({
                 type="submit"
                 disabled={isSavingSetup}
                 onDoubleClick={() => scrollMainViewToTop()}
-                className="touch-manipulation w-full min-h-[42px] px-3 py-2 rounded-xl bg-[#2b5278] hover:bg-[#224261] text-xs font-bold text-white transition-colors disabled:opacity-60"
+                className="touch-manipulation w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#2b5278] hover:bg-[#224261] text-xs font-bold text-white transition-colors disabled:opacity-60"
               >
                 {isSavingSetup
                   ? 'កំពុងរក្សាទុក...'
