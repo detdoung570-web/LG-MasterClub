@@ -480,21 +480,23 @@ export default function ClubApp() {
     await refreshLiveData();
 
     const creditedPts =
-      result.record.totalPoints ||
+      result.record.totalPoints ??
       sumPointsValue(payload.basePoints, payload.bonusPoints);
+    const resolvedNewBalance =
+      result.newBalance ?? sumPointsValue(activeTechnician.points, creditedPts);
 
     pushToast(
       'success',
       `បានបញ្ចូលពិន្ទុ +${formatPointsValue(creditedPts)} Pts!`,
       `${result.record.serialNumber} • ពិន្ទុសរុប ${formatPointsValue(
-        result.newBalance ?? activeTechnician.points + creditedPts
+        resolvedNewBalance
       )} Pts`
     );
 
     return {
       success: true,
       record: result.record,
-      newBalance: result.newBalance ?? activeTechnician.points + creditedPts,
+      newBalance: resolvedNewBalance,
     };
   };
 

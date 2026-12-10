@@ -100,6 +100,7 @@ export interface ProductSerialRecord {
   modelCode: string;
   modelName?: string;
   status?: string;
+  isClaimed?: boolean;
   createdAt?: string;
 }
 

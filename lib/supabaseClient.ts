@@ -200,13 +200,20 @@ function mapProductSerialRow(
   const modelName =
     strVal(row, 'model_name', 'name') || matchedModel?.name || undefined;
 
+  const rawStatus = strVal(row, 'status').toLowerCase().trim();
+  const isClaimed =
+    typeof row.is_claimed === 'boolean'
+      ? row.is_claimed
+      : rawStatus === 'claimed';
+
   return {
     id: String(row.id ?? ''),
     serialNumber: strVal(row, 'serial_number', 'serial').toUpperCase(),
     modelId,
     modelCode,
     modelName,
-    status: strVal(row, 'status') || 'available',
+    status: rawStatus || (isClaimed ? 'claimed' : 'available'),
+    isClaimed,
     createdAt: strVal(row, 'created_at') || undefined,
   };
 }
@@ -1017,11 +1024,19 @@ export async function uploadVerificationPhotoToSupabase(
       .replace(/[^A-Z0-9_-]/g, '') || 'SERIAL';
   const timestamp = Date.now();
   const kindSuffix = options.kind === 'serial' ? '_serial' : '';
-  const storagePath = `${safeTechId}/${safeSerial}_${timestamp}${kindSuffix}.jpg`;
+  const ext =
+    file.type === 'image/png'
+      ? 'png'
+      : file.type === 'image/webp'
+        ? 'webp'
+        : 'jpg';
+  const storagePath = `${safeTechId}/${safeSerial}_${timestamp}${kindSuffix}.${ext}`;
 
   let lastErrorMessage = 'Unknown storage error';
+  const attemptedBuckets: string[] = [];
 
   for (const bucket of VERIFICATION_PHOTO_BUCKETS) {
+    attemptedBuckets.push(bucket);
     const { error: uploadError } = await supabase.storage
       .from(bucket)
       .upload(storagePath, file, {
@@ -1042,12 +1057,14 @@ export async function uploadVerificationPhotoToSupabase(
       (msgLower.includes('not found') || msgLower.includes('does not exist'));
 
     if (!isMissingBucket) {
-      break;
+      throw new Error(
+        `[Storage Upload -> bucket "${bucket}" / path "${storagePath}"] មិនអាច Upload រូបភាពបានទេ (${lastErrorMessage}) — សូមពិនិត្យ Storage RLS/policies លើ bucket "${bucket}"។`
+      );
     }
   }
 
   throw new Error(
-    `មិនអាច Upload រូបភាពបានទេ (${lastErrorMessage}) — សូមពិនិត្យ Supabase Storage bucket។`
+    `[Storage Upload -> buckets "${attemptedBuckets.join(', ')}" / path "${storagePath}"] មិនអាច Upload រូបភាពបានទេ (${lastErrorMessage}) — សូមបង្កើត public bucket "cleaning-references" ក្នុង Supabase Storage។`
   );
 }
 
@@ -1193,7 +1210,10 @@ export async function claimSerialNumber(
     .limit(1);
 
   if (dupErr) {
-    return { success: false, error: `Supabase error: ${dupErr.message}` };
+    return {
+      success: false,
+      error: `[DB Read -> installations] Supabase error: ${dupErr.message}`,
+    };
   }
   if (existingRows && existingRows.length > 0) {
     return {
@@ -1202,11 +1222,36 @@ export async function claimSerialNumber(
     };
   }
 
+  // Duplicate guard #2: check product_serials claimed flag/status if present
+  const { data: psExistingRows, error: psCheckErr } = await supabase
+    .from('product_serials')
+    .select('*')
+    .eq('serial_number', normalizedSerial)
+    .limit(1);
+
+  if (psCheckErr && !isMissingRelationError(psCheckErr)) {
+    return {
+      success: false,
+      error: `[DB Read -> product_serials] Supabase error: ${psCheckErr.message}`,
+    };
+  }
+  if (psExistingRows && psExistingRows.length > 0) {
+    const psRow = psExistingRows[0] as DbRow;
+    const psStatus = strVal(psRow, 'status').toLowerCase().trim();
+    if (psRow.is_claimed === true || psStatus === 'claimed') {
+      return {
+        success: false,
+        error: `លេខស៊េរី ${normalizedSerial} ត្រូវបានស្កេនរួចហើយ! (Serial already claimed in product_serials).`,
+      };
+    }
+  }
+
   const tech = state.technicians.find((t) => t.id === payload.technicianId);
   if (!tech) {
     return {
       success: false,
-      error: 'រកមិនឃើញគណនីជាងក្នុង Supabase ទេ (Technician not found).',
+      error:
+        '[DB Lookup -> technicians] រកមិនឃើញគណនីជាងក្នុង Supabase ទេ (Technician not found).',
     };
   }
 
@@ -1285,32 +1330,108 @@ export async function claimSerialNumber(
   }
 
   if (insertErr || !insertedRow) {
+    const errMsg = insertErr?.message ?? 'Unknown error';
+    if (errMsg.toLowerCase().includes('invalid input syntax for type integer')) {
+      return {
+        success: false,
+        error:
+          '[DB Write -> installations] Database schema still uses INTEGER for point columns. Run the decimal NUMERIC(10, 2) migration before saving fractional points (e.g. 0.5).',
+      };
+    }
     return {
       success: false,
-      error: `មិនអាចរក្សាទុកលេខស៊េរីទៅ Supabase បានទេ: ${insertErr?.message ?? 'Unknown error'}`,
+      error: `[DB Write -> installations] មិនអាចរក្សាទុកលេខស៊េរីទៅ Supabase បានទេ: ${errMsg}`,
     };
   }
 
-  // Duplicate guard #2: mark the product_serials row claimed atomically
-  try {
-    await supabase
+  // Mark the product_serials row claimed (handles schemas with or without `is_claimed`)
+  if (psExistingRows && psExistingRows.length > 0) {
+    const nowIso = new Date().toISOString();
+    const fullSerialPatch: Record<string, unknown> = {
+      is_claimed: true,
+      claimed_by: tech.id,
+      claimed_at: nowIso,
+      status: 'claimed',
+    };
+
+    let { error: psUpdateErr } = await supabase
       .from('product_serials')
-      .update({
-        is_claimed: true,
-        claimed_by: tech.id,
-        claimed_at: new Date().toISOString(),
-        status: 'claimed',
-      })
-      .eq('serial_number', normalizedSerial)
-      .eq('is_claimed', false);
-  } catch {
-    // product_serials row may not exist for manually-added serials — non-fatal
+      .update(fullSerialPatch)
+      .eq('serial_number', normalizedSerial);
+
+    if (psUpdateErr) {
+      const psErrLower = psUpdateErr.message.toLowerCase();
+      const missingSerialCol =
+        psErrLower.includes('is_claimed') ||
+        psErrLower.includes('claimed_by') ||
+        psErrLower.includes('claimed_at') ||
+        psErrLower.includes('status');
+
+      if (missingSerialCol) {
+        const fallbackSerialPatch: Record<string, unknown> = {};
+        if (!psErrLower.includes('is_claimed')) {
+          fallbackSerialPatch.is_claimed = true;
+        }
+        if (!psErrLower.includes('claimed_by')) {
+          fallbackSerialPatch.claimed_by = tech.id;
+        }
+        if (!psErrLower.includes('claimed_at')) {
+          fallbackSerialPatch.claimed_at = nowIso;
+        }
+        if (!psErrLower.includes('status')) {
+          fallbackSerialPatch.status = 'claimed';
+        }
+        if (Object.keys(fallbackSerialPatch).length > 0) {
+          const psRetry = await supabase
+            .from('product_serials')
+            .update(fallbackSerialPatch)
+            .eq('serial_number', normalizedSerial);
+          psUpdateErr = psRetry.error;
+        } else {
+          psUpdateErr = null;
+        }
+      }
+    }
+
+    if (psUpdateErr && !isMissingRelationError(psUpdateErr)) {
+      return {
+        success: false,
+        error: `[DB Write -> product_serials] មិនអាចកត់ត្រាស្ថានភាពលេខស៊េរីបានទេ: ${psUpdateErr.message}`,
+      };
+    }
   }
 
-  // Credit points IMMEDIATELY — no approval step, decimal-safe
+  // Credit points IMMEDIATELY using live technician row — no approval step, decimal-safe
+  const { data: liveTechRow, error: techReadErr } = await supabase
+    .from('technicians')
+    .select('points, total_installations')
+    .eq('id', tech.id)
+    .maybeSingle();
+
+  if (techReadErr) {
+    return {
+      success: false,
+      error: `[DB Read -> technicians] មិនអាចអានពិន្ទុបច្ចុប្បន្នបានទេ: ${techReadErr.message}`,
+    };
+  }
+
+  const currentPoints = liveTechRow
+    ? parsePointsValue((liveTechRow as DbRow).points, tech.points)
+    : parsePointsValue(tech.points, 0);
+  const currentInstallCount = liveTechRow
+    ? Math.max(
+        0,
+        Math.trunc(
+          Number((liveTechRow as DbRow).total_installations) ||
+            tech.totalInstallations ||
+            0
+        )
+      )
+    : tech.totalInstallations;
+
   const totalEarned = combinedPts;
-  const nextPoints = sumPointsValue(tech.points, totalEarned);
-  const nextInstallCount = tech.totalInstallations + 1;
+  const nextPoints = sumPointsValue(currentPoints, totalEarned);
+  const nextInstallCount = currentInstallCount + 1;
 
   const { error: techErr } = await supabase
     .from('technicians')
@@ -1321,9 +1442,16 @@ export async function claimSerialNumber(
     .eq('id', tech.id);
 
   if (techErr) {
+    if (techErr.message.toLowerCase().includes('invalid input syntax for type integer')) {
+      return {
+        success: false,
+        error:
+          '[DB Write -> technicians] Database schema still uses INTEGER for technicians.points. Run the decimal NUMERIC(12, 2) migration before crediting fractional points (e.g. 0.5).',
+      };
+    }
     return {
       success: false,
-      error: `បានកត់ត្រាលេខស៊េរី ប៉ុន្តែមិនអាចបូកពិន្ទុបានទេ: ${techErr.message}`,
+      error: `[DB Write -> technicians] បានកត់ត្រាលេខស៊េរី ប៉ុន្តែមិនអាចបូកពិន្ទុបានទេ: ${techErr.message}`,
     };
   }
 

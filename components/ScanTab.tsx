@@ -388,10 +388,17 @@ export default function ScanTab({
 
   const isDuplicateSerial = useMemo(() => {
     if (!normalizedSerial) return false;
+    if (
+      matchedProductSerial &&
+      (matchedProductSerial.isClaimed ||
+        matchedProductSerial.status?.toLowerCase().trim() === 'claimed')
+    ) {
+      return true;
+    }
     return existingSerials.some(
       (s) => s.trim().toUpperCase() === normalizedSerial
     );
-  }, [normalizedSerial, existingSerials]);
+  }, [normalizedSerial, existingSerials, matchedProductSerial]);
 
   const isFormatValid = useMemo(
     () => isValidSerialFormat(normalizedSerial),
@@ -524,14 +531,23 @@ export default function ScanTab({
       setErrorMessage(null);
       setCameraError(null);
 
-      const isAlreadyClaimed = existingSerials.some(
-        (s) => s.trim().toUpperCase() === parsedSerial
+      const matchedSerialRow = productSerials.find(
+        (ps) => ps.serialNumber.trim().toUpperCase() === parsedSerial
       );
+      const isAlreadyClaimed =
+        Boolean(
+          matchedSerialRow &&
+            (matchedSerialRow.isClaimed ||
+              matchedSerialRow.status?.toLowerCase().trim() === 'claimed')
+        ) ||
+        existingSerials.some(
+          (s) => s.trim().toUpperCase() === parsedSerial
+        );
       if (isValidSerialFormat(parsedSerial) && !isAlreadyClaimed) {
         advanceToStep2();
       }
     },
-    [existingSerials, advanceToStep2]
+    [existingSerials, productSerials, advanceToStep2]
   );
 
   const getOcrWorker = useCallback(async () => {
