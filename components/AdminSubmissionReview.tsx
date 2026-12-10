@@ -16,6 +16,8 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { formatPointsValue, sumPointsValue } from '@/lib/pointsUtils';
+import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import type { MutationResult } from '@/lib/supabaseClient';
 import type {
   InstallationRecord,
@@ -122,10 +124,11 @@ export default function AdminSubmissionReview({
       return;
     }
 
-    const credited = item.pendingPoints ?? 150;
+    const credited =
+      item.pendingPoints ?? sumPointsValue(item.basePoints, item.bonusPoints);
     setActionAlert({
       type: 'success',
-      message: `បានអនុម័ត ${item.serialNumber} និងបន្ថែម +${credited} pts ជូន ${item.technicianName} រួចរាល់!`,
+      message: `បានអនុម័ត ${item.serialNumber} និងបន្ថែម +${formatPointsValue(credited)} pts ជូន ${item.technicianName} រួចរាល់!`,
     });
     if (inspectItem?.id === item.id) {
       setInspectItem(null);
@@ -186,7 +189,7 @@ export default function AdminSubmissionReview({
               ផ្ទៀងផ្ទាត់រូបភាព &amp; សំណើទាមទារពិន្ទុ (Submission Verification)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              ពិនិត្យរូបភាពកន្លែងលាងម៉ាស៊ីនត្រជាក់ និងលេខស៊េរី មុននឹងអនុម័តពិន្ទុ (+150 pts)
+              ពិនិត្យរូបភាពកន្លែងលាងម៉ាស៊ីនត្រជាក់ និងលេខស៊េរី មុននឹងអនុម័តពិន្ទុ
             </p>
           </div>
 
@@ -258,11 +261,17 @@ export default function AdminSubmissionReview({
               const isRejected = item.status === 'rejected';
               const isPending = item.status === 'pending';
               const isBusy = processingId === item.id;
+              const fallbackCombined = sumPointsValue(
+                item.basePoints,
+                item.bonusPoints
+              );
               const pointsValue = isRejected
                 ? 0
                 : isSuccessed
-                  ? item.totalPoints || item.pendingPoints || 150
-                  : item.pendingPoints || 150;
+                  ? item.totalPoints > 0
+                    ? item.totalPoints
+                    : item.pendingPoints ?? fallbackCombined
+                  : item.pendingPoints ?? fallbackCombined;
 
               return (
                 <div
@@ -357,8 +366,8 @@ export default function AdminSubmissionReview({
                         {isRejected
                           ? '0 pts awarded'
                           : isSuccessed
-                            ? `+${pointsValue} pts credited`
-                            : `+${pointsValue} pts pending approval`}
+                            ? `+${formatPointsValue(pointsValue)} pts credited`
+                            : `+${formatPointsValue(pointsValue)} pts pending approval`}
                       </p>
 
                       {isRejected && item.rejectionReason && (
@@ -392,14 +401,15 @@ export default function AdminSubmissionReview({
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleApprove(item)}
-                          className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                          onDoubleClick={() => scrollMainViewToTop()}
+                          className="touch-manipulation min-h-[36px] px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
                         >
                           {isBusy ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
                           ) : (
                             <CheckCircle2 className="w-3.5 h-3.5" />
                           )}
-                          <span>Approve (+{item.pendingPoints ?? 150} pts)</span>
+                          <span>Approve (+{formatPointsValue(pointsValue)} pts)</span>
                         </button>
 
                         <button
@@ -562,7 +572,15 @@ export default function AdminSubmissionReview({
                       <CheckCircle2 className="w-4 h-4" />
                     )}
                     <span>
-                      Approve &amp; Credit +{inspectItem.pendingPoints ?? 150} pts
+                      Approve &amp; Credit +
+                      {formatPointsValue(
+                        inspectItem.pendingPoints ??
+                          sumPointsValue(
+                            inspectItem.basePoints,
+                            inspectItem.bonusPoints
+                          )
+                      )}{' '}
+                      pts
                     </span>
                   </button>
                 </div>

@@ -38,6 +38,7 @@ import {
 import Image from 'next/image';
 import AdminSubmissionReview from '@/components/AdminSubmissionReview';
 import AdminUserApprovals from '@/components/AdminUserApprovals';
+import { formatPointsValue, parsePointsValue } from '@/lib/pointsUtils';
 import {
   parseRacSerialSpreadsheet,
   type ParsedSpreadsheetResult,
@@ -534,8 +535,8 @@ export default function AdminDashboard({
     const cleanName = modelName.trim();
     if (!cleanCode || !cleanName) return;
 
-    const basePoints = Math.max(0, Math.min(10000, Number(modelBasePts) || 0));
-    const bonusPoints = Math.max(0, Math.min(10000, Number(modelBonusPts) || 0));
+    const basePoints = parsePointsValue(modelBasePts, 0);
+    const bonusPoints = parsePointsValue(modelBonusPts, 0);
 
     setIsSavingModel(true);
     const res = await onUpsertRacModel({
@@ -923,7 +924,7 @@ export default function AdminDashboard({
       phone: cleanPhone,
       username: newTechUsername.trim() || undefined,
       tierName: newTechTier,
-      initialPoints: Math.max(0, Number(newTechPoints) || 0),
+      initialPoints: parsePointsValue(newTechPoints, 0),
     });
     setIsCreatingTech(false);
 
@@ -1574,7 +1575,7 @@ export default function AdminDashboard({
                                         {m.series || '—'}
                                       </td>
                                       <td className="py-2 px-3 font-mono tabular-nums text-slate-800">
-                                        {m.basePoints} / +{m.bonusPoints}
+                                        {formatPointsValue(m.basePoints)} / +{formatPointsValue(m.bonusPoints)}
                                       </td>
                                       <td className="py-2 px-3">
                                         {m.isExistingModel ? (
@@ -1897,6 +1898,8 @@ export default function AdminDashboard({
                         </label>
                         <input
                           type="number"
+                          step="any"
+                          min="0"
                           value={modelBasePts}
                           onChange={(e) => setModelBasePts(e.target.value)}
                           className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs font-mono tabular-nums text-slate-900"
@@ -1908,6 +1911,8 @@ export default function AdminDashboard({
                         </label>
                         <input
                           type="number"
+                          step="any"
+                          min="0"
                           value={modelBonusPts}
                           onChange={(e) => setModelBonusPts(e.target.value)}
                           className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs font-mono tabular-nums text-slate-900"
@@ -1974,7 +1979,7 @@ export default function AdminDashboard({
                                 </span>
                               </p>
                               <p className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
-                                {m.series} ({m.capacity}) • Base {m.basePoints} + Bonus {m.bonusPoints} Pts • Prefix:{' '}
+                                {m.series} ({m.capacity}) • Base {formatPointsValue(m.basePoints)} + Bonus {formatPointsValue(m.bonusPoints)} Pts • Prefix:{' '}
                                 {m.serialPrefix}
                               </p>
                             </div>
@@ -2221,7 +2226,7 @@ export default function AdminDashboard({
                             <span className="text-[#2b5278]">({inst.modelCode})</span>
                           </p>
                           <p className="text-[11px] text-slate-500 mt-0.5">
-                            ជាង៖ {inst.technicianName} • {inst.installedAt} • +{inst.totalPoints} Pts
+                            ជាង៖ {inst.technicianName} • {inst.installedAt} • +{formatPointsValue(inst.totalPoints)} Pts
                           </p>
                         </div>
 
@@ -2956,6 +2961,8 @@ export default function AdminDashboard({
                           </select>
                           <input
                             type="number"
+                            step="any"
+                            min="0"
                             value={newTechPoints}
                             onChange={(e) => setNewTechPoints(e.target.value)}
                             placeholder="ពិន្ទុដំបូង"
@@ -3005,6 +3012,8 @@ export default function AdminDashboard({
                           <div className="flex items-center gap-2 shrink-0">
                             <input
                               type="number"
+                              step="any"
+                              min="0"
                               value={draftPts}
                               onChange={(e) =>
                                 setPointsDrafts((prev) => ({
@@ -3018,10 +3027,11 @@ export default function AdminDashboard({
                               type="button"
                               onClick={() =>
                                 void onUpdateTechnician(tech.id, {
-                                  points: Math.max(0, Number(draftPts) || 0),
+                                  points: parsePointsValue(draftPts, 0),
                                 })
                               }
-                              className="min-h-[36px] px-3 py-1 rounded-xl bg-[#e8eff5] hover:bg-[#dce6f0] border border-[#b8c7d9] text-xs font-bold text-[#2b5278]"
+                              onDoubleClick={() => scrollMainViewToTop()}
+                              className="touch-manipulation min-h-[36px] px-3 py-1 rounded-xl bg-[#e8eff5] hover:bg-[#dce6f0] border border-[#b8c7d9] text-xs font-bold text-[#2b5278]"
                             >
                               Save Pts
                             </button>

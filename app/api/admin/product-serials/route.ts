@@ -5,6 +5,7 @@ import {
   readSessionFromRequest,
   verifyCsrfOrigin,
 } from '@/lib/serverAuth';
+import { parsePointsValue } from '@/lib/pointsUtils';
 import type { ParsedModelSeed } from '@/lib/racSerialImport';
 import type { ProductSerialRecord, RacModel } from '@/types/club';
 
@@ -33,7 +34,7 @@ function numVal(row: DbRow, fallback: number, ...keys: string[]): number {
 }
 
 function mapRacModelRow(row: DbRow): RacModel {
-  const basePoints = numVal(row, 150, 'base_points', 'basePoints');
+  const basePoints = numVal(row, 0, 'base_points', 'basePoints');
   const bonusPoints = numVal(row, 0, 'bonus_points', 'bonusPoints');
   const code = strVal(row, 'code', 'model_code').trim().toUpperCase();
   const displayName = strVal(row, 'display_name', 'displayName') || undefined;
@@ -639,18 +640,12 @@ export async function POST(req: NextRequest) {
 
         const basePoints =
           seed.hasExplicitBasePoints || !existing
-            ? Math.max(
-                0,
-                Math.min(10000, Math.round(Number(seed.basePoints ?? 150)))
-              )
+            ? parsePointsValue(seed.basePoints, 0)
             : existing.basePoints;
 
         const bonusPoints =
           seed.hasExplicitBonusPoints || !existing
-            ? Math.max(
-                0,
-                Math.min(10000, Math.round(Number(seed.bonusPoints ?? 0)))
-              )
+            ? parsePointsValue(seed.bonusPoints, 0)
             : existing.bonusPoints;
 
         const resolvedName =

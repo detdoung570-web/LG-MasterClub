@@ -2,6 +2,7 @@
 
 import { Award, LogOut, RefreshCw, Send, ShieldCheck, Star, User } from 'lucide-react';
 import { motion } from 'motion/react';
+import { formatPointsValue } from '@/lib/pointsUtils';
 import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import type { TechnicianProfile } from '@/types/club';
 
@@ -126,7 +127,7 @@ export default function HeaderProfile({
                   strokeWidth={1.8}
                 />
                 <span className="text-lg font-bold text-slate-900 font-mono tabular-nums tracking-tight leading-none">
-                  {profile.points.toLocaleString('en-US')}
+                  {formatPointsValue(profile.points)}
                 </span>
               </motion.div>
             )}

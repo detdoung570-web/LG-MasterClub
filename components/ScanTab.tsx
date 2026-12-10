@@ -23,17 +23,23 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { Html5Qrcode } from 'html5-qrcode';
+import { formatPointsValue, sumPointsValue } from '@/lib/pointsUtils';
 import { scrollMainViewToTop } from '@/lib/scrollUtils';
-import { uploadVerificationPhotoToSupabase } from '@/lib/supabaseClient';
+import {
+  lookupProductSerialModelInSupabase,
+  uploadVerificationPhotoToSupabase,
+} from '@/lib/supabaseClient';
 import type {
   InstallationRecord,
   InstallationStatus,
+  ProductSerialRecord,
   RacModel,
 } from '@/types/club';
 
 export interface ScanTabProps {
   technicianId?: string;
   racModels?: RacModel[];
+  productSerials?: ProductSerialRecord[];
   existingSerials: string[];
   installations?: InstallationRecord[];
   onClaimSerial: (payload: {
@@ -230,6 +236,7 @@ async function compressMobileImage(
 export default function ScanTab({
   technicianId,
   racModels = [],
+  productSerials = [],
   existingSerials,
   installations = [],
   onClaimSerial,
@@ -286,40 +293,117 @@ export default function ScanTab({
     ReturnType<typeof import('tesseract.js')['createWorker']>
   > | null>(null);
 
-  // Silently match RAC model in the background for claim payload / points calculation
+  const normalizedSerial = useMemo(
+    () => extractSerialNumber(serialNumber),
+    [serialNumber]
+  );
+
+  const [remoteLookupMatch, setRemoteLookupMatch] = useState<{
+    serial: string;
+    productSerial?: ProductSerialRecord;
+    racModel?: RacModel;
+  } | null>(null);
+
+  const localMatchedSerial = useMemo(() => {
+    if (!normalizedSerial || productSerials.length === 0) return undefined;
+    return productSerials.find(
+      (ps) => ps.serialNumber.trim().toUpperCase() === normalizedSerial
+    );
+  }, [normalizedSerial, productSerials]);
+
+  useEffect(() => {
+    if (!normalizedSerial || normalizedSerial.length < 6 || localMatchedSerial) {
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void lookupProductSerialModelInSupabase(normalizedSerial).then((res) => {
+        if (cancelled) return;
+        if (res && (res.productSerial || res.racModel)) {
+          setRemoteLookupMatch({
+            serial: normalizedSerial,
+            productSerial: res.productSerial,
+            racModel: res.racModel,
+          });
+        }
+      });
+    }, 180);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [normalizedSerial, localMatchedSerial]);
+
+  const matchedProductSerial =
+    localMatchedSerial ??
+    (remoteLookupMatch?.serial === normalizedSerial
+      ? remoteLookupMatch.productSerial
+      : undefined);
+
+  // Resolve RAC model from product_serials (model_id / model_code -> rac_models), then prefix/code fallback
   const resolvedModel: RacModel | undefined = useMemo(() => {
-    const cleanSerial = extractSerialNumber(serialNumber);
-    if (cleanSerial && racModels.length > 0) {
-      const matched = racModels.find((model) => {
+    if (!normalizedSerial) return undefined;
+
+    if (matchedProductSerial) {
+      const targetModelId = matchedProductSerial.modelId?.trim();
+      const targetModelCode = matchedProductSerial.modelCode
+        .trim()
+        .toUpperCase();
+
+      const fromList = racModels.find(
+        (m) =>
+          (targetModelId && m.id === targetModelId) ||
+          (targetModelCode && m.code.trim().toUpperCase() === targetModelCode)
+      );
+      if (fromList) return fromList;
+    }
+
+    if (
+      remoteLookupMatch?.serial === normalizedSerial &&
+      remoteLookupMatch.racModel
+    ) {
+      return remoteLookupMatch.racModel;
+    }
+
+    if (racModels.length > 0) {
+      const sortedModels = [...racModels].sort(
+        (a, b) =>
+          b.serialPrefix.trim().length - a.serialPrefix.trim().length
+      );
+      const matched = sortedModels.find((model) => {
         const prefix = model.serialPrefix.trim().toUpperCase();
         const code = model.code.trim().toUpperCase();
         const codeRoot = code.split('.')[0]?.trim().toUpperCase();
 
         const matchesPrefix =
           prefix.length >= 3 &&
-          (cleanSerial.startsWith(prefix) || cleanSerial.includes(prefix));
+          (normalizedSerial.startsWith(prefix) ||
+            normalizedSerial.includes(prefix));
         const matchesCode =
           code.length >= 3 &&
-          (cleanSerial.includes(code) ||
+          (normalizedSerial.includes(code) ||
             (Boolean(codeRoot) &&
               codeRoot.length >= 3 &&
-              cleanSerial.includes(codeRoot)));
+              normalizedSerial.includes(codeRoot)));
 
         return matchesPrefix || matchesCode;
       });
       if (matched) return matched;
     }
-    return racModels[0];
-  }, [serialNumber, racModels]);
+
+    return undefined;
+  }, [
+    normalizedSerial,
+    matchedProductSerial,
+    remoteLookupMatch,
+    racModels,
+  ]);
 
   const totalPreviewPoints = resolvedModel
-    ? resolvedModel.basePoints + resolvedModel.bonusPoints
-    : 150;
-
-  const normalizedSerial = useMemo(
-    () => extractSerialNumber(serialNumber),
-    [serialNumber]
-  );
+    ? sumPointsValue(resolvedModel.basePoints, resolvedModel.bonusPoints)
+    : 0;
+  const formattedPreviewPoints = formatPointsValue(totalPreviewPoints);
 
   const isDuplicateSerial = useMemo(() => {
     if (!normalizedSerial) return false;
@@ -846,13 +930,18 @@ export default function ScanTab({
       await stopCameraScanner();
     }
 
-    const modelCode = resolvedModel?.code ?? 'LG-RAC';
+    const modelCode =
+      resolvedModel?.code ??
+      matchedProductSerial?.modelCode ??
+      'LG-RAC';
     const modelName = resolvedModel
-      ? `${resolvedModel.series} ${resolvedModel.capacity}`.trim()
-      : 'LG RAC Unit';
-    const basePoints = resolvedModel?.basePoints ?? 150;
+      ? resolvedModel.displayName ||
+        resolvedModel.name ||
+        `${resolvedModel.series} ${resolvedModel.capacity}`.trim()
+      : matchedProductSerial?.modelName || 'LG RAC Unit';
+    const basePoints = resolvedModel?.basePoints ?? 0;
     const bonusPoints = resolvedModel?.bonusPoints ?? 0;
-    const claimPendingPoints = basePoints + bonusPoints;
+    const claimPendingPoints = sumPointsValue(basePoints, bonusPoints);
 
     setIsSubmitting(true);
     try {
@@ -1206,7 +1295,7 @@ export default function ScanTab({
               ជំហានទី ១ - លេខស៊េរីម៉ាស៊ីនត្រជាក់ (Step 1: Serial Number)
             </p>
             <span className="text-[11px] font-mono font-bold text-[#2b5278] tabular-nums shrink-0">
-              +{totalPreviewPoints} Pts
+              {resolvedModel ? `${resolvedModel.code} · ` : ''}+{formattedPreviewPoints} Pts
             </span>
           </div>
 
@@ -1500,7 +1589,7 @@ export default function ScanTab({
             <>
               <UploadCloud className="w-4 h-4 shrink-0" />
               <span>
-                បញ្ជូនផ្ទៀងផ្ទាត់ · Pending +{totalPreviewPoints} Pts
+                បញ្ជូនផ្ទៀងផ្ទាត់ · Pending +{formattedPreviewPoints} Pts
               </span>
             </>
           )}
@@ -1533,11 +1622,15 @@ export default function ScanTab({
               const isApproved =
                 item.status === 'successed' || item.status === 'verified';
               const isRejected = item.status === 'rejected';
+              const fallbackCombined = sumPointsValue(
+                item.basePoints,
+                item.bonusPoints
+              );
               const displayPts = isRejected
                 ? 0
                 : isApproved
-                  ? item.totalPoints || item.pendingPoints || 150
-                  : item.pendingPoints || 150;
+                  ? item.totalPoints || item.pendingPoints || fallbackCombined
+                  : item.pendingPoints ?? fallbackCombined;
               const thumbUrl = item.referenceImageUrl || item.referencePhotoUrl;
 
               return (
@@ -1590,7 +1683,7 @@ export default function ScanTab({
 
                   <div className="text-right shrink-0 flex flex-col items-end">
                     <p className="text-xs font-bold font-mono text-[#2b5278] tabular-nums">
-                      {isRejected ? '0 Pts' : `+${displayPts} Pts`}
+                      {isRejected ? '0 Pts' : `+${formatPointsValue(displayPts)} Pts`}
                     </p>
                     {isApproved ? (
                       <span className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-bold text-emerald-700">
@@ -1721,13 +1814,13 @@ export default function ScanTab({
                     <span>ពិន្ទុរង់ចាំអនុម័ត (Pending)</span>
                   </span>
                   <span className="font-mono text-base font-bold text-amber-700 tabular-nums">
-                    +{confirmedClaim.pendingPoints} Pts
+                    +{formatPointsValue(confirmedClaim.pendingPoints)} Pts
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600">
                   <span>ពិន្ទុបច្ចុប្បន្ន (Current Balance)</span>
                   <span className="font-mono font-bold text-[#2b5278] tabular-nums">
-                    {confirmedClaim.newBalance.toLocaleString('en-US')} Pts
+                    {formatPointsValue(confirmedClaim.newBalance)} Pts
                   </span>
                 </div>
               </div>

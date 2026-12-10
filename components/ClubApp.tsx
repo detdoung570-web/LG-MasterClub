@@ -27,6 +27,7 @@ import ToastStack from '@/components/ToastStack';
 import { useAuth } from '@/hooks/useAuth';
 import { useTelegram } from '@/hooks/useTelegram';
 import { getTierLabelKm } from '@/lib/clubData';
+import { formatPointsValue, sumPointsValue } from '@/lib/pointsUtils';
 import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import {
   claimInitialRolePassword,
@@ -464,10 +465,14 @@ export default function ClubApp() {
     await refreshLiveData();
 
     if (payload.submissionStatus === 'pending') {
+      const pendingDisplay = formatPointsValue(
+        payload.pendingPoints ??
+          sumPointsValue(payload.basePoints, payload.bonusPoints)
+      );
       pushToast(
         'success',
         'បានបញ្ជូនសំណើរង់ចាំ Admin អនុម័ត!',
-        `${result.record.serialNumber} • +${payload.pendingPoints ?? 150} Pts (Pending)`
+        `${result.record.serialNumber} • +${pendingDisplay} Pts (Pending)`
       );
     }
 
@@ -569,9 +574,16 @@ export default function ClubApp() {
       return { success: false, error: res.error };
     }
     await refreshLiveData();
+    const targetInst = clubState.installations.find(
+      (i) => i.id === installationId
+    );
+    const creditedPts = targetInst
+      ? targetInst.pendingPoints ??
+        sumPointsValue(targetInst.basePoints, targetInst.bonusPoints)
+      : 0;
     const statusLabel =
       status === 'successed' || status === 'verified'
-        ? 'Successed (+150 Pts Credited)'
+        ? `Successed (+${formatPointsValue(creditedPts)} Pts Credited)`
         : status === 'rejected'
           ? 'Rejected (0 Pts)'
           : 'Pending';
@@ -926,6 +938,7 @@ export default function ClubApp() {
                 <ScanTab
                   technicianId={activeTechnician.id}
                   racModels={clubState.racModels}
+                  productSerials={clubState.productSerials}
                   existingSerials={clubState.installations.map(
                     (i) => i.serialNumber
                   )}

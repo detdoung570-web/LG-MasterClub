@@ -19,6 +19,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import { formatPointsValue } from "@/lib/pointsUtils";
 import { scrollMainViewToTop } from "@/lib/scrollUtils";
 import type {
   InstallationRecord,
@@ -234,7 +235,7 @@ export default function HomeTab({
 
                   <div className="text-right shrink-0 flex flex-col items-end">
                     <p className="text-sm font-bold text-[#2b5278] font-mono tabular-nums">
-                      +{item.totalPoints} Pts
+                      +{formatPointsValue(item.totalPoints)} Pts
                     </p>
                     {isApproved ? (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 border border-blue-300 text-[10.5px] font-semibold text-blue-700 mt-1 whitespace-nowrap">
@@ -325,12 +326,12 @@ export default function HomeTab({
                       ពិន្ទុទទួលបានសរុប
                     </p>
                     <p className="text-xl font-bold text-[#2b5278] font-mono tabular-nums mt-0.5">
-                      +{selectedInstallation.totalPoints} Pts
+                      +{formatPointsValue(selectedInstallation.totalPoints)} Pts
                     </p>
                     {selectedInstallation.bonusPoints > 0 && (
                       <p className="text-[11px] text-slate-500 font-mono mt-0.5">
-                        ({selectedInstallation.basePoints} Base +{" "}
-                        {selectedInstallation.bonusPoints} Bonus)
+                        ({formatPointsValue(selectedInstallation.basePoints)} Base +{" "}
+                        {formatPointsValue(selectedInstallation.bonusPoints)} Bonus)
                       </p>
                     )}
                   </div>

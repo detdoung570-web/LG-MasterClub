@@ -12,6 +12,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { formatPointsValue } from '@/lib/pointsUtils';
 import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import type { RedemptionRecord, RewardItem } from '@/types/club';
 
@@ -103,7 +104,7 @@ export default function RewardsTab({
         <div className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#8da4bc] shadow-2xs">
           <Star className="w-3.5 h-3.5 text-[#2b5278] fill-[#2b5278]" />
           <span className="text-xs font-bold text-[#1e293b] font-mono tabular-nums whitespace-nowrap">
-            {currentPoints.toLocaleString('en-US')} Pts
+            {formatPointsValue(currentPoints)} Pts
           </span>
         </div>
       </div>
@@ -162,7 +163,7 @@ export default function RewardsTab({
                       <div className="inline-flex items-center gap-1">
                         <Star className="w-3.5 h-3.5 text-[#2b5278] fill-[#2b5278]" />
                         <span className="text-sm font-bold text-[#2b5278] font-mono tabular-nums">
-                          {reward.pointsCost.toLocaleString('en-US')} Pts
+                          {formatPointsValue(reward.pointsCost)} Pts
                         </span>
                       </div>
                       <p className="text-[10.5px] text-slate-500 font-mono tabular-nums">
@@ -229,7 +230,7 @@ export default function RewardsTab({
 
                 <div className="text-right shrink-0">
                   <span className="text-xs font-mono font-bold text-slate-800 tabular-nums block">
-                    -{item.pointsCost} Pts
+                    -{formatPointsValue(item.pointsCost)} Pts
                   </span>
                   {item.status === 'approved' ? (
                     <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-700 mt-0.5">
@@ -330,7 +331,7 @@ export default function RewardsTab({
                     {selectedReward.titleKm}
                   </p>
                   <p className="text-xs font-mono font-bold text-[#2b5278] mt-1 tabular-nums">
-                    {selectedReward.pointsCost.toLocaleString('en-US')} Pts
+                    {formatPointsValue(selectedReward.pointsCost)} Pts
                   </p>
                 </div>
               </div>
@@ -383,19 +384,19 @@ export default function RewardsTab({
                 <div className="flex justify-between text-slate-600">
                   <span>ពិន្ទុបច្ចុប្បន្ន</span>
                   <span className="font-mono tabular-nums text-slate-900 font-medium">
-                    {currentPoints.toLocaleString('en-US')} Pts
+                    {formatPointsValue(currentPoints)} Pts
                   </span>
                 </div>
                 <div className="flex justify-between text-slate-600">
                   <span>ត្រូវកាត់ពិន្ទុ</span>
                   <span className="font-mono tabular-nums text-[#2b5278] font-bold">
-                    -{selectedReward.pointsCost.toLocaleString('en-US')} Pts
+                    -{formatPointsValue(selectedReward.pointsCost)} Pts
                   </span>
                 </div>
                 <div className="border-t border-[#b8c7d9] pt-1.5 flex justify-between font-semibold">
                   <span className="text-slate-900">ពិន្ទុនៅសល់</span>
                   <span className="font-mono tabular-nums text-emerald-700 font-bold">
-                    {(currentPoints - selectedReward.pointsCost).toLocaleString('en-US')} Pts
+                    {formatPointsValue(currentPoints - selectedReward.pointsCost)} Pts
                   </span>
                 </div>
               </div>

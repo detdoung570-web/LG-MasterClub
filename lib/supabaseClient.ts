@@ -27,6 +27,7 @@ import type {
   TechnicianTier,
   TrainingVideo,
 } from '@/types/club';
+import { parsePointsValue, sumPointsValue } from '@/lib/pointsUtils';
 import {
   parseRacSerialSpreadsheet,
   type ParsedSpreadsheetResult,
@@ -165,7 +166,7 @@ function mapPromoBannerRow(row: DbRow): PromoBannerConfig {
 }
 
 function mapRacModelRow(row: DbRow): RacModel {
-  const basePoints = numVal(row, 150, 'base_points', 'basePoints');
+  const basePoints = numVal(row, 0, 'base_points', 'basePoints');
   const bonusPoints = numVal(row, 0, 'bonus_points', 'bonusPoints');
   const code = strVal(row, 'code', 'model_code').trim().toUpperCase();
   const displayName = strVal(row, 'display_name', 'displayName') || undefined;
@@ -365,10 +366,10 @@ function mapInstallationRow(
 
   const basePoints = numVal(row, 0, 'base_points');
   const bonusPoints = numVal(row, 0, 'bonus_points');
-  const combinedPoints = basePoints + bonusPoints;
+  const combinedPoints = sumPointsValue(basePoints, bonusPoints);
   const pendingPoints = numVal(
     row,
-    combinedPoints > 0 ? combinedPoints : 150,
+    combinedPoints,
     'pending_points',
     'total_points'
   );
@@ -1083,6 +1084,64 @@ export async function uploadCleaningReferenceToSupabase(
   return data.publicUrl;
 }
 
+export async function lookupProductSerialModelInSupabase(
+  serialNumber: string
+): Promise<{
+  productSerial?: ProductSerialRecord;
+  racModel?: RacModel;
+} | null> {
+  if (!supabase) return null;
+  const cleanSerial = serialNumber.trim().toUpperCase();
+  if (!cleanSerial || cleanSerial.length < 4) return null;
+
+  try {
+    const { data: psRow, error: psErr } = await supabase
+      .from('product_serials')
+      .select('*')
+      .eq('serial_number', cleanSerial)
+      .limit(1)
+      .maybeSingle();
+
+    if (psErr || !psRow) {
+      return null;
+    }
+
+    const row = psRow as DbRow;
+    const modelId = strVal(row, 'model_id', 'rac_model_id') || undefined;
+    const modelCode = strVal(row, 'model_code', 'code').trim().toUpperCase();
+
+    let modelRow: DbRow | null = null;
+    if (modelId) {
+      const { data: byId } = await supabase
+        .from('rac_models')
+        .select('*')
+        .eq('id', modelId)
+        .limit(1)
+        .maybeSingle();
+      if (byId) modelRow = byId as DbRow;
+    }
+    if (!modelRow && modelCode) {
+      const { data: byCode } = await supabase
+        .from('rac_models')
+        .select('*')
+        .eq('code', modelCode)
+        .limit(1)
+        .maybeSingle();
+      if (byCode) modelRow = byCode as DbRow;
+    }
+
+    const racModel = modelRow ? mapRacModelRow(modelRow) : undefined;
+    const modelMap = racModel
+      ? new Map([[racModel.id, { code: racModel.code, name: racModel.name }]])
+      : new Map<string, { code: string; name: string }>();
+    const productSerial = mapProductSerialRow(row, modelMap);
+
+    return { productSerial, racModel };
+  } catch {
+    return null;
+  }
+}
+
 export async function claimSerialNumber(
   state: ClubState,
   payload: {
@@ -1150,11 +1209,13 @@ export async function claimSerialNumber(
   const isPendingFlow =
     payload.submissionStatus === 'pending' ||
     Boolean(resolvedReferencePhotoUrl);
+  const cleanBase = parsePointsValue(payload.basePoints, 0);
+  const cleanBonus = parsePointsValue(payload.bonusPoints, 0);
+  const combinedPts = sumPointsValue(cleanBase, cleanBonus);
   const pendingPts =
-    payload.pendingPoints ??
-    (payload.basePoints + payload.bonusPoints > 0
-      ? payload.basePoints + payload.bonusPoints
-      : 150);
+    payload.pendingPoints !== undefined && Number.isFinite(payload.pendingPoints)
+      ? parsePointsValue(payload.pendingPoints, combinedPts)
+      : combinedPts;
   const targetStatus: InstallationStatus = isPendingFlow ? 'pending' : 'verified';
 
   const insertPayload: Record<string, unknown> = {
@@ -1162,9 +1223,9 @@ export async function claimSerialNumber(
     model_code: payload.modelCode,
     model_name: payload.modelName,
     serial_number: normalizedSerial,
-    base_points: isPendingFlow ? pendingPts : payload.basePoints,
-    bonus_points: isPendingFlow ? 0 : payload.bonusPoints,
-    total_points: isPendingFlow ? 0 : payload.basePoints + payload.bonusPoints,
+    base_points: cleanBase,
+    bonus_points: cleanBonus,
+    total_points: isPendingFlow ? 0 : combinedPts,
     pending_points: pendingPts,
     reference_image_url: resolvedReferencePhotoUrl,
     status: targetStatus,
@@ -1193,9 +1254,9 @@ export async function claimSerialNumber(
         model_code: payload.modelCode,
         model_name: payload.modelName,
         serial_number: normalizedSerial,
-        base_points: isPendingFlow ? pendingPts : payload.basePoints,
-        bonus_points: isPendingFlow ? 0 : payload.bonusPoints,
-        total_points: isPendingFlow ? 0 : payload.basePoints + payload.bonusPoints,
+        base_points: cleanBase,
+        bonus_points: cleanBonus,
+        total_points: isPendingFlow ? 0 : combinedPts,
         status: targetStatus,
       };
       if (!errLower.includes('pending_points')) {
@@ -1227,8 +1288,8 @@ export async function claimSerialNumber(
   // Only credit spendable points immediately if submission is NOT pending admin review
   let nextPoints = tech.points;
   if (!isPendingFlow) {
-    const totalEarned = payload.basePoints + payload.bonusPoints;
-    nextPoints = tech.points + totalEarned;
+    const totalEarned = combinedPts;
+    nextPoints = sumPointsValue(tech.points, totalEarned);
     const nextInstallCount = tech.totalInstallations + 1;
 
     const { error: techErr } = await supabase
@@ -1471,16 +1532,18 @@ export async function saveRacModelToSupabase(
     return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
   }
 
+  const cleanBasePoints = parsePointsValue(model.basePoints, 0);
+  const cleanBonusPoints = parsePointsValue(model.bonusPoints, 0);
   const basePayload = {
     code: model.code.trim().toUpperCase(),
     name: model.name.trim(),
     display_name: model.displayName?.trim() || null,
     series: model.series.trim() || 'VM Series',
     capacity: model.capacity.trim() || '1.0 HP',
-    base_points: Math.max(0, Math.min(10000, Math.round(model.basePoints))),
-    bonus_points: Math.max(0, Math.min(10000, Math.round(model.bonusPoints))),
+    base_points: cleanBasePoints,
+    bonus_points: cleanBonusPoints,
     serial_prefix: model.serialPrefix.trim().toUpperCase(),
-    is_double_promo: model.bonusPoints > 0,
+    is_double_promo: cleanBonusPoints > 0,
   };
 
   if (model.id) {
@@ -1921,12 +1984,11 @@ export async function updateInstallationStatusInSupabase(
 
   const wasApproved = isApprovedInstallationStatus(target.status);
   const willApprove = isApprovedInstallationStatus(nextStatus);
+  const combinedFallback = sumPointsValue(target.basePoints, target.bonusPoints);
   const rewardPoints =
-    target.pendingPoints && target.pendingPoints > 0
+    target.pendingPoints !== undefined && Number.isFinite(target.pendingPoints)
       ? target.pendingPoints
-      : target.basePoints + target.bonusPoints > 0
-        ? target.basePoints + target.bonusPoints
-        : 150;
+      : combinedFallback;
 
   const fullPatch: Record<string, unknown> = {
     status: nextStatus,
@@ -1980,7 +2042,7 @@ export async function updateInstallationStatusInSupabase(
       const { error: techErr } = await supabase
         .from('technicians')
         .update({
-          points: Math.max(0, tech.points + pointsDelta),
+          points: Math.max(0, sumPointsValue(tech.points, pointsDelta)),
           total_installations: Math.max(0, tech.totalInstallations + countDelta),
         })
         .eq('id', tech.id);
@@ -2234,7 +2296,7 @@ export async function createTechnicianInSupabase(payload: {
     role_badge_km: 'ជាង',
     tier_name: tierName,
     tier_label_km: getTierLabelKm(tierName),
-    points: Math.max(0, Math.round(payload.initialPoints ?? 0)),
+    points: parsePointsValue(payload.initialPoints, 0),
     total_installations: 0,
     total_redeemed: 0,
     status,
@@ -2283,7 +2345,7 @@ export async function updateTechnicianAccountInSupabase(
   const patch: Record<string, unknown> = {};
 
   if (typeof updates.points === 'number') {
-    patch.points = Math.max(0, Math.min(1000000, Math.round(updates.points)));
+    patch.points = parsePointsValue(updates.points, 0);
   }
   if (updates.tierName) {
     patch.tier_name = nextTier;

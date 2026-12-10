@@ -1,3 +1,4 @@
+import { parsePointsValue } from '@/lib/pointsUtils';
 import type { RacModel } from '@/types/club';
 
 export type ParsedSerialRowStatus =
@@ -104,17 +105,6 @@ function readNormalizedCell(
     }
   }
   return '';
-}
-
-function readNormalizedNumber(
-  row: Record<string, unknown>,
-  aliases: string[],
-  fallback: number
-): number {
-  const raw = readNormalizedCell(row, aliases);
-  if (!raw) return fallback;
-  const parsed = Number(raw.replace(/,/g, ''));
-  return Number.isFinite(parsed) ? parsed : fallback;
 }
 
 const SERIAL_ALIASES = [
@@ -255,10 +245,18 @@ export async function parseRacSerialSpreadsheet(
     const hasSeriesCol = findMatchingColumnPresence(rawRow, SERIES_ALIASES);
     const rawSeries = readNormalizedCell(rawRow, SERIES_ALIASES);
     const rawCapacity = readNormalizedCell(rawRow, CAPACITY_ALIASES);
-    const hasBasePoints =
-      readNormalizedCell(rawRow, BASE_POINTS_ALIASES) !== '';
-    const hasBonusPoints =
-      readNormalizedCell(rawRow, BONUS_POINTS_ALIASES) !== '';
+    const hasBasePointsCol = findMatchingColumnPresence(
+      rawRow,
+      BASE_POINTS_ALIASES
+    );
+    const hasBonusPointsCol = findMatchingColumnPresence(
+      rawRow,
+      BONUS_POINTS_ALIASES
+    );
+    const rawBasePointsCell = readNormalizedCell(rawRow, BASE_POINTS_ALIASES);
+    const rawBonusPointsCell = readNormalizedCell(rawRow, BONUS_POINTS_ALIASES);
+    const hasBasePoints = rawBasePointsCell !== '';
+    const hasBonusPoints = rawBonusPointsCell !== '';
     const explicitPrefix = readNormalizedCell(
       rawRow,
       PREFIX_ALIASES
@@ -321,36 +319,16 @@ export async function parseRacSerialSpreadsheet(
 
     if (resolvedModelCode && (hasModelFields || matchedExisting || rawModelCode)) {
       const basePoints = hasBasePoints
-        ? Math.max(
-            0,
-            Math.min(
-              10000,
-              Math.round(
-                readNormalizedNumber(
-                  rawRow,
-                  BASE_POINTS_ALIASES,
-                  matchedExisting?.basePoints ?? 150
-                )
-              )
-            )
-          )
-        : matchedExisting?.basePoints ?? 150;
+        ? parsePointsValue(rawBasePointsCell, 0)
+        : hasBasePointsCol
+          ? 0
+          : matchedExisting?.basePoints ?? 0;
 
       const bonusPoints = hasBonusPoints
-        ? Math.max(
-            0,
-            Math.min(
-              10000,
-              Math.round(
-                readNormalizedNumber(
-                  rawRow,
-                  BONUS_POINTS_ALIASES,
-                  matchedExisting?.bonusPoints ?? 0
-                )
-              )
-            )
-          )
-        : matchedExisting?.bonusPoints ?? 0;
+        ? parsePointsValue(rawBonusPointsCell, 0)
+        : hasBonusPointsCol
+          ? 0
+          : matchedExisting?.bonusPoints ?? 0;
 
       const resolvedName =
         rawModelName || matchedExisting?.name || resolvedModelCode;
@@ -389,8 +367,8 @@ export async function parseRacSerialSpreadsheet(
         hasExplicitDisplayName: Boolean(hasDisplayNameCol && rawDisplayName),
         hasExplicitSeries: Boolean(hasSeriesCol && rawSeries),
         hasExplicitCapacity: Boolean(rawCapacity),
-        hasExplicitBasePoints: hasBasePoints,
-        hasExplicitBonusPoints: hasBonusPoints,
+        hasExplicitBasePoints: hasBasePoints || hasBasePointsCol,
+        hasExplicitBonusPoints: hasBonusPoints || hasBonusPointsCol,
         hasExplicitSerialPrefix: Boolean(explicitPrefix),
       };
 
