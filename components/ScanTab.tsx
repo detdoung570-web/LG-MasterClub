@@ -422,7 +422,8 @@ export default function ScanTab({
     if (isDuplicateSerial) {
       return {
         kind: 'warning',
-        message: 'លេខស៊េរីនោះមាននៅក្នុងប្រព័ន្ធរួចហើយ',
+        message:
+          'លេខស៊េរីនោះមាននៅក្នុងប្រព័ន្ធរួចហើយ (Serial already claimed / approved)',
       };
     }
 
@@ -865,7 +866,9 @@ export default function ScanTab({
     }
 
     if (isDuplicateSerial) {
-      setErrorMessage('លេខស៊េរីនោះមាននៅក្នុងប្រព័ន្ធរួចហើយ');
+      setErrorMessage(
+        'លេខស៊េរីនោះមាននៅក្នុងប្រព័ន្ធរួចហើយ (Serial already claimed / approved)'
+      );
       return;
     }
 
@@ -1609,7 +1612,7 @@ export default function ScanTab({
                     {isCompleted ? (
                       <span className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-bold text-emerald-700">
                         <CheckCircle2 className="w-3 h-3" />
-                        <span>Credited</span>
+                        <span>Successed</span>
                       </span>
                     ) : isRejected ? (
                       <span className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-bold text-rose-700">

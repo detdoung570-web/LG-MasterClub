@@ -88,6 +88,10 @@ interface AdminDashboardProps {
     status: InstallationStatus,
     rejectionReason?: string
   ) => Promise<MutationResult>;
+  onDeleteInstallation?: (
+    installationId: string,
+    adjustBalanceAndSerial?: boolean
+  ) => Promise<MutationResult>;
   onUpsertReward: (
     reward: Omit<RewardItem, 'id'> & { id?: string | null }
   ) => Promise<MutationResult>;
@@ -153,7 +157,7 @@ const ADMIN_TABS: {
   {
     id: 'verifications',
     labelKm: 'ផ្ទៀងផ្ទាត់រូបភាព',
-    labelEn: 'Submission Verification',
+    labelEn: 'Photo Proof Audit',
     icon: Camera,
   },
   {
@@ -207,6 +211,7 @@ export default function AdminDashboard({
   onUpsertRacModel,
   onDeleteRacModel,
   onUpdateInstallationStatus,
+  onDeleteInstallation,
   onUpsertReward,
   onDeleteReward,
   onUpdateRedemptionStatus,
@@ -392,10 +397,44 @@ export default function AdminDashboard({
     };
   }, [activeTab, authToken]);
 
+  const syncApprovedUsersToTechnicians = useCallback(async () => {
+    try {
+      const headers: Record<string, string> = {
+        'X-Requested-With': 'LGMasterClub',
+      };
+      if (authToken) {
+        headers.Authorization = `Bearer ${authToken}`;
+      }
+      const res = await fetch('/api/admin/user-approvals', {
+        method: 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers,
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        success?: boolean;
+        syncedCount?: number;
+      };
+      if (data.success && (data.syncedCount ?? 0) > 0) {
+        await onRefreshData();
+      }
+    } catch {
+      // Ignore silent sync error
+    }
+  }, [authToken, onRefreshData]);
+
+  useEffect(() => {
+    if (activeTab !== 'technicians') return;
+    void syncApprovedUsersToTechnicians();
+  }, [activeTab, syncApprovedUsersToTechnicians]);
+
   const handleSelectAdminTab = (nextTab: AdminTabId) => {
     setActiveTab(nextTab);
     if (nextTab === 'models') {
       void fetchAuthoritativeModelsAndSerials();
+    } else if (nextTab === 'technicians') {
+      void syncApprovedUsersToTechnicians().then(() => onRefreshData());
     } else {
       void onRefreshData();
     }
@@ -447,15 +486,9 @@ export default function AdminDashboard({
     () => state.redemptions.filter((r) => r.status === 'pending').length,
     [state.redemptions]
   );
-  const pendingInstallationsCount = useMemo(
-    () => state.installations.filter((i) => i.status === 'pending').length,
-    [state.installations]
-  );
   const verifiedInstallsCount = useMemo(
     () =>
-      state.installations.filter(
-        (i) => i.status === 'verified' || i.status === 'successed'
-      ).length,
+      state.installations.filter((i) => i.status !== 'rejected').length,
     [state.installations]
   );
   const pendingTechnicians = useMemo(
@@ -476,13 +509,17 @@ export default function AdminDashboard({
 
   const filteredTechnicians = useMemo(() => {
     const q = techSearch.trim().toLowerCase();
-    const list = state.technicians.filter((t) => t.status !== 'pending');
+    const list = state.technicians.filter(
+      (t) => t.status !== 'pending' && t.status !== 'rejected'
+    );
     if (!q) return list;
     return list.filter(
       (t) =>
         t.displayName.toLowerCase().includes(q) ||
         t.phone.toLowerCase().includes(q) ||
-        t.tierName.toLowerCase().includes(q)
+        t.tierName.toLowerCase().includes(q) ||
+        (t.email?.toLowerCase().includes(q) ?? false) ||
+        (t.username?.toLowerCase().includes(q) ?? false)
     );
   }, [state.technicians, techSearch]);
 
@@ -1135,9 +1172,7 @@ export default function AdminDashboard({
                 ? pendingTechnicians.length
                 : tab.id === 'rewards'
                   ? pendingRedemptionsCount
-                  : tab.id === 'verifications'
-                    ? pendingInstallationsCount
-                    : 0;
+                  : 0;
 
             return (
               <button
@@ -1180,9 +1215,7 @@ export default function AdminDashboard({
                   ? pendingTechnicians.length
                   : tab.id === 'rewards'
                     ? pendingRedemptionsCount
-                    : tab.id === 'verifications'
-                      ? pendingInstallationsCount
-                      : 0;
+                    : 0;
 
               return (
                 <button
@@ -2231,35 +2264,26 @@ export default function AdminDashboard({
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
-                          {inst.status !== 'verified' &&
-                            inst.status !== 'successed' && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void onUpdateInstallationStatus(
-                                    inst.id,
-                                    'successed'
-                                  )
-                                }
-                                onDoubleClick={() => scrollMainViewToTop()}
-                                className="touch-manipulation min-h-[36px] px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
-                              >
-                                Approve
-                              </button>
-                            )}
-                          {inst.status !== 'rejected' && (
+                          {inst.status === 'rejected' ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[11px] font-semibold text-rose-700">
+                              Rejected
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-700">
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>Auto-Credited</span>
+                            </span>
+                          )}
+                          {onDeleteInstallation && (
                             <button
                               type="button"
-                              onClick={() =>
-                                void onUpdateInstallationStatus(
-                                  inst.id,
-                                  'rejected'
-                                )
-                              }
+                              onClick={() => void onDeleteInstallation(inst.id, true)}
                               onDoubleClick={() => scrollMainViewToTop()}
-                              className="touch-manipulation min-h-[36px] px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                              title="លុបកំណត់ត្រា"
+                              className="touch-manipulation min-h-[34px] px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[11px] font-semibold text-rose-700 inline-flex items-center gap-1"
                             >
-                              Reject
+                              <Trash2 className="w-3 h-3" />
+                              <span>Delete</span>
                             </button>
                           )}
                         </div>
@@ -2270,12 +2294,12 @@ export default function AdminDashboard({
               </div>
             )}
 
-            {/* TAB 2.5: SUBMISSION VERIFICATION */}
+            {/* TAB 2.5: PHOTO PROOF AUDIT & VERIFIED HISTORY */}
             {activeTab === 'verifications' && (
               <AdminSubmissionReview
                 installations={state.installations}
                 technicians={state.technicians}
-                onReviewSubmission={onUpdateInstallationStatus}
+                onDeleteInstallation={onDeleteInstallation}
               />
             )}
 
@@ -2995,7 +3019,7 @@ export default function AdminDashboard({
                           className="py-3.5 flex flex-wrap items-center justify-between gap-3"
                         >
                           <div className="min-w-0">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <p className="text-xs font-bold text-slate-900 truncate">
                                 {tech.displayName}
                               </p>
@@ -3003,9 +3027,23 @@ export default function AdminDashboard({
                                 <Award className="w-3 h-3" />
                                 {tech.tierName}
                               </span>
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold ${
+                                  tech.status === 'active'
+                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                    : 'bg-[#e8eff5] border-[#b8c7d9] text-[#2b5278]'
+                                }`}
+                              >
+                                {tech.status === 'active' ? 'Active' : 'Approved'}
+                              </span>
                             </div>
                             <p className="text-[11px] text-slate-500 font-mono mt-0.5">
-                              {tech.phone} • ដំឡើង៖ {tech.totalInstallations} គ្រឿង
+                              {tech.phone}
+                              {tech.username ? ` • @${tech.username}` : ''}
+                              {tech.email && !tech.email.endsWith('@partner.local')
+                                ? ` • ${tech.email}`
+                                : ''}{' '}
+                              • ដំឡើង៖ {tech.totalInstallations} គ្រឿង
                             </p>
                           </div>
 

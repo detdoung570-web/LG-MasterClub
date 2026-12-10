@@ -374,12 +374,15 @@ function mapInstallationRow(
   const bonusPoints = parsePointsValue(numVal(row, 0, 'bonus_points'), 0);
   const combinedPoints = sumPointsValue(basePoints, bonusPoints);
   const rawPending = parsePointsValue(
-    numVal(row, combinedPoints, 'pending_points', 'total_points'),
+    numVal(row, combinedPoints, 'pending_points', 'total_points', 'points_earned', 'points'),
     combinedPoints
   );
   const pendingPoints =
     rawPending > 0 || combinedPoints === 0 ? rawPending : combinedPoints;
-  const rawTotal = parsePointsValue(numVal(row, 0, 'total_points'), 0);
+  const rawTotal = parsePointsValue(
+    numVal(row, 0, 'total_points', 'points_earned', 'points'),
+    0
+  );
   const totalPoints =
     status === 'rejected'
       ? 0
@@ -1202,12 +1205,11 @@ export async function claimSerialNumber(
     };
   }
 
-  // Duplicate guard #1: no existing installations row with this serial
+  // Duplicate guard #1: block if any non-rejected installation row exists for this serial
   const { data: existingRows, error: dupErr } = await supabase
     .from('installations')
-    .select('id')
-    .eq('serial_number', normalizedSerial)
-    .limit(1);
+    .select('id, status')
+    .eq('serial_number', normalizedSerial);
 
   if (dupErr) {
     return {
@@ -1215,10 +1217,13 @@ export async function claimSerialNumber(
       error: `[DB Read -> installations] Supabase error: ${dupErr.message}`,
     };
   }
-  if (existingRows && existingRows.length > 0) {
+  const activeExisting = (existingRows ?? []).filter(
+    (r) => String((r as DbRow).status ?? '').toLowerCase().trim() !== 'rejected'
+  );
+  if (activeExisting.length > 0) {
     return {
       success: false,
-      error: `លេខស៊េរី ${normalizedSerial} ត្រូវបានស្កេនរួចហើយ! (Serial already claimed).`,
+      error: `លេខស៊េរី ${normalizedSerial} ត្រូវបានស្កេន និង អនុម័តរួចហើយ! (Serial already claimed / approved).`,
     };
   }
 
@@ -1266,8 +1271,8 @@ export async function claimSerialNumber(
   const cleanBonus = parsePointsValue(payload.bonusPoints, 0);
   const combinedPts = sumPointsValue(cleanBase, cleanBonus);
 
-  // Always complete — no pending/approval gate, regardless of reference photo.
-  const targetStatus: InstallationStatus = 'verified';
+  // Auto-complete immediately as 'successed' (falls back to 'verified' if legacy constraint)
+  const targetStatus: InstallationStatus = 'successed';
 
   const insertPayload: Record<string, unknown> = {
     technician_id: tech.id,
@@ -1291,15 +1296,17 @@ export async function claimSerialNumber(
     .select()
     .single();
 
-  // Graceful fallback if optional migration columns do not exist yet
+  // Graceful fallback if optional migration columns or 'successed' status constraint do not exist yet
   if (insertErr) {
     const errLower = insertErr.message.toLowerCase();
     const hasMissingOptionalColumn =
       errLower.includes('pending_points') ||
       errLower.includes('reference_image_url') ||
       errLower.includes('serial_photo_url');
+    const isStatusCheckError =
+      errLower.includes('check') && errLower.includes('status');
 
-    if (hasMissingOptionalColumn) {
+    if (hasMissingOptionalColumn || isStatusCheckError) {
       const fallbackPayload: Record<string, unknown> = {
         technician_id: tech.id,
         model_code: payload.modelCode,
@@ -1308,7 +1315,7 @@ export async function claimSerialNumber(
         base_points: cleanBase,
         bonus_points: cleanBonus,
         total_points: combinedPts,
-        status: targetStatus,
+        status: isStatusCheckError ? 'verified' : targetStatus,
       };
       if (!errLower.includes('pending_points')) {
         fallbackPayload.pending_points = combinedPts;
@@ -2244,6 +2251,122 @@ export async function updateInstallationStatusInSupabase(
           success: false,
           error: `Supabase technician sync error: ${techErr.message}`,
         };
+      }
+    }
+  }
+
+  return { success: true };
+}
+
+export async function deleteInstallationInSupabase(
+  state: ClubState,
+  installationId: string,
+  options?: { adjustBalanceAndSerial?: boolean }
+): Promise<MutationResult> {
+  if (!supabase) {
+    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
+  }
+
+  const adjustBalanceAndSerial = options?.adjustBalanceAndSerial ?? true;
+  const target = state.installations.find((i) => i.id === installationId);
+
+  const { error: deleteErr } = await supabase
+    .from('installations')
+    .delete()
+    .eq('id', installationId);
+
+  if (deleteErr) {
+    return {
+      success: false,
+      error: `Supabase delete error: ${deleteErr.message}`,
+    };
+  }
+
+  if (adjustBalanceAndSerial && target) {
+    const wasCredited =
+      target.status !== 'rejected' &&
+      (isApprovedInstallationStatus(target.status) ||
+        parsePointsValue(target.totalPoints, 0) > 0);
+
+    const combinedFallback = sumPointsValue(target.basePoints, target.bonusPoints);
+    const creditedPts =
+      parsePointsValue(target.totalPoints, 0) > 0
+        ? parsePointsValue(target.totalPoints, 0)
+        : target.pendingPoints !== undefined && Number.isFinite(target.pendingPoints)
+          ? parsePointsValue(target.pendingPoints, combinedFallback)
+          : combinedFallback;
+
+    if (wasCredited && target.technicianId) {
+      const { data: liveTechRow } = await supabase
+        .from('technicians')
+        .select('points, total_installations')
+        .eq('id', target.technicianId)
+        .maybeSingle();
+
+      const stateTech = state.technicians.find(
+        (t) => t.id === target.technicianId
+      );
+      const currentPoints = liveTechRow
+        ? parsePointsValue((liveTechRow as DbRow).points, stateTech?.points ?? 0)
+        : parsePointsValue(stateTech?.points, 0);
+      const currentCount = liveTechRow
+        ? Math.max(
+            0,
+            Math.trunc(
+              Number((liveTechRow as DbRow).total_installations) ||
+                stateTech?.totalInstallations ||
+                0
+            )
+          )
+        : stateTech?.totalInstallations ?? 0;
+
+      if (liveTechRow || stateTech) {
+        const nextBalance = Math.max(0, sumPointsValue(currentPoints, -creditedPts));
+        const nextCount = Math.max(0, currentCount - 1);
+
+        const { error: techErr } = await supabase
+          .from('technicians')
+          .update({
+            points: nextBalance,
+            total_installations: nextCount,
+          })
+          .eq('id', target.technicianId);
+
+        if (techErr) {
+          return {
+            success: false,
+            error: `Record deleted, but failed to adjust technician points: ${techErr.message}`,
+          };
+        }
+      }
+    }
+
+    const normalizedSerial = target.serialNumber.trim().toUpperCase();
+    if (normalizedSerial) {
+      const resetPatch: Record<string, unknown> = {
+        is_claimed: false,
+        claimed_by: null,
+        claimed_at: null,
+        status: 'available',
+      };
+      const { error: psErr } = await supabase
+        .from('product_serials')
+        .update(resetPatch)
+        .eq('serial_number', normalizedSerial);
+
+      if (psErr) {
+        const msg = psErr.message.toLowerCase();
+        const fallbackPatch: Record<string, unknown> = {};
+        if (!msg.includes('is_claimed')) fallbackPatch.is_claimed = false;
+        if (!msg.includes('claimed_by')) fallbackPatch.claimed_by = null;
+        if (!msg.includes('claimed_at')) fallbackPatch.claimed_at = null;
+        if (!msg.includes('status')) fallbackPatch.status = 'available';
+        if (Object.keys(fallbackPatch).length > 0) {
+          await supabase
+            .from('product_serials')
+            .update(fallbackPatch)
+            .eq('serial_number', normalizedSerial);
+        }
       }
     }
   }

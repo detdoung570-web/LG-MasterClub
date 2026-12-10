@@ -26,6 +26,7 @@ export async function GET(req: NextRequest) {
       {
         success: true,
         registrations: result.registrations,
+        syncedCount: result.syncedCount,
       },
       {
         status: 200,

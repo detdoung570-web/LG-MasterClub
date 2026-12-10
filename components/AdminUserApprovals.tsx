@@ -95,6 +95,7 @@ export default function AdminUserApprovals({
       const data = (await res.json()) as {
         success?: boolean;
         registrations?: UserRegistrationRecord[];
+        syncedCount?: number;
         error?: string;
       };
       if (!res.ok || !data.success) {
@@ -104,12 +105,15 @@ export default function AdminUserApprovals({
         return;
       }
       setRegistrations(dedupeRegistrationsById(data.registrations ?? []));
+      if ((data.syncedCount ?? 0) > 0 && onRegistrationReviewed) {
+        void onRegistrationReviewed();
+      }
     } catch {
       setErrorMsg('មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ (Network error).');
     } finally {
       setIsLoading(false);
     }
-  }, [buildHeaders]);
+  }, [buildHeaders, onRegistrationReviewed]);
 
   useEffect(() => {
     let active = true;
@@ -123,6 +127,7 @@ export default function AdminUserApprovals({
         const data = (await res.json()) as {
           success?: boolean;
           registrations?: UserRegistrationRecord[];
+          syncedCount?: number;
           error?: string;
         };
         if (!active) return;
@@ -133,6 +138,9 @@ export default function AdminUserApprovals({
           return;
         }
         setRegistrations(dedupeRegistrationsById(data.registrations ?? []));
+        if ((data.syncedCount ?? 0) > 0 && onRegistrationReviewed) {
+          void onRegistrationReviewed();
+        }
       })
       .catch(() => {
         if (!active) return;
@@ -145,7 +153,7 @@ export default function AdminUserApprovals({
     return () => {
       active = false;
     };
-  }, [buildHeaders]);
+  }, [buildHeaders, onRegistrationReviewed]);
 
   // Realtime sync on user_registrations & technicians
   useEffect(() => {

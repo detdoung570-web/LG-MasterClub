@@ -35,6 +35,7 @@ import {
   createEmptyClubState,
   createTechnicianInSupabase,
   deleteChecklistItemFromSupabase,
+  deleteInstallationInSupabase,
   deleteRacModelFromSupabase,
   deleteRewardFromSupabase,
   deleteTrainingVideoFromSupabase,
@@ -254,12 +255,19 @@ export default function ClubApp() {
 
     const targetId = currentUser?.technicianId;
     const targetEmail = currentUser?.email?.trim().toLowerCase();
+    const targetName = currentUser?.displayName?.trim().toLowerCase();
 
     const found = clubState.technicians.find((t) => {
       if (targetId && (t.id === targetId || t.authUserId === targetId)) {
         return true;
       }
       if (targetEmail && t.email && t.email.toLowerCase() === targetEmail) {
+        return true;
+      }
+      if (
+        targetName &&
+        t.displayName.trim().toLowerCase() === targetName
+      ) {
         return true;
       }
       return false;
@@ -618,6 +626,22 @@ export default function ClubApp() {
     return { success: true };
   };
 
+  const handleDeleteInstallation = async (
+    installationId: string,
+    adjustBalanceAndSerial = true
+  ): Promise<MutationResult> => {
+    const res = await deleteInstallationInSupabase(clubState, installationId, {
+      adjustBalanceAndSerial,
+    });
+    if (!res.success) {
+      pushToast('error', 'មិនអាចលុបទិន្នន័យបានទេ', res.error);
+      return { success: false, error: res.error };
+    }
+    await refreshLiveData();
+    pushToast('info', 'បានលុបកំណត់ត្រាស្កេនចេញពី Supabase រួចរាល់');
+    return { success: true };
+  };
+
   const handleUpsertReward = async (
     reward: Omit<RewardItem, 'id'> & { id?: string | null }
   ): Promise<MutationResult> => {
@@ -876,6 +900,7 @@ export default function ClubApp() {
           onUpsertRacModel={handleUpsertRacModel}
           onDeleteRacModel={handleDeleteRacModel}
           onUpdateInstallationStatus={handleUpdateInstallationStatus}
+          onDeleteInstallation={handleDeleteInstallation}
           onUpsertReward={handleUpsertReward}
           onDeleteReward={handleDeleteReward}
           onUpdateRedemptionStatus={handleUpdateRedemptionStatus}
@@ -962,9 +987,9 @@ export default function ClubApp() {
                   technicianId={activeTechnician.id}
                   racModels={clubState.racModels}
                   productSerials={clubState.productSerials}
-                  existingSerials={clubState.installations.map(
-                    (i) => i.serialNumber
-                  )}
+                  existingSerials={clubState.installations
+                    .filter((i) => i.status !== 'rejected')
+                    .map((i) => i.serialNumber)}
                   installations={technicianInstallations}
                   onClaimSerial={handleClaimSerial}
                   onTriggerNativeScanner={openNativeQrScanner}

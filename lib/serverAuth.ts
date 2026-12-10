@@ -1,8 +1,27 @@
 import crypto from 'crypto';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { NextRequest, NextResponse } from 'next/server';
 import { DEFAULT_TECHNICIANS } from '@/lib/clubData';
+import {
+  ensureTechnicianForRegistration,
+  findRegistrationInternalByIdentifier,
+} from '@/lib/serverRegistrations';
+import {
+  createServerSupabaseClient,
+  getSupabaseServerConfig,
+  hashPassword,
+  safeCompareSecret,
+  verifyPasswordHash,
+} from '@/lib/serverSupabase';
 import type { AuthRole, AuthSession } from '@/types/club';
+
+export {
+  createServerSupabaseClient,
+  getSupabaseServerConfig,
+  hashPassword,
+  safeCompareSecret,
+  verifyPasswordHash,
+};
 
 export const SESSION_COOKIE_NAME = 'lg_club_session';
 const SESSION_TTL_SECONDS = 60 * 60 * 24; // 24 hours
@@ -35,77 +54,6 @@ function getAuthStore(): ClaimedAuthStore {
 
 export function getSigningSecret(): string {
   return process.env.SESSION_SECRET?.trim() || getAuthStore().sessionSecret;
-}
-
-export function getSupabaseServerConfig(): {
-  url: string;
-  key: string;
-  isConfigured: boolean;
-} {
-  const url =
-    process.env.VITE_SUPABASE_URL?.trim() ||
-    process.env.SUPABASE_URL?.trim() ||
-    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ||
-    '';
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
-    process.env.VITE_SUPABASE_ANON_KEY?.trim() ||
-    process.env.SUPABASE_ANON_KEY?.trim() ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
-    '';
-
-  const isConfigured =
-    Boolean(url) &&
-    Boolean(key) &&
-    url.startsWith('https://') &&
-    !url.includes('your-project-ref');
-
-  return { url, key, isConfigured };
-}
-
-export function createServerSupabaseClient(): SupabaseClient | null {
-  const { url, key, isConfigured } = getSupabaseServerConfig();
-  if (!isConfigured) return null;
-  return createClient(url, key, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-    },
-  });
-}
-
-// ============================================================================
-// Password Hashing & Constant-Time Comparison
-// ============================================================================
-
-export function hashPassword(password: string): string {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `scrypt:${salt}:${derived}`;
-}
-
-export function verifyPasswordHash(password: string, storedHash: string): boolean {
-  const parts = storedHash.split(':');
-  if (parts.length !== 3 || parts[0] !== 'scrypt') {
-    return false;
-  }
-  const [, salt, hashHex] = parts;
-  if (!salt || !hashHex) return false;
-  try {
-    const derived = crypto.scryptSync(password, salt, 64);
-    const expected = Buffer.from(hashHex, 'hex');
-    if (derived.length !== expected.length) return false;
-    return crypto.timingSafeEqual(derived, expected);
-  } catch {
-    return false;
-  }
-}
-
-export function safeCompareSecret(input: string, expected: string): boolean {
-  const inputDigest = crypto.createHash('sha256').update(input).digest();
-  const expectedDigest = crypto.createHash('sha256').update(expected).digest();
-  return crypto.timingSafeEqual(inputDigest, expectedDigest);
 }
 
 // ============================================================================
@@ -351,39 +299,71 @@ function normalizePhoneOrId(value: string): string {
   return value.trim().toLowerCase().replace(/[\s-]+/g, '');
 }
 
+function isUuidString(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    value.trim()
+  );
+}
+
 async function findSupabaseTechnician(
   supabase: SupabaseClient,
   identifier: string
 ): Promise<SupabaseTechnicianRow | null> {
   const trimmed = identifier.trim();
   const compact = trimmed.replace(/\s+/g, '');
+  const cleanDigits = trimmed.replace(/\D/g, '');
+  const cleanUsername = trimmed.replace(/^@/, '').toLowerCase();
 
-  const lookups: Array<{ column: string; value: string }> = [
-    { column: 'id', value: trimmed },
-    { column: 'phone', value: trimmed },
-    { column: 'username', value: trimmed.toLowerCase() },
-  ];
-
+  const lookups: Array<{ column: string; value: string; ilike?: boolean }> = [];
+  if (isUuidString(trimmed)) {
+    lookups.push({ column: 'id', value: trimmed });
+  }
+  lookups.push({ column: 'phone', value: trimmed });
   if (compact !== trimmed) {
     lookups.push({ column: 'phone', value: compact });
   }
-  if (trimmed.includes('@')) {
-    lookups.push({ column: 'email', value: trimmed.toLowerCase() });
+  if (cleanUsername) {
+    lookups.push({ column: 'username', value: cleanUsername, ilike: true });
   }
+  if (trimmed.includes('@')) {
+    lookups.push({ column: 'email', value: trimmed.toLowerCase(), ilike: true });
+  }
+  lookups.push({ column: 'display_name', value: trimmed, ilike: true });
+  lookups.push({ column: 'name', value: trimmed, ilike: true });
 
   for (const lookup of lookups) {
     try {
-      const { data, error } = await supabase
-        .from('technicians')
-        .select('*')
-        .eq(lookup.column, lookup.value)
-        .limit(1);
+      const query = supabase.from('technicians').select('*');
+      const { data, error } = lookup.ilike
+        ? await query.ilike(lookup.column, lookup.value).limit(1)
+        : await query.eq(lookup.column, lookup.value).limit(1);
 
       if (!error && Array.isArray(data) && data.length > 0) {
         return data[0] as SupabaseTechnicianRow;
       }
     } catch {
       // Table or column may not exist yet in the target Supabase project
+    }
+  }
+
+  if (cleanDigits.length >= 8) {
+    try {
+      const { data, error } = await supabase
+        .from('technicians')
+        .select('*')
+        .limit(1000);
+      if (!error && Array.isArray(data)) {
+        const matched = data.find(
+          (row) =>
+            String((row as { phone?: string }).phone ?? '').replace(/\D/g, '') ===
+            cleanDigits
+        );
+        if (matched) {
+          return matched as SupabaseTechnicianRow;
+        }
+      }
+    } catch {
+      // Ignore scan error
     }
   }
 
@@ -464,150 +444,76 @@ export async function verifyTechnicianCredentials(
 
   const supabase = createServerSupabaseClient();
 
-  // 0. Check user_registrations / pending approval state first so unapproved users are always blocked
-  if (supabase) {
-    try {
-      const compactDigits = cleanId.replace(/\D/g, '');
-      const candidates = [cleanId];
-      if (compactDigits.length >= 8 && compactDigits !== cleanId) {
-        candidates.push(compactDigits);
-      }
-
-      for (const candidate of candidates) {
-        const regRpc = await supabase.rpc('check_registration_status', {
-          p_identifier: candidate,
-        });
-        if (!regRpc.error && Array.isArray(regRpc.data) && regRpc.data.length > 0) {
-          const reg = regRpc.data[0] as {
-            id?: string;
-            technician_id?: string;
-            email?: string;
-            full_name?: string;
-            status?: string;
-            password_set?: boolean;
-            can_set_password?: boolean;
-            rejection_reason?: string;
-          };
-          if (reg.status === 'pending') {
-            return {
-              ok: false,
-              approvalStatus: 'pending',
-              email: reg.email,
-              error:
-                'គណនីរបស់អ្នកបានចុះឈ្មោះរួចរាល់ កំពុងរង់ចាំការពិនិត្យ និងអនុម័តពី Admin (Pending Admin Approval).',
-            };
-          }
-          if (reg.status === 'rejected') {
-            return {
-              ok: false,
-              approvalStatus: 'rejected',
-              rejectionReason: reg.rejection_reason,
-              email: reg.email,
-              error: reg.rejection_reason
-                ? `គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin៖ ${reg.rejection_reason}`
-                : 'គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin (Registration Rejected).',
-            };
-          }
-          if (reg.status === 'approved' && !reg.password_set) {
-            return {
-              ok: false,
-              approvalStatus: 'approved',
-              canSetPassword: true,
-              email: reg.email,
-              error:
-                'គណនីរបស់អ្នកត្រូវបានអនុម័តរួចរាល់! សូមបង្កើតពាក្យសម្ងាត់ថ្មីជាមុនសិន (Account approved — please create your password).',
-            };
-          }
-          break;
-        }
-      }
-    } catch {
-      // RPC may not exist prior to migration; continue checks below
+  // 0. Resolve registration status & synced password hash across user_registrations, RPC, memory store, and technicians
+  const matchedRegistration = await findRegistrationInternalByIdentifier(cleanId);
+  if (matchedRegistration) {
+    if (matchedRegistration.status === 'pending') {
+      return {
+        ok: false,
+        approvalStatus: 'pending',
+        email: matchedRegistration.email,
+        error:
+          'គណនីរបស់អ្នកបានចុះឈ្មោះរួចរាល់ កំពុងរង់ចាំការពិនិត្យ និងអនុម័តពី Admin (Pending Admin Approval).',
+      };
     }
-  }
-
-  // 0b. Check server fallback registration store if migration hasn't been applied yet
-  const fallbackStore = (
-    globalThis as typeof globalThis & {
-      __lgMasterClubRegistrations?: Map<
-        string,
-        {
-          id: string;
-          technicianId?: string;
-          fullName: string;
-          email: string;
-          phone: string;
-          telegramUsername?: string;
-          status: 'pending' | 'approved' | 'rejected' | 'active';
-          passwordSet: boolean;
-          canSetPassword: boolean;
-          rejectionReason?: string;
-          passwordHash?: string;
-        }
-      >;
+    if (matchedRegistration.status === 'rejected') {
+      return {
+        ok: false,
+        approvalStatus: 'rejected',
+        rejectionReason: matchedRegistration.rejectionReason,
+        email: matchedRegistration.email,
+        error: matchedRegistration.rejectionReason
+          ? `គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin៖ ${matchedRegistration.rejectionReason}`
+          : 'គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin (Registration Rejected).',
+      };
     }
-  ).__lgMasterClubRegistrations;
 
-  if (fallbackStore) {
-    const cleanLower = cleanId.toLowerCase();
-    const cleanDigits = cleanId.replace(/\D/g, '');
-    const cleanUser = cleanId.trim().replace(/^@/, '').toLowerCase();
-
-    for (const reg of fallbackStore.values()) {
-      const regDigits = reg.phone.replace(/\D/g, '');
-      const regUser = reg.telegramUsername?.replace(/^@/, '').toLowerCase();
-      if (
-        reg.email.toLowerCase() === cleanLower ||
-        reg.phone === cleanId ||
-        (cleanDigits.length >= 8 && regDigits === cleanDigits) ||
-        (cleanUser && regUser === cleanUser) ||
-        reg.id === cleanId
-      ) {
-        if (reg.status === 'pending') {
-          return {
-            ok: false,
-            approvalStatus: 'pending',
-            email: reg.email,
-            error:
-              'គណនីរបស់អ្នកបានចុះឈ្មោះរួចរាល់ កំពុងរង់ចាំការពិនិត្យ និងអនុម័តពី Admin (Pending Admin Approval).',
-          };
-        }
-        if (reg.status === 'rejected') {
-          return {
-            ok: false,
-            approvalStatus: 'rejected',
-            rejectionReason: reg.rejectionReason,
-            email: reg.email,
-            error: reg.rejectionReason
-              ? `គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin៖ ${reg.rejectionReason}`
-              : 'គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin (Registration Rejected).',
-          };
-        }
-        if (reg.status === 'approved' && !reg.passwordSet) {
-          return {
-            ok: false,
-            approvalStatus: 'approved',
-            canSetPassword: true,
-            email: reg.email,
-            error:
-              'គណនីរបស់អ្នកត្រូវបានអនុម័តរួចរាល់! សូមបង្កើតពាក្យសម្ងាត់ថ្មីជាមុនសិន (Account approved — please create your password).',
-          };
-        }
-        if ((reg.status === 'active' || reg.passwordSet) && reg.passwordHash) {
-          if (verifyPasswordHash(cleanPwd, reg.passwordHash)) {
-            return {
-              ok: true,
-              session: {
-                role: 'technician',
-                technicianId: reg.technicianId ?? reg.id,
-                email: reg.email,
-                displayName: reg.fullName,
-              },
-            };
+    if (
+      (matchedRegistration.status === 'active' ||
+        matchedRegistration.status === 'approved') &&
+      matchedRegistration.passwordHash
+    ) {
+      if (verifyPasswordHash(cleanPwd, matchedRegistration.passwordHash)) {
+        let resolvedTechId = matchedRegistration.technicianId;
+        if (supabase) {
+          try {
+            const ensured = await ensureTechnicianForRegistration(
+              supabase,
+              matchedRegistration
+            );
+            if (ensured.technicianId) {
+              resolvedTechId = ensured.technicianId;
+            }
+          } catch {
+            // Do not block login if technician backfill warning occurs
           }
-          return { ok: false, error: invalidError };
         }
+        return {
+          ok: true,
+          session: {
+            role: 'technician',
+            technicianId: resolvedTechId ?? matchedRegistration.id,
+            email: matchedRegistration.email || undefined,
+            displayName: matchedRegistration.fullName,
+          },
+        };
       }
+      return { ok: false, error: invalidError };
+    }
+
+    if (
+      matchedRegistration.status === 'approved' &&
+      !matchedRegistration.passwordSet &&
+      matchedRegistration.canSetPassword
+    ) {
+      return {
+        ok: false,
+        approvalStatus: 'approved',
+        canSetPassword: true,
+        email: matchedRegistration.email,
+        error:
+          'គណនីរបស់អ្នកត្រូវបានអនុម័តរួចរាល់! សូមបង្កើតពាក្យសម្ងាត់ថ្មីជាមុនសិន (Account approved — please create your password).',
+      };
     }
   }
 
@@ -673,7 +579,7 @@ export async function verifyTechnicianCredentials(
       }
     }
 
-    // 1b. Query Supabase technicians table by phone / id / username
+    // 1b. Query Supabase technicians table by phone / id / username / email / display_name
     const supaRow = await findSupabaseTechnician(supabase, cleanId);
     if (supaRow) {
       const supaTyped = supaRow as {
@@ -705,19 +611,14 @@ export async function verifyTechnicianCredentials(
       const hasStoredPassword =
         (typeof supaRow.password_hash === 'string' &&
           supaRow.password_hash.length > 0) ||
-        (typeof supaRow.password === 'string' && supaRow.password.length > 0);
+        (typeof supaRow.password === 'string' && supaRow.password.length > 0) ||
+        Boolean(matchedRegistration?.passwordHash);
 
-      const isPreSeededTech = DEFAULT_TECHNICIANS.some(
-        (t) =>
-          t.id === supaRow.id ||
-          (supaRow.phone &&
-            normalizePhoneOrId(t.phone) === normalizePhoneOrId(supaRow.phone))
-      );
       const needsPasswordSetup =
         supaStatus === 'approved' &&
         !hasStoredPassword &&
-        (supaTyped.password_set === false ||
-          (supaTyped.password_set === undefined && !isPreSeededTech));
+        supaTyped.password_set === false &&
+        supaTyped.can_set_password === true;
 
       if (needsPasswordSetup) {
         return {

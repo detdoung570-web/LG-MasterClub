@@ -5,7 +5,10 @@ import type {
   UserApprovalStatus,
   UserRegistrationRecord,
 } from '@/types/club';
-import { getSupabaseServerConfig, hashPassword } from '@/lib/serverAuth';
+import {
+  getSupabaseServerConfig,
+  hashPassword,
+} from '@/lib/serverSupabase';
 
 interface RegistrationInternalRecord extends UserRegistrationRecord {
   passwordHash?: string;
@@ -168,6 +171,12 @@ function extractMissingColumnName(message: string): string | null {
   return null;
 }
 
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    value.trim()
+  );
+}
+
 async function updateTechnicianRowResilient(
   supabase: SupabaseClient,
   technicianId: string,
@@ -177,7 +186,7 @@ async function updateTechnicianRowResilient(
   const strippedColumns = new Set<string>();
   let triedApprovedFallback = false;
 
-  for (let attempt = 0; attempt < 10; attempt += 1) {
+  for (let attempt = 0; attempt < 16; attempt += 1) {
     if (Object.keys(patch).length === 0) {
       return { ok: true };
     }
@@ -216,10 +225,409 @@ async function updateTechnicianRowResilient(
       continue;
     }
 
+    if (
+      error.message.toLowerCase().includes('duplicate key') &&
+      error.message.toLowerCase().includes('username') &&
+      'username' in patch
+    ) {
+      patch.username = null;
+      continue;
+    }
+
     return { ok: false, error: error.message };
   }
 
   return { ok: false, error: 'Exceeded maximum column fallback attempts.' };
+}
+
+async function insertTechnicianRowResilient(
+  supabase: SupabaseClient,
+  initialRecord: Record<string, unknown>
+): Promise<{ ok: boolean; technicianId?: string; error?: string }> {
+  const payload: Record<string, unknown> = { ...initialRecord };
+  const strippedColumns = new Set<string>();
+  let triedApprovedFallback = false;
+  let telegramIdStep = 0;
+
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const { data, error } = await supabase
+      .from('technicians')
+      .insert(payload)
+      .select('id')
+      .single();
+
+    if (!error && data && typeof (data as { id?: unknown }).id === 'string') {
+      return { ok: true, technicianId: String((data as { id: string }).id) };
+    }
+
+    const msg = error?.message ?? 'Unknown insert error';
+    const lower = msg.toLowerCase();
+    const missingCol = extractMissingColumnName(msg);
+
+    if (missingCol && missingCol in payload) {
+      strippedColumns.add(missingCol);
+      const removedValue = payload[missingCol];
+      delete payload[missingCol];
+
+      if (
+        missingCol === 'display_name' &&
+        typeof removedValue === 'string' &&
+        !strippedColumns.has('name') &&
+        !('name' in payload)
+      ) {
+        payload.name = removedValue;
+      }
+      if (
+        missingCol === 'password_hash' &&
+        typeof removedValue === 'string' &&
+        !strippedColumns.has('password') &&
+        !('password' in payload)
+      ) {
+        payload.password = removedValue;
+      }
+      continue;
+    }
+
+    if (
+      !triedApprovedFallback &&
+      payload.status === 'active' &&
+      lower.includes('check')
+    ) {
+      triedApprovedFallback = true;
+      payload.status = 'approved';
+      continue;
+    }
+
+    if (
+      (lower.includes('telegram_id') || lower.includes('23505')) &&
+      lower.includes('telegram') &&
+      telegramIdStep < 2
+    ) {
+      telegramIdStep += 1;
+      if (telegramIdStep === 1) {
+        delete payload.telegram_id;
+      } else {
+        payload.telegram_id = -Math.floor(
+          (Date.now() % 1000000000) + Math.random() * 1000 + 1
+        );
+      }
+      continue;
+    }
+
+    if (lower.includes('duplicate key') && lower.includes('username')) {
+      payload.username = null;
+      continue;
+    }
+
+    if (
+      lower.includes('null value in column') &&
+      lower.includes('telegram_id') &&
+      !('telegram_id' in payload)
+    ) {
+      payload.telegram_id = -Math.floor(
+        (Date.now() % 1000000000) + Math.random() * 1000 + 1
+      );
+      continue;
+    }
+
+    return { ok: false, error: msg };
+  }
+
+  return { ok: false, error: 'Exceeded maximum technician insert attempts.' };
+}
+
+async function findMatchingTechnicianRow(
+  supabase: SupabaseClient,
+  criteria: {
+    technicianId?: string;
+    email?: string;
+    phone?: string;
+    username?: string;
+    fullName?: string;
+  }
+): Promise<Record<string, unknown> | null> {
+  if (criteria.technicianId && isUuid(criteria.technicianId)) {
+    const byId = await supabase
+      .from('technicians')
+      .select('*')
+      .eq('id', criteria.technicianId)
+      .limit(1);
+    if (!byId.error && Array.isArray(byId.data) && byId.data.length > 0) {
+      return byId.data[0] as Record<string, unknown>;
+    }
+  }
+
+  const cleanEmail = criteria.email?.trim().toLowerCase() ?? '';
+  if (cleanEmail && cleanEmail.includes('@')) {
+    const byEmail = await supabase
+      .from('technicians')
+      .select('*')
+      .ilike('email', cleanEmail)
+      .limit(1);
+    if (!byEmail.error && Array.isArray(byEmail.data) && byEmail.data.length > 0) {
+      return byEmail.data[0] as Record<string, unknown>;
+    }
+  }
+
+  const cleanPhone = criteria.phone?.trim() ?? '';
+  const phoneDigits = normalizePhoneDigits(cleanPhone);
+  if (cleanPhone) {
+    const byPhone = await supabase
+      .from('technicians')
+      .select('*')
+      .eq('phone', cleanPhone)
+      .limit(1);
+    if (!byPhone.error && Array.isArray(byPhone.data) && byPhone.data.length > 0) {
+      return byPhone.data[0] as Record<string, unknown>;
+    }
+  }
+
+  const cleanUsername = criteria.username
+    ? normalizeUsername(criteria.username)
+    : '';
+  if (cleanUsername) {
+    const byUsername = await supabase
+      .from('technicians')
+      .select('*')
+      .ilike('username', cleanUsername)
+      .limit(1);
+    if (
+      !byUsername.error &&
+      Array.isArray(byUsername.data) &&
+      byUsername.data.length > 0
+    ) {
+      return byUsername.data[0] as Record<string, unknown>;
+    }
+  }
+
+  if (phoneDigits.length >= 8 || criteria.fullName?.trim()) {
+    const listRes = await supabase.from('technicians').select('*').limit(1000);
+    if (!listRes.error && Array.isArray(listRes.data)) {
+      if (phoneDigits.length >= 8) {
+        const digitMatch = listRes.data.find(
+          (row) =>
+            normalizePhoneDigits(String((row as { phone?: string }).phone ?? '')) ===
+            phoneDigits
+        );
+        if (digitMatch) {
+          return digitMatch as Record<string, unknown>;
+        }
+      }
+
+      const cleanName = criteria.fullName?.trim().toLowerCase() ?? '';
+      if (cleanName) {
+        const nameMatch = listRes.data.find((row) => {
+          const r = row as { display_name?: string; name?: string };
+          return (
+            String(r.display_name ?? r.name ?? '')
+              .trim()
+              .toLowerCase() === cleanName
+          );
+        });
+        if (nameMatch) {
+          return nameMatch as Record<string, unknown>;
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
+export async function ensureTechnicianForRegistration(
+  supabase: SupabaseClient,
+  reg: RegistrationInternalRecord
+): Promise<{ technicianId?: string; changed: boolean; error?: string }> {
+  const existingTech = await findMatchingTechnicianRow(supabase, {
+    technicianId: reg.technicianId,
+    email: reg.email,
+    phone: reg.phone,
+    username: reg.telegramUsername,
+    fullName: reg.fullName,
+  });
+
+  const targetStatus: UserApprovalStatus =
+    reg.status === 'active' || reg.passwordSet ? 'active' : reg.status;
+
+  let resolvedTechId =
+    existingTech && typeof existingTech.id === 'string'
+      ? existingTech.id
+      : undefined;
+  let changed = false;
+
+  if (existingTech && resolvedTechId) {
+    const existingStatus = String(existingTech.status ?? '').toLowerCase();
+    const existingHash =
+      typeof existingTech.password_hash === 'string'
+        ? existingTech.password_hash
+        : typeof existingTech.password === 'string'
+          ? existingTech.password
+          : '';
+    const existingPwdSet = Boolean(existingTech.password_set);
+    const patch: Record<string, unknown> = {};
+
+    if (targetStatus === 'active' && existingStatus !== 'active') {
+      patch.status = 'active';
+      patch.password_set = true;
+      patch.can_set_password = false;
+    } else if (
+      targetStatus === 'approved' &&
+      existingStatus !== 'approved' &&
+      existingStatus !== 'active'
+    ) {
+      patch.status = 'approved';
+      patch.can_set_password = reg.canSetPassword;
+      patch.password_set = reg.passwordSet;
+    } else if (targetStatus === 'rejected' && existingStatus !== 'rejected') {
+      patch.status = 'rejected';
+      patch.can_set_password = false;
+      patch.password_set = false;
+      patch.rejected_at = reg.rejectedAt ?? new Date().toISOString();
+      patch.rejection_reason = reg.rejectionReason ?? null;
+    }
+
+    if (reg.passwordHash && !existingHash) {
+      patch.password_hash = reg.passwordHash;
+    }
+    if (reg.passwordSet && !existingPwdSet) {
+      patch.password_set = true;
+      patch.can_set_password = false;
+    }
+    if (reg.authUserId && !existingTech.auth_user_id) {
+      patch.auth_user_id = reg.authUserId;
+    }
+    if (reg.email && !existingTech.email) {
+      patch.email = reg.email.toLowerCase();
+    }
+    if (reg.department && !existingTech.department) {
+      patch.department = reg.department;
+    }
+    if (reg.telegramUsername && !existingTech.username) {
+      patch.username = reg.telegramUsername;
+    }
+    if (reg.fullName && !existingTech.display_name) {
+      patch.display_name = reg.fullName;
+    }
+    if (reg.phone && !existingTech.phone) {
+      patch.phone = reg.phone;
+    }
+    if (reg.approvedAt && !existingTech.approved_at) {
+      patch.approved_at = reg.approvedAt;
+    }
+    if (reg.approvedBy && !existingTech.approved_by) {
+      patch.approved_by = reg.approvedBy;
+    }
+
+    if (Object.keys(patch).length > 0) {
+      const upd = await updateTechnicianRowResilient(
+        supabase,
+        resolvedTechId,
+        patch
+      );
+      if (!upd.ok) {
+        return { technicianId: resolvedTechId, changed: false, error: upd.error };
+      }
+      changed = true;
+    }
+  } else if (targetStatus === 'approved' || targetStatus === 'active') {
+    const ins = await insertTechnicianRowResilient(supabase, {
+      display_name: reg.fullName,
+      phone: reg.phone,
+      email: reg.email || null,
+      department: reg.department || null,
+      username: reg.telegramUsername || null,
+      telegram_id: 0,
+      role_badge_km: 'ជាង',
+      tier_name: 'Silver',
+      tier_label_km: 'ជាងកម្រិតប្រាក់ · Silver',
+      points: 0,
+      total_installations: 0,
+      total_redeemed: 0,
+      status: targetStatus,
+      password_set: reg.passwordSet,
+      can_set_password: reg.canSetPassword,
+      password_hash: reg.passwordHash ?? null,
+      auth_user_id: reg.authUserId ?? null,
+      approved_at: reg.approvedAt ?? new Date().toISOString(),
+      approved_by: reg.approvedBy ?? 'Admin',
+    });
+
+    if (!ins.ok || !ins.technicianId) {
+      return { changed: false, error: ins.error };
+    }
+    resolvedTechId = ins.technicianId;
+    changed = true;
+  }
+
+  if (
+    resolvedTechId &&
+    isUuid(reg.id) &&
+    reg.technicianId !== resolvedTechId &&
+    hasServiceRoleKey()
+  ) {
+    await supabase
+      .from('user_registrations')
+      .update({ technician_id: resolvedTechId })
+      .eq('id', reg.id);
+  }
+
+  if (resolvedTechId) {
+    const cached = getFallbackRegistrationMap().get(reg.id);
+    if (cached) {
+      getFallbackRegistrationMap().set(reg.id, {
+        ...cached,
+        technicianId: resolvedTechId,
+      });
+    }
+  }
+
+  return { technicianId: resolvedTechId, changed };
+}
+
+export async function syncApprovedRegistrationsToTechnicians(): Promise<{
+  syncedCount: number;
+}> {
+  const supabase = createServerClient(true);
+  if (!supabase) return { syncedCount: 0 };
+
+  let syncedCount = 0;
+
+  try {
+    const rpcRes = await supabase.rpc('sync_approved_registrations_to_technicians');
+    if (!rpcRes.error && typeof rpcRes.data === 'number') {
+      syncedCount += rpcRes.data;
+    }
+  } catch {
+    // RPC may not exist prior to migration; TypeScript backfill handles it below
+  }
+
+  const candidateRegs: RegistrationInternalRecord[] = [];
+  for (const memReg of getFallbackRegistrationMap().values()) {
+    if (memReg.status === 'approved' || memReg.status === 'active') {
+      candidateRegs.push(memReg);
+    }
+  }
+
+  const { data: regRows, error: regErr } = await supabase
+    .from('user_registrations')
+    .select('*')
+    .in('status', ['approved', 'active']);
+
+  if (!regErr && Array.isArray(regRows)) {
+    for (const row of regRows) {
+      const mapped = mapRegistrationRow(row as Record<string, unknown>);
+      candidateRegs.push(mapped);
+    }
+  }
+
+  for (const reg of candidateRegs) {
+    const res = await ensureTechnicianForRegistration(supabase, reg);
+    if (res.changed) {
+      syncedCount += 1;
+    }
+  }
+
+  return { syncedCount };
 }
 
 export async function findRegistrationInternalByIdentifier(
@@ -253,13 +661,13 @@ export async function findRegistrationInternalByIdentifier(
   const supabase = createServerClient(true);
   if (!supabase) return null;
 
-  // 2. Direct user_registrations read when service role key is configured
+  // 2. Direct user_registrations read when service role key (or permissive RLS) is available
   if (hasServiceRoleKey()) {
     if (lower.includes('@')) {
       const emailRes = await supabase
         .from('user_registrations')
         .select('*')
-        .eq('email', lower)
+        .ilike('email', lower)
         .limit(1);
       if (
         !emailRes.error &&
@@ -298,11 +706,24 @@ export async function findRegistrationInternalByIdentifier(
       }
     }
 
+    const nameRes = await supabase
+      .from('user_registrations')
+      .select('*')
+      .ilike('full_name', clean)
+      .limit(1);
+    if (
+      !nameRes.error &&
+      Array.isArray(nameRes.data) &&
+      nameRes.data.length > 0
+    ) {
+      return mapRegistrationRow(nameRes.data[0] as Record<string, unknown>);
+    }
+
     if (cleanDigits.length >= 8) {
       const allRegs = await supabase
         .from('user_registrations')
         .select('*')
-        .limit(500);
+        .limit(1000);
       if (!allRegs.error && Array.isArray(allRegs.data)) {
         const matched = allRegs.data.find(
           (row) =>
@@ -332,77 +753,23 @@ export async function findRegistrationInternalByIdentifier(
     }
   }
 
-  // 4. Fallback lookup in technicians table (by email, phone, username, compact digits, or synthetic @partner.local)
+  // 4. Fallback lookup in technicians table (by email, phone, username, compact digits, name, or synthetic @partner.local)
   const partnerPhone = lower.endsWith('@partner.local')
     ? clean.slice(0, clean.indexOf('@'))
     : '';
-  let techRow: Record<string, unknown> | null = null;
-
-  if (lower.includes('@')) {
-    const emailTech = await supabase
-      .from('technicians')
-      .select('*')
-      .eq('email', lower)
-      .limit(1);
-    if (
-      !emailTech.error &&
-      Array.isArray(emailTech.data) &&
-      emailTech.data.length > 0
-    ) {
-      techRow = emailTech.data[0] as Record<string, unknown>;
-    }
-  }
-
-  if (!techRow) {
-    const phoneTarget = partnerPhone || clean;
-    const phoneTech = await supabase
-      .from('technicians')
-      .select('*')
-      .eq('phone', phoneTarget)
-      .limit(1);
-    if (
-      !phoneTech.error &&
-      Array.isArray(phoneTech.data) &&
-      phoneTech.data.length > 0
-    ) {
-      techRow = phoneTech.data[0] as Record<string, unknown>;
-    }
-  }
-
-  if (!techRow && cleanUser) {
-    const userTech = await supabase
-      .from('technicians')
-      .select('*')
-      .eq('username', cleanUser)
-      .limit(1);
-    if (
-      !userTech.error &&
-      Array.isArray(userTech.data) &&
-      userTech.data.length > 0
-    ) {
-      techRow = userTech.data[0] as Record<string, unknown>;
-    }
-  }
-
-  if (!techRow && cleanDigits.length >= 8) {
-    const listTech = await supabase.from('technicians').select('*').limit(500);
-    if (!listTech.error && Array.isArray(listTech.data)) {
-      const matched = listTech.data.find(
-        (row) =>
-          normalizePhoneDigits(String((row as { phone?: string }).phone ?? '')) ===
-          cleanDigits
-      );
-      if (matched) {
-        techRow = matched as Record<string, unknown>;
-      }
-    }
-  }
+  const techRow = await findMatchingTechnicianRow(supabase, {
+    technicianId: isUuid(clean) ? clean : undefined,
+    email: lower.includes('@') ? lower : undefined,
+    phone: partnerPhone || clean,
+    username: cleanUser,
+    fullName: clean,
+  });
 
   if (techRow) {
     return mapRegistrationRow({
       ...techRow,
       technician_id: techRow.id,
-      full_name: techRow.display_name,
+      full_name: techRow.display_name ?? techRow.name,
       email:
         typeof techRow.email === 'string' && techRow.email.trim()
           ? techRow.email
@@ -496,23 +863,16 @@ export async function registerPendingUserOnServer(payload: {
     }
 
     // Fallback when migration hasn't been executed yet: create 'pending' technician in technicians table
-    const existingTech = await supabase
-      .from('technicians')
-      .select('id, status')
-      .eq('phone', phone)
-      .limit(1);
+    const existingTech = await findMatchingTechnicianRow(supabase, {
+      email: resolvedEmail,
+      phone,
+      username: telegramUsername,
+    });
 
     let technicianId: string | undefined;
-    if (
-      !existingTech.error &&
-      Array.isArray(existingTech.data) &&
-      existingTech.data.length > 0
-    ) {
-      const existingRow = existingTech.data[0] as {
-        id: string;
-        status?: string;
-      };
-      if (existingRow.status === 'active' || existingRow.status === 'approved') {
+    if (existingTech && typeof existingTech.id === 'string') {
+      const existingStatus = String(existingTech.status ?? '').toLowerCase();
+      if (existingStatus === 'active' || existingStatus === 'approved') {
         return {
           ok: false,
           status: 409,
@@ -520,52 +880,28 @@ export async function registerPendingUserOnServer(payload: {
             'លេខទូរស័ព្ទនេះមានគណនីរួចហើយ (Phone number already registered).',
         };
       }
-      technicianId = existingRow.id;
+      technicianId = existingTech.id;
     } else {
-      let insertTech = await supabase
-        .from('technicians')
-        .insert({
-          display_name: fullName,
-          phone,
-          email: resolvedEmail,
-          department: department ?? null,
-          username: telegramUsername ?? null,
-          telegram_id: 0,
-          role_badge_km: 'ជាង',
-          tier_name: 'Silver',
-          tier_label_km: 'ជាងកម្រិតប្រាក់ · Silver',
-          points: 0,
-          total_installations: 0,
-          total_redeemed: 0,
-          status: 'pending',
-          password_set: false,
-          can_set_password: false,
-        })
-        .select('id')
-        .single();
+      const insertTech = await insertTechnicianRowResilient(supabase, {
+        display_name: fullName,
+        phone,
+        email: resolvedEmail,
+        department: department ?? null,
+        username: telegramUsername ?? null,
+        telegram_id: 0,
+        role_badge_km: 'ជាង',
+        tier_name: 'Silver',
+        tier_label_km: 'ជាងកម្រិតប្រាក់ · Silver',
+        points: 0,
+        total_installations: 0,
+        total_redeemed: 0,
+        status: 'pending',
+        password_set: false,
+        can_set_password: false,
+      });
 
-      if (insertTech.error) {
-        insertTech = await supabase
-          .from('technicians')
-          .insert({
-            display_name: fullName,
-            phone,
-            username: telegramUsername ?? null,
-            telegram_id: 0,
-            role_badge_km: 'ជាង',
-            tier_name: 'Silver',
-            tier_label_km: 'ជាងកម្រិតប្រាក់ · Silver',
-            points: 0,
-            total_installations: 0,
-            total_redeemed: 0,
-            status: 'pending',
-          })
-          .select('id')
-          .single();
-      }
-
-      if (!insertTech.error && insertTech.data) {
-        technicianId = String((insertTech.data as { id: string }).id);
+      if (insertTech.ok && insertTech.technicianId) {
+        technicianId = insertTech.technicianId;
       }
     }
 
@@ -642,8 +978,11 @@ export async function checkRegistrationStatusOnServer(
 
 export async function listUserRegistrationsForAdmin(): Promise<{
   registrations: UserRegistrationRecord[];
+  syncedCount: number;
   error?: string;
 }> {
+  const { syncedCount } = await syncApprovedRegistrationsToTechnicians();
+
   const byId = new Map<string, UserRegistrationRecord>();
   const idByAlias = new Map<string, string>();
 
@@ -709,7 +1048,7 @@ export async function listUserRegistrationsForAdmin(): Promise<{
         upsertUnique(toPublicRecord(mapped), true);
       }
     } else {
-      // Also surface pending/rejected/approved technicians if user_registrations table isn't created yet
+      // Also surface pending/rejected/approved technicians if user_registrations table isn't created/readable yet
       const techRes = await supabase
         .from('technicians')
         .select('*')
@@ -722,7 +1061,7 @@ export async function listUserRegistrationsForAdmin(): Promise<{
           const mapped = mapRegistrationRow({
             ...row,
             technician_id: row.id,
-            full_name: row.display_name,
+            full_name: row.display_name ?? row.name,
             email:
               row.email ||
               `${phoneDigits || String(row.id)}@partner.local`,
@@ -736,7 +1075,7 @@ export async function listUserRegistrationsForAdmin(): Promise<{
   const sorted = Array.from(byId.values()).sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
-  return { registrations: sorted };
+  return { registrations: sorted, syncedCount };
 }
 
 export async function reviewUserRegistrationOnServer(params: {
@@ -803,10 +1142,10 @@ export async function reviewUserRegistrationOnServer(params: {
           existingRecord = mapRegistrationRow({
             ...rawRow,
             technician_id: rawRow.id,
-            full_name: rawRow.display_name,
+            full_name: rawRow.display_name ?? rawRow.name,
             email:
               rawRow.email ||
-              `${String(rawRow.phone || rawRow.id)}@partner.local`,
+              `${normalizePhoneDigits(String(rawRow.phone || '')) || String(rawRow.id)}@partner.local`,
           });
         }
       }
@@ -827,16 +1166,23 @@ export async function reviewUserRegistrationOnServer(params: {
       const mapped = mapRegistrationRow(
         rpcRes.data[0] as Record<string, unknown>
       );
-      getFallbackRegistrationMap().set(mapped.id, mapped);
+      const ensured = await ensureTechnicianForRegistration(supabase, {
+        ...existingRecord,
+        ...mapped,
+      });
+      const finalRecord: RegistrationInternalRecord = {
+        ...existingRecord,
+        ...mapped,
+        technicianId: ensured.technicianId ?? mapped.technicianId,
+      };
+      getFallbackRegistrationMap().set(finalRecord.id, finalRecord);
 
       return {
         ok: true,
-        record: toPublicRecord(mapped),
+        record: toPublicRecord(finalRecord),
       };
     }
 
-    // Fallback update on user_registrations & technicians tables
-    const techId = existingRecord?.technicianId || registrationId;
     const richUpdate =
       nextStatus === 'approved'
         ? {
@@ -856,13 +1202,54 @@ export async function reviewUserRegistrationOnServer(params: {
             rejection_reason: rejectionReason?.trim() || null,
           };
 
-    await updateTechnicianRowResilient(supabase, techId, richUpdate);
-
-    if (hasServiceRoleKey()) {
+    if (hasServiceRoleKey() && isUuid(targetRegId)) {
       await supabase
         .from('user_registrations')
         .update(richUpdate)
         .eq('id', targetRegId);
+    }
+
+    if (existingRecord) {
+      const updatedRecord: RegistrationInternalRecord = {
+        ...existingRecord,
+        status: nextStatus,
+        canSetPassword: nextStatus === 'approved',
+        passwordSet: false,
+        approvedAt: nextStatus === 'approved' ? nowIso : undefined,
+        approvedBy: nextStatus === 'approved' ? adminActor : undefined,
+        rejectedAt: nextStatus === 'rejected' ? nowIso : undefined,
+        rejectionReason:
+          nextStatus === 'rejected'
+            ? rejectionReason?.trim() || undefined
+            : undefined,
+      };
+
+      const ensured = await ensureTechnicianForRegistration(
+        supabase,
+        updatedRecord
+      );
+      if (ensured.technicianId) {
+        updatedRecord.technicianId = ensured.technicianId;
+      }
+      getFallbackRegistrationMap().set(updatedRecord.id, updatedRecord);
+      return {
+        ok: true,
+        record: toPublicRecord(updatedRecord),
+      };
+    }
+
+    if (isUuid(registrationId)) {
+      const techUpd = await updateTechnicianRowResilient(
+        supabase,
+        registrationId,
+        richUpdate
+      );
+      if (techUpd.ok) {
+        const refreshed = await findRegistrationInternalByIdentifier(registrationId);
+        if (refreshed) {
+          return { ok: true, record: toPublicRecord(refreshed) };
+        }
+      }
     }
   }
 
@@ -1015,12 +1402,23 @@ export async function completeSetPasswordOnServer(params: {
         const row = rpcRes.data[0] as Record<string, unknown>;
         const updatedRecord: RegistrationInternalRecord = {
           ...record,
+          technicianId:
+            typeof row.technician_id === 'string'
+              ? row.technician_id
+              : record.technicianId,
           status: 'active',
           passwordSet: true,
           canSetPassword: false,
           authUserId: verifiedAuthUserId ?? record.authUserId,
           passwordHash: pwdHash,
         };
+        const ensured = await ensureTechnicianForRegistration(
+          supabase,
+          updatedRecord
+        );
+        if (ensured.technicianId) {
+          updatedRecord.technicianId = ensured.technicianId;
+        }
         getFallbackRegistrationMap().set(updatedRecord.id, updatedRecord);
 
         return {
@@ -1028,10 +1426,7 @@ export async function completeSetPasswordOnServer(params: {
           record: toPublicRecord(updatedRecord),
           session: {
             role: 'technician',
-            technicianId:
-              typeof row.technician_id === 'string'
-                ? row.technician_id
-                : updatedRecord.technicianId ?? updatedRecord.id,
+            technicianId: updatedRecord.technicianId ?? updatedRecord.id,
             email: cleanEmail,
             displayName: updatedRecord.fullName,
           },
@@ -1039,7 +1434,6 @@ export async function completeSetPasswordOnServer(params: {
       }
 
       if (rpcRes.error && !isMissingTableOrFunctionError(rpcRes.error.message)) {
-        // Check if record only existed in technicians table (no user_registrations row)
         if (!rpcRes.error.message.includes('Registration record not found')) {
           console.error(
             '[completeSetPasswordOnServer] complete_user_password_setup RPC error:',
@@ -1054,34 +1448,28 @@ export async function completeSetPasswordOnServer(params: {
       }
     }
 
-    // Fallback update on technicians & user_registrations tables
-    const targetTechId =
-      record.technicianId ||
-      (!record.id.startsWith('reg-') ? record.id : undefined);
-    if (targetTechId) {
-      const techResult = await updateTechnicianRowResilient(
-        supabase,
-        targetTechId,
-        {
-          status: 'active',
-          password_set: true,
-          can_set_password: false,
-          password_hash: pwdHash,
-          auth_user_id: verifiedAuthUserId ?? null,
-        }
-      );
-      if (!techResult.ok && techResult.error) {
-        console.warn(
-          '[completeSetPasswordOnServer] Fallback technicians update warning:',
-          techResult.error
-        );
-      }
+    const updatedRecord: RegistrationInternalRecord = {
+      ...record,
+      status: 'active',
+      passwordSet: true,
+      canSetPassword: false,
+      authUserId: verifiedAuthUserId ?? record.authUserId,
+      passwordHash: pwdHash,
+    };
+
+    const ensured = await ensureTechnicianForRegistration(
+      supabase,
+      updatedRecord
+    );
+    if (ensured.technicianId) {
+      updatedRecord.technicianId = ensured.technicianId;
     }
 
-    if (hasServiceRoleKey() && record.id) {
+    if (hasServiceRoleKey() && isUuid(record.id)) {
       await supabase
         .from('user_registrations')
         .update({
+          technician_id: updatedRecord.technicianId ?? null,
           status: 'active',
           password_set: true,
           can_set_password: false,
@@ -1090,6 +1478,19 @@ export async function completeSetPasswordOnServer(params: {
         })
         .eq('id', record.id);
     }
+
+    getFallbackRegistrationMap().set(updatedRecord.id, updatedRecord);
+
+    return {
+      ok: true,
+      record: toPublicRecord(updatedRecord),
+      session: {
+        role: 'technician',
+        technicianId: updatedRecord.technicianId ?? updatedRecord.id,
+        email: cleanEmail || undefined,
+        displayName: updatedRecord.fullName,
+      },
+    };
   }
 
   const updatedRecord: RegistrationInternalRecord = {
