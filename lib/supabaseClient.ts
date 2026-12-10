@@ -706,7 +706,7 @@ export async function fetchAuthSession(
         const supaEmail = (supaUser.email ?? '').trim().toLowerCase();
         const metaRole =
           supaUser.app_metadata?.role ?? supaUser.user_metadata?.role;
-        const adminHint = (authStatus?.adminEmailHint ?? 'admin@ggear.com.kh')
+        const adminHint = (authStatus?.adminEmailHint ?? 'e.g.kai@deo.com')
           .trim()
           .toLowerCase();
         const isAdminEmail =

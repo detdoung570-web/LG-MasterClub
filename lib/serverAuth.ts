@@ -25,7 +25,7 @@ export {
 
 export const SESSION_COOKIE_NAME = 'lg_club_session';
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days persistent Mini App session
-const DEFAULT_ADMIN_IDENTIFIERS = ['admin@ggear.com.kh', 'admin'];
+const DEFAULT_ADMIN_IDENTIFIERS = ['e.g.kai@deo.com', 'admin'];
 
 interface ClaimedAuthStore {
   sessionSecret: string;
@@ -80,7 +80,7 @@ export function getAuthConfigurationStatus(): AuthConfigurationStatus {
     adminEmailHint:
       process.env.ADMIN_EMAIL?.trim() ||
       store.adminEmail ||
-      'admin@ggear.com.kh',
+      'e.g.kai@deo.com',
   };
 }
 
@@ -110,7 +110,7 @@ export function claimInitialCredentials(params: {
           'គណនីអ្នកគ្រប់គ្រងត្រូវបានកំណត់រួចហើយ (Admin credentials are already configured).',
       };
     }
-    const cleanEmail = (params.adminEmail || 'admin@ggear.com.kh').trim().toLowerCase();
+    const cleanEmail = (params.adminEmail || 'e.g.kai@deo.com').trim().toLowerCase();
     if (!cleanEmail || cleanEmail.length > 120) {
       return {
         ok: false,

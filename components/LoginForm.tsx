@@ -107,7 +107,7 @@ export default function LoginForm({
 
   // First-run password claim modal/section (shown ONLY if server env passcode is not yet set)
   const [showSetupForm, setShowSetupForm] = useState(false);
-  const [setupAdminEmail, setSetupAdminEmail] = useState('admin@ggear.com.kh');
+  const [setupAdminEmail, setSetupAdminEmail] = useState('e.g.kai@deo.com');
   const [setupPassword, setSetupPassword] = useState('');
   const [setupConfirmPassword, setSetupConfirmPassword] = useState('');
   const [isSavingSetup, setIsSavingSetup] = useState(false);
@@ -741,7 +741,7 @@ export default function LoginForm({
                         value={adminEmail}
                         onChange={(e) => setAdminEmail(e.target.value)}
                         placeholder={
-                          authStatus?.adminEmailHint || 'admin@ggear.com.kh'
+                          authStatus?.adminEmailHint || 'e.g.kai@deo.com'
                         }
                         autoComplete="username"
                         required
