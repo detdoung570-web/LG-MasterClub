@@ -10,8 +10,10 @@ interface TelegramHapticFeedback {
 
 interface TelegramWebAppInstance {
   initData: string;
+  version?: string;
   colorScheme?: 'light' | 'dark';
   isExpanded?: boolean;
+  isVersionAtLeast?: (version: string) => boolean;
   ready: () => void;
   expand: () => void;
   setHeaderColor?: (color: string) => void;
@@ -30,6 +32,38 @@ declare global {
       WebApp?: TelegramWebAppInstance;
     };
   }
+}
+
+let hasSignaledTelegramReady = false;
+let hasConfiguredTelegramChrome = false;
+
+function isTelegramVersionAtLeast(
+  webApp: TelegramWebAppInstance | null | undefined,
+  minVersion: string
+): boolean {
+  if (!webApp) return false;
+  if (typeof webApp.isVersionAtLeast === 'function') {
+    try {
+      return webApp.isVersionAtLeast(minVersion);
+    } catch {
+      // Fall back to numeric version comparison
+    }
+  }
+  if (!webApp.version) return false;
+  const currentParts = webApp.version
+    .split('.')
+    .map((part) => Number.parseInt(part, 10) || 0);
+  const targetParts = minVersion
+    .split('.')
+    .map((part) => Number.parseInt(part, 10) || 0);
+  const length = Math.max(currentParts.length, targetParts.length);
+  for (let i = 0; i < length; i += 1) {
+    const current = currentParts[i] ?? 0;
+    const target = targetParts[i] ?? 0;
+    if (current > target) return true;
+    if (current < target) return false;
+  }
+  return true;
 }
 
 function subscribeTelegramReady(callback: () => void) {
@@ -63,11 +97,17 @@ export function useTelegram() {
   useEffect(() => {
     if (!webApp) return;
     try {
-      webApp.ready();
-      if (isInTelegram) {
+      if (!hasSignaledTelegramReady) {
+        hasSignaledTelegramReady = true;
+        webApp.ready();
+      }
+      if (isInTelegram && !hasConfiguredTelegramChrome) {
+        hasConfiguredTelegramChrome = true;
         webApp.expand();
-        webApp.setHeaderColor?.('#FFFFFF');
-        webApp.setBackgroundColor?.('#F8FAFC');
+        if (isTelegramVersionAtLeast(webApp, '6.1')) {
+          webApp.setHeaderColor?.('#FFFFFF');
+          webApp.setBackgroundColor?.('#F8FAFC');
+        }
       }
     } catch {
       // Safely ignore unsupported WebApp version methods
@@ -76,39 +116,46 @@ export function useTelegram() {
 
   const hapticImpact = useCallback(
     (style: 'light' | 'medium' | 'heavy' = 'light') => {
+      if (!isInTelegram || !isTelegramVersionAtLeast(webApp, '6.1')) return;
       try {
         webApp?.HapticFeedback?.impactOccurred(style);
       } catch {
-        // No-op outside Telegram
+        // No-op outside Telegram or unsupported versions
       }
     },
-    [webApp]
+    [webApp, isInTelegram]
   );
 
   const hapticNotification = useCallback(
     (type: 'success' | 'warning' | 'error') => {
+      if (!isInTelegram || !isTelegramVersionAtLeast(webApp, '6.1')) return;
       try {
         webApp?.HapticFeedback?.notificationOccurred(type);
       } catch {
-        // No-op outside Telegram
+        // No-op outside Telegram or unsupported versions
       }
     },
-    [webApp]
+    [webApp, isInTelegram]
   );
 
   const hapticSelection = useCallback(() => {
+    if (!isInTelegram || !isTelegramVersionAtLeast(webApp, '6.1')) return;
     try {
       webApp?.HapticFeedback?.selectionChanged();
     } catch {
-      // No-op outside Telegram
+      // No-op outside Telegram or unsupported versions
     }
-  }, [webApp]);
+  }, [webApp, isInTelegram]);
 
   const openNativeQrScanner = useCallback(
     (promptText: string, onScanned: (value: string) => void): boolean => {
       const tg =
         typeof window !== 'undefined' ? window.Telegram?.WebApp : webApp;
-      if (tg?.initData && tg.showScanQrPopup) {
+      if (
+        tg?.initData &&
+        tg.showScanQrPopup &&
+        isTelegramVersionAtLeast(tg, '6.4')
+      ) {
         try {
           tg.showScanQrPopup({ text: promptText }, (scannedText) => {
             if (scannedText) {

@@ -1,7 +1,25 @@
 import type {NextConfig} from 'next';
 
+const appUrlHostname = (() => {
+  try {
+    return process.env.APP_URL ? new URL(process.env.APP_URL).hostname : null;
+  } catch {
+    return null;
+  }
+})();
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  allowedDevOrigins: [
+    'localhost',
+    '*.localhost',
+    '127.0.0.1',
+    '*.asia-southeast1.run.app',
+    '**.run.app',
+    'ais-dev-sqozyjipimaqvla4u7bzqc-987346550287.asia-southeast1.run.app',
+    'ais-pre-sqozyjipimaqvla4u7bzqc-987346550287.asia-southeast1.run.app',
+    ...(appUrlHostname ? [appUrlHostname] : []),
+  ],
   eslint: {
     ignoreDuringBuilds: true,
   },

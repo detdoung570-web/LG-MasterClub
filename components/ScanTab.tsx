@@ -8,15 +8,14 @@ import {
   Camera,
   CameraOff,
   CheckCircle2,
-  ChevronDown,
   Clock,
   FolderOpen,
   ImageUp,
   Loader2,
+  Lock,
   RefreshCw,
   ScanBarcode,
   Sparkles,
-  Trash2,
   UploadCloud,
   X,
   XCircle,
@@ -24,7 +23,6 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { Html5Qrcode } from 'html5-qrcode';
-import { formatRacModelOptionLabel } from '@/lib/clubData';
 import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import { uploadVerificationPhotoToSupabase } from '@/lib/supabaseClient';
 import type {
@@ -35,7 +33,7 @@ import type {
 
 export interface ScanTabProps {
   technicianId?: string;
-  racModels: RacModel[];
+  racModels?: RacModel[];
   existingSerials: string[];
   installations?: InstallationRecord[];
   onClaimSerial: (payload: {
@@ -46,7 +44,6 @@ export interface ScanTabProps {
     bonusPoints: number;
     referencePhotoUrl?: string;
     referenceImageUrl?: string;
-    serialPhotoUrl?: string;
     pendingPoints?: number;
     submissionStatus?: InstallationStatus;
   }) => Promise<{
@@ -65,18 +62,30 @@ export interface ScanTabProps {
 
 const READER_ELEMENT_ID = 'lg-qr-reader';
 const PHOTO_READER_ELEMENT_ID = 'lg-photo-qr-reader';
-const AUTO_SELECT_VALUE = '__AUTO__';
+
+const IGNORED_SERIAL_WORDS = new Set([
+  'SERIAL',
+  'SERIALNO',
+  'SERIALNUMBER',
+  'MODEL',
+  'MODELNO',
+  'LG',
+  'LGRAC',
+  'INVERTER',
+  'DUALINVERTER',
+  'UNKNOWN',
+]);
 
 /**
- * Extract clean Serial Number from raw barcode / QR / OCR text
- * Example: "S/N: 408KTHK00141" or "408KTHK00141" -> "408KTHK00141"
+ * Extract clean Serial Number from raw barcode / QR / OCR / manual text.
+ * Normalizes, trims, strips S/N prefixes, and uppercases.
  */
 function extractSerialNumber(rawValue: string): string {
   const upper = rawValue.trim().toUpperCase();
   if (!upper) return '';
 
   const labeledMatch = upper.match(
-    /(?:S\/N|SN|SERIAL(?:\s*NO)?|SER)\s*[:#=-]?\s*([A-Z0-9-]{6,30})/i
+    /(?:S\/N|S\.N\.|SN|SERIAL(?:\s*(?:NO\.?|NUMBER))?|SER(?:\s*NO\.?)?)\s*[:#=-]?\s*([A-Z0-9-]{4,30})/i
   );
   if (labeledMatch?.[1]) {
     return labeledMatch[1].trim();
@@ -89,9 +98,13 @@ function extractSerialNumber(rawValue: string): string {
 
   for (const part of parts) {
     const tokenMatch = part.match(
-      /\b([0-9]{2,3}[A-Z]{2,6}[A-Z0-9-]{4,20}|LG-[A-Z0-9-]{5,24}|[A-Z0-9-]{8,26})\b/
+      /\b([0-9]{2,3}[A-Z]{2,6}[A-Z0-9-]{4,20}|LG-[A-Z0-9-]{5,24}|[A-Z0-9-]{6,26})\b/
     );
-    if (tokenMatch?.[1]) {
+    if (
+      tokenMatch?.[1] &&
+      /[A-Z]/.test(tokenMatch[1]) &&
+      /[0-9]/.test(tokenMatch[1])
+    ) {
       return tokenMatch[1];
     }
   }
@@ -100,8 +113,19 @@ function extractSerialNumber(rawValue: string): string {
 }
 
 /**
- * Grab a still frame from an active <video> element (or a canvas container)
- * so we can run OCR on it when no barcode was found.
+ * Validates that a normalized serial string has a valid alphanumeric serial format.
+ */
+function isValidSerialFormat(normalized: string): boolean {
+  if (!normalized) return false;
+  if (IGNORED_SERIAL_WORDS.has(normalized)) return false;
+  if (!/^[A-Z0-9-]{6,26}$/.test(normalized)) return false;
+  if (!/[A-Z]/.test(normalized) || !/[0-9]/.test(normalized)) return false;
+  return true;
+}
+
+/**
+ * Grab a still frame from an active <video> element so we can run OCR on it
+ * when no barcode was found.
  */
 function captureFrameFromVideoElement(
   container: HTMLElement
@@ -186,7 +210,6 @@ async function compressMobileImage(
       return file;
     }
 
-    // Keep original only if it is already smaller JPEG
     if (compressedBlob.size >= file.size && file.type === 'image/jpeg') {
       return file;
     }
@@ -206,7 +229,7 @@ async function compressMobileImage(
 
 export default function ScanTab({
   technicianId,
-  racModels,
+  racModels = [],
   existingSerials,
   installations = [],
   onClaimSerial,
@@ -214,24 +237,13 @@ export default function ScanTab({
   onHapticImpact,
   onNavigateHome,
 }: ScanTabProps) {
-  const [selectedModelCode, setSelectedModelCode] =
-    useState<string>(AUTO_SELECT_VALUE);
   const [serialNumber, setSerialNumber] = useState<string>('');
   const [isCameraActive, setIsCameraActive] = useState<boolean>(false);
   const [isStartingCamera, setIsStartingCamera] = useState<boolean>(false);
   const [isScanningPhoto, setIsScanningPhoto] = useState<boolean>(false);
   const [isOcrScanning, setIsOcrScanning] = useState<boolean>(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const [scanSuccessNote, setScanSuccessNote] = useState<string | null>(null);
-
-  // Optional Step 1: Close-up photo of the serial sticker
-  const [serialPhotoFile, setSerialPhotoFile] = useState<File | null>(null);
-  const [serialPhotoPreviewUrl, setSerialPhotoPreviewUrl] = useState<
-    string | null
-  >(null);
-  const [isCompressingSerialPhoto, setIsCompressingSerialPhoto] =
-    useState<boolean>(false);
-  const [serialPhotoError, setSerialPhotoError] = useState<string | null>(null);
+  const [scanAttemptFailed, setScanAttemptFailed] = useState<boolean>(false);
 
   // Mandatory Step 2: Reference / Job site photo
   const [referenceFile, setReferenceFile] = useState<File | null>(null);
@@ -260,15 +272,13 @@ export default function ScanTab({
   const photoScannerRef = useRef<Html5Qrcode | null>(null);
   const photoFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Separate camera & gallery inputs for optional serial sticker photo
-  const serialCameraInputRef = useRef<HTMLInputElement | null>(null);
-  const serialGalleryInputRef = useRef<HTMLInputElement | null>(null);
-
   // Separate camera & gallery inputs for mandatory reference work-site photo
   const referenceCameraInputRef = useRef<HTMLInputElement | null>(null);
   const referenceGalleryInputRef = useRef<HTMLInputElement | null>(null);
 
   const serialInputRef = useRef<HTMLInputElement | null>(null);
+  const step2ContainerRef = useRef<HTMLDivElement | null>(null);
+  const step2PrimaryButtonRef = useRef<HTMLButtonElement | null>(null);
   const isMountedRef = useRef<boolean>(true);
   const hasDecodedRef = useRef<boolean>(false);
   const ocrTimerRef = useRef<number | null>(null);
@@ -276,38 +286,34 @@ export default function ScanTab({
     ReturnType<typeof import('tesseract.js')['createWorker']>
   > | null>(null);
 
-  const isAutoMode = selectedModelCode === AUTO_SELECT_VALUE;
+  // Silently match RAC model in the background for claim payload / points calculation
+  const resolvedModel: RacModel | undefined = useMemo(() => {
+    const cleanSerial = extractSerialNumber(serialNumber);
+    if (cleanSerial && racModels.length > 0) {
+      const matched = racModels.find((model) => {
+        const prefix = model.serialPrefix.trim().toUpperCase();
+        const code = model.code.trim().toUpperCase();
+        const codeRoot = code.split('.')[0]?.trim().toUpperCase();
 
-  const autoMatchedModel: RacModel | undefined = useMemo(() => {
-    const cleanSerial = serialNumber.trim().toUpperCase();
-    if (!cleanSerial || racModels.length === 0) return undefined;
+        const matchesPrefix =
+          prefix.length >= 3 &&
+          (cleanSerial.startsWith(prefix) || cleanSerial.includes(prefix));
+        const matchesCode =
+          code.length >= 3 &&
+          (cleanSerial.includes(code) ||
+            (Boolean(codeRoot) &&
+              codeRoot.length >= 3 &&
+              cleanSerial.includes(codeRoot)));
 
-    return racModels.find((model) => {
-      const prefix = model.serialPrefix.trim().toUpperCase();
-      const code = model.code.trim().toUpperCase();
-      const codeRoot = code.split('.')[0]?.trim().toUpperCase();
-
-      const matchesPrefix =
-        prefix.length >= 3 &&
-        (cleanSerial.startsWith(prefix) || cleanSerial.includes(prefix));
-      const matchesCode =
-        code.length >= 3 &&
-        (cleanSerial.includes(code) ||
-          (codeRoot && codeRoot.length >= 3 && cleanSerial.includes(codeRoot)));
-
-      return matchesPrefix || matchesCode;
-    });
+        return matchesPrefix || matchesCode;
+      });
+      if (matched) return matched;
+    }
+    return racModels[0];
   }, [serialNumber, racModels]);
 
-  const selectedModel: RacModel | undefined = useMemo(() => {
-    if (isAutoMode) {
-      return autoMatchedModel ?? racModels[0];
-    }
-    return racModels.find((m) => m.code === selectedModelCode) ?? racModels[0];
-  }, [isAutoMode, autoMatchedModel, racModels, selectedModelCode]);
-
-  const totalPreviewPoints = selectedModel
-    ? selectedModel.basePoints + selectedModel.bonusPoints
+  const totalPreviewPoints = resolvedModel
+    ? resolvedModel.basePoints + resolvedModel.bonusPoints
     : 150;
 
   const normalizedSerial = useMemo(
@@ -315,25 +321,70 @@ export default function ScanTab({
     [serialNumber]
   );
 
-  const isDuplicatePreview = useMemo(() => {
+  const isDuplicateSerial = useMemo(() => {
     if (!normalizedSerial) return false;
-    return existingSerials.some((s) => s.toUpperCase() === normalizedSerial);
+    return existingSerials.some(
+      (s) => s.trim().toUpperCase() === normalizedSerial
+    );
   }, [normalizedSerial, existingSerials]);
 
-  const isSerialValid =
-    normalizedSerial.length >= 6 && !isDuplicatePreview;
+  const isFormatValid = useMemo(
+    () => isValidSerialFormat(normalizedSerial),
+    [normalizedSerial]
+  );
 
-  const clearSerialPhoto = useCallback(() => {
-    setSerialPhotoPreviewUrl((prev) => {
-      if (prev && prev.startsWith('blob:')) {
-        URL.revokeObjectURL(prev);
+  const isSerialValid = isFormatValid && !isDuplicateSerial;
+
+  const serialInputStatus: {
+    kind: 'error' | 'warning' | 'success';
+    message: string;
+  } | null = useMemo(() => {
+    const hasInput = serialNumber.trim().length > 0;
+    if (!hasInput) {
+      if (scanAttemptFailed) {
+        return {
+          kind: 'error',
+          message: 'ខុសលេខស៊េរី',
+        };
       }
       return null;
-    });
-    setSerialPhotoFile(null);
-    setSerialPhotoError(null);
-    if (serialCameraInputRef.current) serialCameraInputRef.current.value = '';
-    if (serialGalleryInputRef.current) serialGalleryInputRef.current.value = '';
+    }
+
+    if (isDuplicateSerial) {
+      return {
+        kind: 'warning',
+        message: 'លេខស៊េរីនោះមាននៅក្នុងប្រព័ន្ធរួចហើយ',
+      };
+    }
+
+    if (!isFormatValid) {
+      return {
+        kind: 'error',
+        message: 'ខុសលេខស៊េរី',
+      };
+    }
+
+    return {
+      kind: 'success',
+      message: `បានស្កេនជោគជ័យ: ${normalizedSerial}`,
+    };
+  }, [
+    serialNumber,
+    scanAttemptFailed,
+    isDuplicateSerial,
+    isFormatValid,
+    normalizedSerial,
+  ]);
+
+  const advanceToStep2 = useCallback(() => {
+    window.setTimeout(() => {
+      if (!isMountedRef.current) return;
+      step2ContainerRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+      step2PrimaryButtonRef.current?.focus({ preventScroll: true });
+    }, 180);
   }, []);
 
   const clearReferencePhoto = useCallback(() => {
@@ -404,7 +455,6 @@ export default function ScanTab({
     };
   }, [stopCameraScanner]);
 
-  // Revoke preview URLs on unmount if still set
   useEffect(() => {
     return () => {
       if (referencePreviewUrl && referencePreviewUrl.startsWith('blob:')) {
@@ -413,40 +463,22 @@ export default function ScanTab({
     };
   }, [referencePreviewUrl]);
 
-  useEffect(() => {
-    return () => {
-      if (serialPhotoPreviewUrl && serialPhotoPreviewUrl.startsWith('blob:')) {
-        URL.revokeObjectURL(serialPhotoPreviewUrl);
-      }
-    };
-  }, [serialPhotoPreviewUrl]);
-
   const applyScannedValue = useCallback(
     (rawValue: string) => {
       const parsedSerial = extractSerialNumber(rawValue);
-      const upperRaw = rawValue.trim().toUpperCase();
       setSerialNumber(parsedSerial);
+      setScanAttemptFailed(false);
       setErrorMessage(null);
       setCameraError(null);
-      setScanSuccessNote(
-        parsedSerial === upperRaw
-          ? `បានស្កេនជោគជ័យ: ${parsedSerial}`
-          : `បានស្កេន Serial: ${parsedSerial} (ពីកូដ: ${upperRaw})`
-      );
 
-      if (!isAutoMode) {
-        const matched = racModels.find(
-          (model) =>
-            upperRaw.includes(model.serialPrefix.toUpperCase()) ||
-            upperRaw.includes(model.code.toUpperCase()) ||
-            upperRaw.includes(model.code.split('.')[0].toUpperCase())
-        );
-        if (matched) {
-          setSelectedModelCode(matched.code);
-        }
+      const isAlreadyClaimed = existingSerials.some(
+        (s) => s.trim().toUpperCase() === parsedSerial
+      );
+      if (isValidSerialFormat(parsedSerial) && !isAlreadyClaimed) {
+        advanceToStep2();
       }
     },
-    [racModels, isAutoMode]
+    [existingSerials, advanceToStep2]
   );
 
   const getOcrWorker = useCallback(async () => {
@@ -468,6 +500,57 @@ export default function ScanTab({
     [getOcrWorker]
   );
 
+  const decodeSerialFromImageFile = useCallback(
+    async (file: File): Promise<string | null> => {
+      try {
+        const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import(
+          'html5-qrcode'
+        );
+
+        if (!photoScannerRef.current) {
+          photoScannerRef.current = new Html5Qrcode(PHOTO_READER_ELEMENT_ID, {
+            verbose: false,
+            experimentalFeatures: {
+              useBarCodeDetectorIfSupported: true,
+            },
+            formatsToSupport: [
+              Html5QrcodeSupportedFormats.CODE_128,
+              Html5QrcodeSupportedFormats.CODE_39,
+              Html5QrcodeSupportedFormats.CODE_93,
+              Html5QrcodeSupportedFormats.QR_CODE,
+              Html5QrcodeSupportedFormats.DATA_MATRIX,
+              Html5QrcodeSupportedFormats.EAN_13,
+              Html5QrcodeSupportedFormats.EAN_8,
+              Html5QrcodeSupportedFormats.UPC_A,
+              Html5QrcodeSupportedFormats.UPC_E,
+              Html5QrcodeSupportedFormats.ITF,
+              Html5QrcodeSupportedFormats.CODABAR,
+            ],
+          });
+        }
+
+        const decodedText = await photoScannerRef.current.scanFile(file, true);
+        if (decodedText.trim()) {
+          return decodedText;
+        }
+      } catch {
+        // Fallback to OCR below
+      }
+
+      try {
+        const extracted = await runOcrOnBlob(file);
+        if (isValidSerialFormat(extracted)) {
+          return extracted;
+        }
+      } catch {
+        // Ignore OCR error
+      }
+
+      return null;
+    },
+    [runOcrOnBlob]
+  );
+
   const startCameraOcrPolling = useCallback(() => {
     clearOcrTimer();
     ocrTimerRef.current = window.setInterval(async () => {
@@ -487,13 +570,7 @@ export default function ScanTab({
         if (!isMountedRef.current) return;
         setIsOcrScanning(false);
 
-        if (
-          !hasDecodedRef.current &&
-          serial &&
-          serial.length >= 8 &&
-          /[0-9]/.test(serial) &&
-          /[A-Z]/.test(serial)
-        ) {
+        if (!hasDecodedRef.current && isValidSerialFormat(serial)) {
           hasDecodedRef.current = true;
           applyScannedValue(serial);
           onHapticImpact('light');
@@ -515,7 +592,7 @@ export default function ScanTab({
     onHapticImpact('medium');
     setErrorMessage(null);
     setCameraError(null);
-    setScanSuccessNote(null);
+    setScanAttemptFailed(false);
 
     if (isCameraActive || isStartingCamera) {
       await stopCameraScanner();
@@ -523,7 +600,7 @@ export default function ScanTab({
     }
 
     const openedNative = onTriggerNativeScanner(
-      'ដាក់ Barcode, QR Code ឬ អក្សរលេខស៊េរីម៉ាស៊ីន LG (ឧ. 408KTHK00141) ក្នុងប្រអប់ដើម្បីស្កេន',
+      'ដាក់ Barcode, QR Code ឬ អក្សរលេខស៊េរីម៉ាស៊ីន LG (ឧ. HS485040CA) ក្នុងប្រអប់ដើម្បីស្កេន',
       (scannedCode) => {
         applyScannedValue(scannedCode);
         onHapticImpact('light');
@@ -658,7 +735,7 @@ export default function ScanTab({
     onHapticImpact('medium');
     setErrorMessage(null);
     setCameraError(null);
-    setScanSuccessNote(null);
+    setScanAttemptFailed(false);
 
     if (isCameraActive) {
       await stopCameraScanner();
@@ -673,57 +750,16 @@ export default function ScanTab({
 
     setIsScanningPhoto(true);
     try {
-      const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import(
-        'html5-qrcode'
-      );
-
-      if (!photoScannerRef.current) {
-        photoScannerRef.current = new Html5Qrcode(PHOTO_READER_ELEMENT_ID, {
-          verbose: false,
-          experimentalFeatures: {
-            useBarCodeDetectorIfSupported: true,
-          },
-          formatsToSupport: [
-            Html5QrcodeSupportedFormats.CODE_128,
-            Html5QrcodeSupportedFormats.CODE_39,
-            Html5QrcodeSupportedFormats.CODE_93,
-            Html5QrcodeSupportedFormats.QR_CODE,
-            Html5QrcodeSupportedFormats.DATA_MATRIX,
-            Html5QrcodeSupportedFormats.EAN_13,
-            Html5QrcodeSupportedFormats.EAN_8,
-            Html5QrcodeSupportedFormats.UPC_A,
-            Html5QrcodeSupportedFormats.UPC_E,
-            Html5QrcodeSupportedFormats.ITF,
-            Html5QrcodeSupportedFormats.CODABAR,
-          ],
-        });
-      }
-
-      const decodedText = await photoScannerRef.current.scanFile(file, true);
+      const detected = await decodeSerialFromImageFile(file);
       if (!isMountedRef.current) return;
 
-      applyScannedValue(decodedText);
-      onHapticImpact('light');
-    } catch {
-      try {
-        const extracted = await runOcrOnBlob(file);
-        if (!isMountedRef.current) return;
-
-        if (extracted && extracted.length >= 6) {
-          applyScannedValue(extracted);
-          onHapticImpact('light');
-        } else {
-          setCameraError(
-            'មិនអាចអាន Barcode/Serial ពីរូបភាពនេះបានទេ — សូមថតឱ្យច្បាស់ ឃើញបន្ទាត់បាកូដ ឬ អក្សរលេខស៊េរីពេញលេញ ឬ វាយបញ្ចូល Serial Number (ឧ. 408KTHK00141) ដោយផ្ទាល់។'
-          );
-          window.setTimeout(() => {
-            serialInputRef.current?.focus();
-          }, 100);
-        }
-      } catch {
-        if (!isMountedRef.current) return;
+      if (detected) {
+        applyScannedValue(detected);
+        onHapticImpact('light');
+      } else {
+        setScanAttemptFailed(true);
         setCameraError(
-          'មិនអាចអាន Barcode/Serial ពីរូបភាពនេះបានទេ — សូមថតឱ្យច្បាស់ ឃើញបន្ទាត់បាកូដ ឬ អក្សរលេខស៊េរីពេញលេញ ឬ វាយបញ្ចូល Serial Number (ឧ. 408KTHK00141) ដោយផ្ទាល់។'
+          'មិនអាចអាន Barcode/Serial ពីរូបភាពនេះបានទេ — សូមថតឱ្យច្បាស់ ឬ វាយបញ្ចូល Serial Number ដោយផ្ទាល់។'
         );
         window.setTimeout(() => {
           serialInputRef.current?.focus();
@@ -732,49 +768,6 @@ export default function ScanTab({
     } finally {
       if (isMountedRef.current) {
         setIsScanningPhoto(false);
-      }
-    }
-  };
-
-  // Optional close-up sticker photo handler (compress + preview)
-  const handleSerialStickerPhotoSelected = async (
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-
-    setSerialPhotoError(null);
-    if (!file.type.startsWith('image/')) {
-      setSerialPhotoError(
-        'សូមជ្រើសរើសឯកសាររូបភាពប៉ុណ្ណោះ (JPG, PNG, WebP).'
-      );
-      return;
-    }
-
-    onHapticImpact('light');
-    setIsCompressingSerialPhoto(true);
-    try {
-      const compressed = await compressMobileImage(file, {
-        maxDimension: 1280,
-        quality: 0.78,
-        defaultName: 'serial-sticker',
-      });
-      if (!isMountedRef.current) return;
-
-      const previewUrl = URL.createObjectURL(compressed);
-      setSerialPhotoPreviewUrl((prev) => {
-        if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
-        return previewUrl;
-      });
-      setSerialPhotoFile(compressed);
-    } catch {
-      if (isMountedRef.current) {
-        setSerialPhotoError('មិនអាចរៀបចំរូបភាពស្លាកលេខស៊េរីបានទេ — សូមសាកល្បងម្តងទៀត។');
-      }
-    } finally {
-      if (isMountedRef.current) {
-        setIsCompressingSerialPhoto(false);
       }
     }
   };
@@ -831,23 +824,14 @@ export default function ScanTab({
     setErrorMessage(null);
     setReferencePhotoError(null);
 
-    if (!selectedModel) {
-      setErrorMessage('មិនមានម៉ូដែលម៉ាស៊ីនត្រជាក់សម្រាប់ជ្រើសរើសទេ។');
-      return;
-    }
-
     const trimmed = normalizedSerial;
-    if (!trimmed || trimmed.length < 6) {
-      setErrorMessage(
-        'ជំហានទី ១៖ សូមស្កេន ឬ បញ្ចូលលេខស៊េរីម៉ាស៊ីនត្រជាក់យ៉ាងតិច ៦ តួអក្សរជាមុនសិន (Step 1: Serial number required).'
-      );
+    if (!trimmed || !isFormatValid) {
+      setErrorMessage('ខុសលេខស៊េរី');
       return;
     }
 
-    if (isDuplicatePreview) {
-      setErrorMessage(
-        'លេខស៊េរីនេះមាននៅក្នុងប្រព័ន្ធរួចហើយ (Duplicate serial detected).'
-      );
+    if (isDuplicateSerial) {
+      setErrorMessage('លេខស៊េរីនោះមាននៅក្នុងប្រព័ន្ធរួចហើយ');
       return;
     }
 
@@ -862,23 +846,16 @@ export default function ScanTab({
       await stopCameraScanner();
     }
 
+    const modelCode = resolvedModel?.code ?? 'LG-RAC';
+    const modelName = resolvedModel
+      ? `${resolvedModel.series} ${resolvedModel.capacity}`.trim()
+      : 'LG RAC Unit';
+    const basePoints = resolvedModel?.basePoints ?? 150;
+    const bonusPoints = resolvedModel?.bonusPoints ?? 0;
+    const claimPendingPoints = basePoints + bonusPoints;
+
     setIsSubmitting(true);
     try {
-      let uploadedSerialPhotoUrl: string | undefined;
-      if (serialPhotoFile) {
-        setUploadStatusText(
-          'កំពុង Upload រូបភាពស្លាក Serial... (Uploading sticker photo)'
-        );
-        uploadedSerialPhotoUrl = await uploadVerificationPhotoToSupabase(
-          serialPhotoFile,
-          {
-            technicianId,
-            serialNumber: trimmed,
-            kind: 'serial',
-          }
-        );
-      }
-
       setUploadStatusText(
         'កំពុង Upload រូបភាពយោង... (Uploading reference photo)'
       );
@@ -895,15 +872,14 @@ export default function ScanTab({
         'កំពុងរក្សាទុក និង បញ្ជូនសំណើ... (Saving verification record)'
       );
       const result = await onClaimSerial({
-        modelCode: selectedModel.code,
-        modelName: `${selectedModel.series} ${selectedModel.capacity}`,
+        modelCode,
+        modelName,
         serialNumber: trimmed,
-        basePoints: selectedModel.basePoints,
-        bonusPoints: selectedModel.bonusPoints,
+        basePoints,
+        bonusPoints,
         referencePhotoUrl: uploadedReferencePhotoUrl,
         referenceImageUrl: uploadedReferencePhotoUrl,
-        serialPhotoUrl: uploadedSerialPhotoUrl,
-        pendingPoints: totalPreviewPoints,
+        pendingPoints: claimPendingPoints,
         submissionStatus: 'pending',
       });
 
@@ -920,11 +896,10 @@ export default function ScanTab({
           record: result.record,
           newBalance: result.newBalance ?? 0,
           referencePhotoUrl: uploadedReferencePhotoUrl,
-          pendingPoints: totalPreviewPoints,
+          pendingPoints: claimPendingPoints,
         });
         setSerialNumber('');
-        setScanSuccessNote(null);
-        clearSerialPhoto();
+        setScanAttemptFailed(false);
         clearReferencePhoto();
       }
     } catch (err: unknown) {
@@ -944,10 +919,8 @@ export default function ScanTab({
   const canSubmit =
     !isSubmitting &&
     !isCompressingRefPhoto &&
-    !isCompressingSerialPhoto &&
     isSerialValid &&
-    Boolean(referenceFile) &&
-    Boolean(selectedModel);
+    Boolean(referenceFile);
 
   return (
     <div className="space-y-5">
@@ -959,21 +932,6 @@ export default function ScanTab({
         type="file"
         accept="image/*"
         onChange={(e) => void handlePhotoFileChange(e)}
-        className="hidden"
-      />
-      <input
-        ref={serialCameraInputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        onChange={(e) => void handleSerialStickerPhotoSelected(e)}
-        className="hidden"
-      />
-      <input
-        ref={serialGalleryInputRef}
-        type="file"
-        accept="image/*"
-        onChange={(e) => void handleSerialStickerPhotoSelected(e)}
         className="hidden"
       />
       <input
@@ -992,10 +950,10 @@ export default function ScanTab({
         className="hidden"
       />
 
-      {/* Page Title & 2-Step Progress Banner */}
+      {/* Page Title & 2-Step Progress Indicator */}
       <div className="space-y-2.5">
         <div>
-          <h2 className="text-[17px] font-bold text-slate-900 leading-snug">
+          <h2 className="text-[17px] font-bold text-slate-900 leading-snug text-balance">
             ស្កេន Serial &amp; ថតរូបភាពយោង LG RAC
           </h2>
           <p className="mt-1 text-xs text-slate-500 leading-relaxed">
@@ -1024,7 +982,7 @@ export default function ScanTab({
               <p className="text-[11px] font-bold leading-tight truncate">
                 ជំហានទី ១ · Serial
               </p>
-              <p className="text-[10px] opacity-80 truncate">
+              <p className="text-[10px] opacity-80 truncate font-mono">
                 {isSerialValid ? normalizedSerial : 'ស្កេន ឬ បញ្ចូល S/N'}
               </p>
             </div>
@@ -1032,7 +990,7 @@ export default function ScanTab({
 
           <div
             className={`rounded-xl border px-3 py-2 flex items-center gap-2 transition-colors ${
-              referenceFile
+              referenceFile && isSerialValid
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : isSerialValid
                   ? 'bg-[#e8eff5] border-[#2b5278] text-[#1e293b]'
@@ -1041,21 +999,25 @@ export default function ScanTab({
           >
             <span
               className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
-                referenceFile
+                referenceFile && isSerialValid
                   ? 'bg-emerald-600 text-white'
                   : isSerialValid
                     ? 'bg-[#2b5278] text-white'
                     : 'bg-slate-300 text-slate-700'
               }`}
             >
-              {referenceFile ? '✓' : '2'}
+              {referenceFile && isSerialValid ? '✓' : '2'}
             </span>
             <div className="min-w-0">
               <p className="text-[11px] font-bold leading-tight truncate">
                 ជំហានទី ២ · Reference Photo
               </p>
               <p className="text-[10px] opacity-80 truncate">
-                {referenceFile ? 'រួចរាល់ (Attached)' : 'តម្រូវឱ្យថតរូបយោង'}
+                {!isSerialValid
+                  ? 'ជាប់សោរ (Locked)'
+                  : referenceFile
+                    ? 'រួចរាល់ (Attached)'
+                    : 'តម្រូវឱ្យថតរូបយោង'}
               </p>
             </div>
           </div>
@@ -1178,13 +1140,6 @@ export default function ScanTab({
           </div>
         )}
 
-        {scanSuccessNote && !cameraError && (
-          <div className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-medium text-emerald-800">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span className="font-mono truncate">{scanSuccessNote}</span>
-          </div>
-        )}
-
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <button
             type="button"
@@ -1244,83 +1199,23 @@ export default function ScanTab({
         onSubmit={handleSubmit}
         className="rounded-2xl bg-white border border-[#8da4bc]/50 shadow-sm p-4 space-y-4"
       >
-        {/* Step 1: RAC Model + Serial Number + Optional Serial Sticker Photo */}
+        {/* Step 1: Serial Number */}
         <div className="space-y-3.5">
           <div className="flex items-center justify-between gap-2 border-b border-[#e2e8f0] pb-2">
             <p className="text-xs font-bold text-[#1e293b]">
-              ជំហានទី ១ · ម៉ូដែល និង លេខស៊េរី (Step 1: Model &amp; Serial Number)
+              ជំហានទី ១ - លេខស៊េរីម៉ាស៊ីនត្រជាក់ (Step 1: Serial Number)
             </p>
-            {isSerialValid && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10.5px] font-bold text-emerald-700 shrink-0">
-                <CheckCircle2 className="w-3 h-3" />
-                <span>Valid</span>
-              </span>
-            )}
+            <span className="text-[11px] font-mono font-bold text-[#2b5278] tabular-nums shrink-0">
+              +{totalPreviewPoints} Pts
+            </span>
           </div>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="rac-model-select"
-              className="block text-xs font-semibold text-slate-700"
-            >
-              ជ្រើសរើសម៉ូដែលម៉ាស៊ីនត្រជាក់ (Select RAC Model) *
-            </label>
-            <div className="relative">
-              <select
-                id="rac-model-select"
-                value={selectedModelCode}
-                onChange={(e) => {
-                  setSelectedModelCode(e.target.value);
-                  setErrorMessage(null);
-                }}
-                className="w-full min-h-[46px] appearance-none rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-3.5 pr-10 py-2.5 text-xs font-medium text-slate-900 transition-colors"
-              >
-                <option
-                  value={AUTO_SELECT_VALUE}
-                  className="bg-white text-slate-900 font-bold"
-                >
-                  Auto Select
-                </option>
-                {racModels.map((model) => (
-                  <option
-                    key={model.id}
-                    value={model.code}
-                    className="bg-white text-slate-900"
-                  >
-                    {formatRacModelOptionLabel(model)}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown
-                aria-hidden="true"
-                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]"
-              />
-            </div>
-
-            {selectedModel && (
-              <div className="flex items-center justify-between text-[11px] pt-0.5">
-                <span className="text-slate-500">
-                  {isAutoMode
-                    ? autoMatchedModel
-                      ? `Auto Select: ${autoMatchedModel.code} (${selectedModel.basePoints} + ${selectedModel.bonusPoints} Pts)`
-                      : 'Auto Select: វាយ ឬ Scan S/N ដើម្បីរកម៉ូដែលស្វ័យប្រវត្តិ'
-                    : selectedModel.bonusPoints > 0
-                      ? `ពិន្ទុគោល ${selectedModel.basePoints} + បន្ថែម ${selectedModel.bonusPoints} Pts`
-                      : `ពិន្ទុគោល ${selectedModel.basePoints} Pts (ស្តង់ដារ)`}
-                </span>
-                <span className="px-2 py-0.5 rounded-md border border-[#8da4bc] font-mono font-bold text-[#1e293b] tabular-nums">
-                  +{totalPreviewPoints} Pts
-                </span>
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <label
               htmlFor="serial-number-input"
               className="block text-xs font-semibold text-slate-700"
             >
-              លេខស៊េរីម៉ាស៊ីន (Serial Number) *
+              លេខស៊េរីម៉ាស៊ីនត្រជាក់ (Serial Number) *
             </label>
             <div className="relative flex items-center">
               <input
@@ -1329,17 +1224,35 @@ export default function ScanTab({
                 type="text"
                 value={serialNumber}
                 onChange={(e) => {
-                  setSerialNumber(e.target.value.toUpperCase());
+                  const nextVal = e.target.value
+                    .toUpperCase()
+                    .replace(/^\s+/, '');
+                  setSerialNumber(nextVal);
+                  setScanAttemptFailed(false);
                   setErrorMessage(null);
-                  setScanSuccessNote(null);
                 }}
-                placeholder="408KTHK00141"
+                onBlur={() => {
+                  if (serialNumber) {
+                    setSerialNumber(extractSerialNumber(serialNumber));
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && isSerialValid) {
+                    e.preventDefault();
+                    advanceToStep2();
+                  }
+                }}
+                placeholder="HS485040CA / 408KTHK00141"
                 autoComplete="off"
                 spellCheck={false}
                 className={`w-full min-h-[48px] rounded-xl bg-slate-50 border pl-3.5 pr-11 py-2.5 text-sm font-mono uppercase tracking-wide text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-1 transition-colors ${
-                  isDuplicatePreview
+                  serialInputStatus?.kind === 'error'
                     ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500'
-                    : 'border-slate-300 focus:border-[#2b5278] focus:ring-[#2b5278]'
+                    : serialInputStatus?.kind === 'warning'
+                      ? 'border-amber-500 focus:border-amber-500 focus:ring-amber-500'
+                      : serialInputStatus?.kind === 'success'
+                        ? 'border-emerald-500 focus:border-emerald-500 focus:ring-emerald-500'
+                        : 'border-slate-300 focus:border-[#2b5278] focus:ring-[#2b5278]'
                 }`}
               />
               {serialNumber && (
@@ -1347,8 +1260,8 @@ export default function ScanTab({
                   type="button"
                   onClick={() => {
                     setSerialNumber('');
+                    setScanAttemptFailed(false);
                     setErrorMessage(null);
-                    setScanSuccessNote(null);
                   }}
                   onDoubleClick={() => scrollMainViewToTop()}
                   aria-label="Clear serial number"
@@ -1358,134 +1271,41 @@ export default function ScanTab({
                 </button>
               )}
             </div>
-            {serialNumber.trim().length > 0 &&
-              normalizedSerial.length < 6 &&
-              !isDuplicatePreview && (
-                <p className="text-[11px] text-amber-700">
-                  សូមបញ្ចូលលេខស៊េរីយ៉ាងតិច ៦ តួអក្សរ (At least 6 characters).
-                </p>
-              )}
-          </div>
 
-          {/* Optional Close-up Photo of Serial Sticker */}
-          <div className="rounded-xl bg-[#f8fafc] border border-slate-200 p-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-[11.5px] font-semibold text-slate-800">
-                  រូបភាពស្លាកលេខស៊េរី (Optional Serial Sticker Photo)
-                </p>
-                <p className="text-[10.5px] text-slate-500">
-                  ថតបន្ថែមជិតស្លាក Serial ប្រសិនបើវាយបញ្ចូលដោយដៃ ឬ Camera មិនអាចចាប់ S/N បាន (Option)
-                </p>
-              </div>
-              {serialPhotoPreviewUrl && (
-                <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700 shrink-0">
-                  Attached
+            {/* Direct Status Feedback Below Serial Number Input */}
+            {serialInputStatus && (
+              <div
+                role={serialInputStatus.kind === 'success' ? 'status' : 'alert'}
+                aria-live="polite"
+                className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold ${
+                  serialInputStatus.kind === 'success'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : serialInputStatus.kind === 'warning'
+                      ? 'bg-amber-50 border-amber-300 text-amber-900'
+                      : 'bg-rose-50 border-rose-200 text-rose-800'
+                }`}
+              >
+                {serialInputStatus.kind === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                ) : serialInputStatus.kind === 'warning' ? (
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                ) : (
+                  <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                )}
+                <span className="font-mono break-all">
+                  {serialInputStatus.message}
                 </span>
-              )}
-            </div>
-
-            {!serialPhotoPreviewUrl ? (
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={isCompressingSerialPhoto || isSubmitting}
-                  onClick={() => {
-                    onHapticImpact('light');
-                    serialCameraInputRef.current?.click();
-                  }}
-                  onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation min-h-[38px] px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
-                >
-                  {isCompressingSerialPhoto ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2b5278]" />
-                  ) : (
-                    <Camera className="w-3.5 h-3.5 text-[#2b5278]" />
-                  )}
-                  <span>ថតស្លាក S/N</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={isCompressingSerialPhoto || isSubmitting}
-                  onClick={() => {
-                    onHapticImpact('light');
-                    serialGalleryInputRef.current?.click();
-                  }}
-                  onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation min-h-[38px] px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
-                >
-                  <FolderOpen className="w-3.5 h-3.5 text-[#2b5278]" />
-                  <span>រើសពី Gallery</span>
-                </button>
               </div>
-            ) : (
-              <div className="flex items-center gap-2.5 bg-white border border-slate-200 rounded-lg p-2">
-                <button
-                  type="button"
-                  onClick={() => setLightboxImageUrl(serialPhotoPreviewUrl)}
-                  onDoubleClick={() => scrollMainViewToTop()}
-                  aria-label="Inspect serial sticker photo"
-                  className="touch-manipulation relative w-12 h-12 rounded-lg overflow-hidden border border-[#b8c7d9] shrink-0 bg-slate-100"
-                >
-                  <Image
-                    src={serialPhotoPreviewUrl}
-                    alt="Serial sticker close-up"
-                    fill
-                    sizes="48px"
-                    unoptimized
-                    referrerPolicy="no-referrer"
-                    className="object-cover"
-                  />
-                </button>
-                <div className="flex-1 min-w-0">
-                  <p className="text-[11px] font-bold text-slate-800 truncate">
-                    រូបភាពស្លាក Serial
-                  </p>
-                  <p className="text-[10px] text-slate-500">
-                    {serialPhotoFile
-                      ? `${Math.max(1, Math.round(serialPhotoFile.size / 1024))} KB`
-                      : 'Ready'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => {
-                    onHapticImpact('light');
-                    serialCameraInputRef.current?.click();
-                  }}
-                  onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation min-h-[32px] px-2.5 py-1 rounded-md bg-[#e8eff5] border border-[#b8c7d9] text-[10.5px] font-bold text-[#1e293b] inline-flex items-center gap-1"
-                >
-                  <RefreshCw className="w-3 h-3 text-[#2b5278]" />
-                  <span>Retake</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => {
-                    onHapticImpact('light');
-                    clearSerialPhoto();
-                  }}
-                  onDoubleClick={() => scrollMainViewToTop()}
-                  aria-label="Remove serial sticker photo"
-                  className="touch-manipulation min-h-[32px] min-w-[32px] rounded-md bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-
-            {serialPhotoError && (
-              <p className="text-[11px] text-rose-700">{serialPhotoError}</p>
             )}
           </div>
         </div>
 
         {/* Step 2: Mandatory Reference / Work Site Photo */}
         <div
+          ref={step2ContainerRef}
+          aria-disabled={!isSerialValid}
           className={`rounded-xl border p-3.5 space-y-3 transition-colors ${
-            referenceFile
+            referenceFile && isSerialValid
               ? 'bg-emerald-50/40 border-emerald-300'
               : isSerialValid
                 ? 'bg-[#e8eff5] border-[#2b5278]'
@@ -1495,20 +1315,25 @@ export default function ScanTab({
           <div className="flex items-start justify-between gap-2">
             <div className="space-y-0.5">
               <p className="text-xs font-bold text-[#1e293b]">
-                ជំហានទី ២ · ថតរូបភាពយោង (Reference Photo) *
+                ជំហានទី ២ - រូបភាពយោង (Reference Photo) *
               </p>
               <p className="text-[11px] text-slate-600 leading-relaxed">
-                ថតរូបភាពដែលបានសម្អាតជាក់ស្ដែង - កន្លែងលាងម៉ាស៊ីនត្រជាក់ ឬទីតាំងដំឡើង
+                ថតរូបភាពយោង (Reference Photo) - កន្លែងលាងម៉ាស៊ីនត្រជាក់ ឬទីតាំងដំឡើង
                 (Indoor/Outdoor Unit Site)
               </p>
             </div>
-            {referencePreviewUrl ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 border border-emerald-300 text-[10.5px] font-bold text-emerald-800 shrink-0">
-                <CheckCircle2 className="w-3 h-3" />
+            {referencePreviewUrl && isSerialValid ? (
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 shrink-0">
+                <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>រួចរាល់</span>
               </span>
+            ) : !isSerialValid ? (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 shrink-0">
+                <Lock className="w-3.5 h-3.5" />
+                <span>Locked</span>
+              </span>
             ) : (
-              <span className="px-2 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-[10px] font-bold text-amber-800 shrink-0">
+              <span className="text-[11px] font-bold text-amber-800 shrink-0">
                 Required
               </span>
             )}
@@ -1516,13 +1341,15 @@ export default function ScanTab({
 
           {!isSerialValid ? (
             <div className="rounded-lg bg-white/80 border border-dashed border-slate-300 px-3 py-3 text-center text-[11.5px] text-slate-500">
-              សូមបញ្ចូល ឬ ស្កេនលេខស៊េរីត្រឹមត្រូវក្នុងជំហានទី ១ ជាមុនសិន ដើម្បីដោះសោរថតរូបភាពយោង
-              (Complete Step 1 Serial Number to unlock Reference Photo)
+              {isDuplicateSerial
+                ? 'លេខស៊េរីនោះមាននៅក្នុងប្រព័ន្ធរួចហើយ — សូមស្កេនលេខស៊េរីថ្មីដើម្បីដោះសោរជំហានទី ២'
+                : 'សូមស្កេន ឬ បញ្ចូលលេខស៊េរីត្រឹមត្រូវក្នុងជំហានទី ១ ជាមុនសិន ដើម្បីដោះសោរជំហានទី ២'}
             </div>
           ) : !referencePreviewUrl ? (
             <div className="space-y-2">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <button
+                  ref={step2PrimaryButtonRef}
                   type="button"
                   disabled={isCompressingRefPhoto || isSubmitting}
                   onClick={() => {
@@ -1530,7 +1357,7 @@ export default function ScanTab({
                     referenceCameraInputRef.current?.click();
                   }}
                   onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-2xs active:scale-[0.98] transition-all disabled:opacity-60"
+                  className="touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-2xs active:scale-[0.98] transition-all disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
                 >
                   {isCompressingRefPhoto ? (
                     <>
@@ -1553,7 +1380,7 @@ export default function ScanTab({
                     referenceGalleryInputRef.current?.click();
                   }}
                   onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-[#2b5278] text-[#2b5278] text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-60"
+                  className="touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-[#2b5278] text-[#2b5278] text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
                 >
                   <FolderOpen className="w-4 h-4 shrink-0" />
                   <span>ជ្រើសពី Gallery</span>
@@ -1591,9 +1418,9 @@ export default function ScanTab({
                   <p className="text-xs font-bold text-slate-900 truncate">
                     រូបភាពយោងទីតាំងការងារ (Reference Photo)
                   </p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 tabular-nums">
                     {referenceFile
-                      ? `${Math.max(1, Math.round(referenceFile.size / 1024))} KB • Compressed JPEG`
+                      ? `${Math.max(1, Math.round(referenceFile.size / 1024))} KB · Compressed JPEG`
                       : 'Ready'}
                   </p>
                   <p className="text-[10.5px] text-emerald-700 font-medium">
@@ -1604,6 +1431,7 @@ export default function ScanTab({
 
               <div className="grid grid-cols-2 gap-2">
                 <button
+                  ref={step2PrimaryButtonRef}
                   type="button"
                   disabled={isSubmitting || isCompressingRefPhoto}
                   onClick={() => {
@@ -1611,7 +1439,7 @@ export default function ScanTab({
                     referenceCameraInputRef.current?.click();
                   }}
                   onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation min-h-[38px] px-3 py-1.5 rounded-lg bg-[#e8eff5] hover:bg-[#dce6f0] border border-[#b8c7d9] text-[#1e293b] text-[11px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+                  className="touch-manipulation min-h-[44px] px-3 py-1.5 rounded-lg bg-[#e8eff5] hover:bg-[#dce6f0] border border-[#b8c7d9] text-[#1e293b] text-[11px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   <RefreshCw className="w-3.5 h-3.5 text-[#2b5278]" />
                   <span>ថតម្តងទៀត (Retake)</span>
@@ -1624,7 +1452,7 @@ export default function ScanTab({
                     referenceGalleryInputRef.current?.click();
                   }}
                   onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation min-h-[38px] px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-[11px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+                  className="touch-manipulation min-h-[44px] px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-[11px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   <FolderOpen className="w-3.5 h-3.5 text-[#2b5278]" />
                   <span>រើសរូបថ្មី (Gallery)</span>
@@ -1644,16 +1472,13 @@ export default function ScanTab({
           )}
         </div>
 
-        {(errorMessage || isDuplicatePreview) && (
+        {errorMessage && (
           <div
             role="alert"
             className="flex items-start gap-2.5 rounded-xl bg-rose-50 border border-rose-200 px-3 py-2.5 text-xs text-rose-800"
           >
             <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-            <span className="leading-relaxed">
-              {errorMessage ??
-                'លេខស៊េរីនេះមាននៅក្នុងប្រព័ន្ធរួចហើយ (Duplicate serial detected).'}
-            </span>
+            <span className="leading-relaxed">{errorMessage}</span>
           </div>
         )}
 
@@ -1698,7 +1523,7 @@ export default function ScanTab({
             <h3 className="text-[15px] font-bold text-slate-900">
               ប្រវត្តិសំណើផ្ទៀងផ្ទាត់ (Submissions)
             </h3>
-            <span className="px-2.5 py-0.5 rounded-md bg-[#e8eff5] border border-[#b8c7d9] text-[11px] font-bold text-[#1e293b] tabular-nums">
+            <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
               {installations.length} កំណត់ត្រា
             </span>
           </div>
@@ -1753,7 +1578,7 @@ export default function ScanTab({
                         {item.serialNumber}
                       </p>
                       <p className="text-[11px] text-slate-500 truncate mt-0.5">
-                        {item.modelCode} • {item.installedAt}
+                        {item.modelCode} · {item.installedAt}
                       </p>
                       {isRejected && item.rejectionReason && (
                         <p className="text-[10.5px] text-rose-600 truncate mt-0.5">
@@ -1768,17 +1593,17 @@ export default function ScanTab({
                       {isRejected ? '0 Pts' : `+${displayPts} Pts`}
                     </p>
                     {isApproved ? (
-                      <span className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700">
+                      <span className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-bold text-emerald-700">
                         <CheckCircle2 className="w-3 h-3" />
                         <span>Successed</span>
                       </span>
                     ) : isRejected ? (
-                      <span className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[10px] font-bold text-rose-700">
+                      <span className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-bold text-rose-700">
                         <XCircle className="w-3 h-3" />
                         <span>Rejected</span>
                       </span>
                     ) : (
-                      <span className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-300 text-[10px] font-bold text-amber-800">
+                      <span className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-bold text-amber-800">
                         <Clock className="w-3 h-3" />
                         <span>Pending</span>
                       </span>
@@ -1813,7 +1638,7 @@ export default function ScanTab({
                 onClick={() => setLightboxImageUrl(null)}
                 onDoubleClick={() => scrollMainViewToTop()}
                 aria-label="Close photo preview"
-                className="touch-manipulation absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-black/70 text-white flex items-center justify-center hover:bg-black"
+                className="touch-manipulation absolute top-3 right-3 z-10 w-11 h-11 rounded-full bg-black/70 text-white flex items-center justify-center hover:bg-black"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1885,14 +1710,8 @@ export default function ScanTab({
 
               <div className="rounded-2xl bg-gradient-to-b from-[#dfe6ed]/50 to-[#eef2f6] border border-[#8da4bc]/50 p-3.5 space-y-2.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-600">ម៉ូដែល (Model)</span>
-                  <span className="font-mono font-semibold text-slate-900">
-                    {confirmedClaim.record.modelCode}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-600">លេខស៊េរី (Serial)</span>
-                  <span className="font-mono text-slate-800">
+                  <span className="font-mono font-semibold text-slate-900">
                     {confirmedClaim.record.serialNumber}
                   </span>
                 </div>
