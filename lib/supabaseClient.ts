@@ -364,16 +364,16 @@ function mapInstallationRow(
         ? 'rejected'
         : 'pending';
 
-  const basePoints = numVal(row, 0, 'base_points');
-  const bonusPoints = numVal(row, 0, 'bonus_points');
+  const basePoints = parsePointsValue(numVal(row, 0, 'base_points'), 0);
+  const bonusPoints = parsePointsValue(numVal(row, 0, 'bonus_points'), 0);
   const combinedPoints = sumPointsValue(basePoints, bonusPoints);
-  const pendingPoints = numVal(
-    row,
-    combinedPoints,
-    'pending_points',
-    'total_points'
+  const rawPending = parsePointsValue(
+    numVal(row, combinedPoints, 'pending_points', 'total_points'),
+    combinedPoints
   );
-  const rawTotal = numVal(row, 0, 'total_points');
+  const pendingPoints =
+    rawPending > 0 || combinedPoints === 0 ? rawPending : combinedPoints;
+  const rawTotal = parsePointsValue(numVal(row, 0, 'total_points'), 0);
   const totalPoints =
     status === 'rejected'
       ? 0
@@ -1986,8 +1986,10 @@ export async function updateInstallationStatusInSupabase(
   const willApprove = isApprovedInstallationStatus(nextStatus);
   const combinedFallback = sumPointsValue(target.basePoints, target.bonusPoints);
   const rewardPoints =
-    target.pendingPoints !== undefined && Number.isFinite(target.pendingPoints)
-      ? target.pendingPoints
+    target.pendingPoints !== undefined &&
+    Number.isFinite(target.pendingPoints) &&
+    (target.pendingPoints > 0 || combinedFallback === 0)
+      ? parsePointsValue(target.pendingPoints, combinedFallback)
       : combinedFallback;
 
   const fullPatch: Record<string, unknown> = {
@@ -2006,6 +2008,14 @@ export async function updateInstallationStatusInSupabase(
   // Fallback if optional migration columns (reviewed_at / rejection_reason) or 'successed' constraint not applied yet
   if (instErr) {
     const msg = instErr.message.toLowerCase();
+    if (msg.includes('invalid input syntax for type integer')) {
+      return {
+        success: false,
+        error:
+          'Database schema still uses INTEGER for points. Please run the decimal NUMERIC(10, 2) SQL migration in Supabase SQL Editor.',
+      };
+    }
+
     const fallbackStatus =
       msg.includes('check') && nextStatus === 'successed'
         ? 'verified'
@@ -2023,6 +2033,13 @@ export async function updateInstallationStatusInSupabase(
   }
 
   if (instErr) {
+    if (instErr.message.toLowerCase().includes('invalid input syntax for type integer')) {
+      return {
+        success: false,
+        error:
+          'Database schema still uses INTEGER for points. Please run the decimal NUMERIC(10, 2) SQL migration in Supabase SQL Editor.',
+      };
+    }
     return { success: false, error: `Supabase update error: ${instErr.message}` };
   }
 
@@ -2037,16 +2054,52 @@ export async function updateInstallationStatusInSupabase(
   }
 
   if (pointsDelta !== 0 || countDelta !== 0) {
-    const tech = state.technicians.find((t) => t.id === target.technicianId);
-    if (tech) {
+    const { data: liveTechRow } = await supabase
+      .from('technicians')
+      .select('points, total_installations')
+      .eq('id', target.technicianId)
+      .maybeSingle();
+
+    const stateTech = state.technicians.find(
+      (t) => t.id === target.technicianId
+    );
+    const currentPoints = liveTechRow
+      ? parsePointsValue((liveTechRow as DbRow).points, stateTech?.points ?? 0)
+      : parsePointsValue(stateTech?.points, 0);
+    const currentCount = liveTechRow
+      ? Math.max(
+          0,
+          Math.trunc(
+            Number((liveTechRow as DbRow).total_installations) ||
+              stateTech?.totalInstallations ||
+              0
+          )
+        )
+      : stateTech?.totalInstallations ?? 0;
+
+    if (liveTechRow || stateTech) {
+      const nextBalance = Math.max(0, sumPointsValue(currentPoints, pointsDelta));
+      const nextCount = Math.max(0, currentCount + countDelta);
+
       const { error: techErr } = await supabase
         .from('technicians')
         .update({
-          points: Math.max(0, sumPointsValue(tech.points, pointsDelta)),
-          total_installations: Math.max(0, tech.totalInstallations + countDelta),
+          points: nextBalance,
+          total_installations: nextCount,
         })
-        .eq('id', tech.id);
+        .eq('id', target.technicianId);
       if (techErr) {
+        if (
+          techErr.message
+            .toLowerCase()
+            .includes('invalid input syntax for type integer')
+        ) {
+          return {
+            success: false,
+            error:
+              'Database schema still uses INTEGER for technicians.points. Please run the decimal NUMERIC(10, 2) SQL migration in Supabase SQL Editor.',
+          };
+        }
         return {
           success: false,
           error: `Supabase technician sync error: ${techErr.message}`,

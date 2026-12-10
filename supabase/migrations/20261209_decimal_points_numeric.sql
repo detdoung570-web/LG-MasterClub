@@ -20,6 +20,9 @@ ALTER TABLE public.installations
   ALTER COLUMN pending_points TYPE NUMERIC(10, 2) USING pending_points::NUMERIC(10, 2);
 
 ALTER TABLE public.installations
+  ALTER COLUMN base_points SET DEFAULT 0,
+  ALTER COLUMN bonus_points SET DEFAULT 0,
+  ALTER COLUMN total_points SET DEFAULT 0,
   ALTER COLUMN pending_points SET DEFAULT 0;
 
 -- 3. Convert technicians.points to NUMERIC(12, 2)

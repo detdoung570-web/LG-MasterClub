@@ -577,9 +577,15 @@ export default function ClubApp() {
     const targetInst = clubState.installations.find(
       (i) => i.id === installationId
     );
+    const combinedPts = targetInst
+      ? sumPointsValue(targetInst.basePoints, targetInst.bonusPoints)
+      : 0;
     const creditedPts = targetInst
-      ? targetInst.pendingPoints ??
-        sumPointsValue(targetInst.basePoints, targetInst.bonusPoints)
+      ? targetInst.pendingPoints !== undefined &&
+        Number.isFinite(targetInst.pendingPoints) &&
+        (targetInst.pendingPoints > 0 || combinedPts === 0)
+        ? targetInst.pendingPoints
+        : combinedPts
       : 0;
     const statusLabel =
       status === 'successed' || status === 'verified'
