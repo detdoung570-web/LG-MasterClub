@@ -740,9 +740,7 @@ export default function LoginForm({
                         type="text"
                         value={adminEmail}
                         onChange={(e) => setAdminEmail(e.target.value)}
-                        placeholder={
-                          authStatus?.adminEmailHint || 'e.g.kai@deo.com'
-                        }
+                        placeholder="e.g.kai@deo.com"
                         autoComplete="username"
                         required
                         className={`${inputBaseClass} pl-10 pr-3.5`}
