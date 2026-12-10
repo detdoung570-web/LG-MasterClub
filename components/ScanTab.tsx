@@ -1406,10 +1406,6 @@ export default function ScanTab({
               <p className="text-xs font-bold text-[#1e293b]">
                 ជំហានទី ២ - រូបភាពយោង (Reference Photo) *
               </p>
-              <p className="text-[11px] text-slate-600 leading-relaxed">
-                ថតរូបភាពយោង (Reference Photo) - កន្លែងលាងម៉ាស៊ីនត្រជាក់ ឬទីតាំងដំឡើង
-                (Indoor/Outdoor Unit Site)
-              </p>
             </div>
             {referencePreviewUrl && isSerialValid ? (
               <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 shrink-0">
