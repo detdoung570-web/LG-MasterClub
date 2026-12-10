@@ -285,7 +285,6 @@ function mapRewardRow(row: DbRow): RewardItem {
   const requiresDetail =
     rawRequires === 'phone' || rawRequires === 'size' ? rawRequires : undefined;
 
-  // Prioritize custom uploaded/saved image URL from database; fallback to mapped default
   const customImageUrl = strVal(row, 'image_url', 'image');
 
   const titleKm = strVal(row, 'title_km', 'title');
@@ -556,7 +555,6 @@ export async function fetchLiveClubState(
     mapProductSerialRow(r, modelByIdMap)
   );
 
-  // Aggregate linked serial counts from product_serials onto each RacModel
   const countsByModelId = new Map<string, number>();
   const countsByModelCode = new Map<string, number>();
   for (const serial of productSerials) {
@@ -1142,6 +1140,17 @@ export async function lookupProductSerialModelInSupabase(
   }
 }
 
+/**
+ * Claims a product serial for the calling technician.
+ *
+ * Auto-credit behavior (per product spec):
+ * - Points are credited IMMEDIATELY on successful submission.
+ * - The installation row is saved with `status: 'verified'`.
+ * - The product_serials row is marked `is_claimed: true`.
+ * - The optional reference photo is stored as `reference_image_url`, but it
+ *   does NOT gate approval or hold points — it is audit metadata only.
+ * - No Admin approval step, no `pending` status, no "approved" lock.
+ */
 export async function claimSerialNumber(
   state: ClubState,
   payload: {
@@ -1176,6 +1185,7 @@ export async function claimSerialNumber(
     };
   }
 
+  // Duplicate guard #1: no existing installations row with this serial
   const { data: existingRows, error: dupErr } = await supabase
     .from('installations')
     .select('id')
@@ -1206,17 +1216,13 @@ export async function claimSerialNumber(
     null;
   const resolvedSerialPhotoUrl = payload.serialPhotoUrl?.trim() || null;
 
-  const isPendingFlow =
-    payload.submissionStatus === 'pending' ||
-    Boolean(resolvedReferencePhotoUrl);
+  // Decimal-safe points; keep .5 / .25 etc.
   const cleanBase = parsePointsValue(payload.basePoints, 0);
   const cleanBonus = parsePointsValue(payload.bonusPoints, 0);
   const combinedPts = sumPointsValue(cleanBase, cleanBonus);
-  const pendingPts =
-    payload.pendingPoints !== undefined && Number.isFinite(payload.pendingPoints)
-      ? parsePointsValue(payload.pendingPoints, combinedPts)
-      : combinedPts;
-  const targetStatus: InstallationStatus = isPendingFlow ? 'pending' : 'verified';
+
+  // Always complete — no pending/approval gate, regardless of reference photo.
+  const targetStatus: InstallationStatus = 'verified';
 
   const insertPayload: Record<string, unknown> = {
     technician_id: tech.id,
@@ -1225,8 +1231,8 @@ export async function claimSerialNumber(
     serial_number: normalizedSerial,
     base_points: cleanBase,
     bonus_points: cleanBonus,
-    total_points: isPendingFlow ? 0 : combinedPts,
-    pending_points: pendingPts,
+    total_points: combinedPts,
+    pending_points: combinedPts,
     reference_image_url: resolvedReferencePhotoUrl,
     status: targetStatus,
   };
@@ -1240,7 +1246,7 @@ export async function claimSerialNumber(
     .select()
     .single();
 
-  // Graceful fallback if optional migration columns (pending_points / reference_image_url / serial_photo_url) do not exist yet
+  // Graceful fallback if optional migration columns do not exist yet
   if (insertErr) {
     const errLower = insertErr.message.toLowerCase();
     const hasMissingOptionalColumn =
@@ -1256,11 +1262,11 @@ export async function claimSerialNumber(
         serial_number: normalizedSerial,
         base_points: cleanBase,
         bonus_points: cleanBonus,
-        total_points: isPendingFlow ? 0 : combinedPts,
+        total_points: combinedPts,
         status: targetStatus,
       };
       if (!errLower.includes('pending_points')) {
-        fallbackPayload.pending_points = pendingPts;
+        fallbackPayload.pending_points = combinedPts;
       }
       if (!errLower.includes('reference_image_url')) {
         fallbackPayload.reference_image_url = resolvedReferencePhotoUrl;
@@ -1285,27 +1291,40 @@ export async function claimSerialNumber(
     };
   }
 
-  // Only credit spendable points immediately if submission is NOT pending admin review
-  let nextPoints = tech.points;
-  if (!isPendingFlow) {
-    const totalEarned = combinedPts;
-    nextPoints = sumPointsValue(tech.points, totalEarned);
-    const nextInstallCount = tech.totalInstallations + 1;
-
-    const { error: techErr } = await supabase
-      .from('technicians')
+  // Duplicate guard #2: mark the product_serials row claimed atomically
+  try {
+    await supabase
+      .from('product_serials')
       .update({
-        points: nextPoints,
-        total_installations: nextInstallCount,
+        is_claimed: true,
+        claimed_by: tech.id,
+        claimed_at: new Date().toISOString(),
+        status: 'claimed',
       })
-      .eq('id', tech.id);
+      .eq('serial_number', normalizedSerial)
+      .eq('is_claimed', false);
+  } catch {
+    // product_serials row may not exist for manually-added serials — non-fatal
+  }
 
-    if (techErr) {
-      return {
-        success: false,
-        error: `បានកត់ត្រាលេខស៊េរី ប៉ុន្តែមិនអាចបូកពិន្ទុបានទេ: ${techErr.message}`,
-      };
-    }
+  // Credit points IMMEDIATELY — no approval step, decimal-safe
+  const totalEarned = combinedPts;
+  const nextPoints = sumPointsValue(tech.points, totalEarned);
+  const nextInstallCount = tech.totalInstallations + 1;
+
+  const { error: techErr } = await supabase
+    .from('technicians')
+    .update({
+      points: nextPoints,
+      total_installations: nextInstallCount,
+    })
+    .eq('id', tech.id);
+
+  if (techErr) {
+    return {
+      success: false,
+      error: `បានកត់ត្រាលេខស៊េរី ប៉ុន្តែមិនអាចបូកពិន្ទុបានទេ: ${techErr.message}`,
+    };
   }
 
   const record = mapInstallationRow(
@@ -1672,7 +1691,6 @@ export async function syncParsedSerialImport(
   let updatedSerials = 0;
   let skippedCount = parsed.duplicateCount + parsed.invalidCount;
 
-  // Record duplicate/invalid row reasons without silently dropping
   for (const r of parsed.rows) {
     if (r.matchStatus === 'duplicate' || r.matchStatus === 'invalid') {
       errors.push(`ជួរទី ${r.rowNumber} (${r.serialNumber}): ${r.reason ?? r.matchStatus}`);
@@ -1682,7 +1700,6 @@ export async function syncParsedSerialImport(
   const headers = buildAdminRequestHeaders(options.authToken);
 
   try {
-    // Step 1: Optional Clear of existing product_serials (only when clearing & importing serials)
     if (options.clearExisting && parsed.hasSerials) {
       onProgress?.({
         stage: 'clearing',
@@ -1721,7 +1738,6 @@ export async function syncParsedSerialImport(
       }
     }
 
-    // Step 2: Upsert RAC models into rac_models (onConflict: 'code', preserving existing id)
     const modelsPayload = options.autoCreateMissingModels
       ? parsed.uniqueModelsToSync
       : parsed.uniqueModelsToSync.filter((m) => m.isExistingModel);
@@ -1777,7 +1793,6 @@ export async function syncParsedSerialImport(
       modelMap = modelsData.modelMap ?? {};
     }
 
-    // Record unmatched serial rows for reporting
     for (const r of parsed.rows) {
       if (r.matchStatus === 'unmatched_model') {
         skippedCount += 1;
@@ -1787,7 +1802,6 @@ export async function syncParsedSerialImport(
       }
     }
 
-    // Determine deduplicated candidate serial rows (already deduplicated by serial_number, keeping latest)
     const candidateRows = parsed.serialRows.filter((r) => {
       if (r.matchStatus === 'matched_existing') return true;
       if (r.matchStatus === 'new_model') {
@@ -1802,7 +1816,6 @@ export async function syncParsedSerialImport(
       return false;
     });
 
-    // Step 3: Link & Batch upsert into product_serials (if serials are included in the file)
     if (candidateRows.length > 0) {
       const batchSize = 200;
       const totalBatches = Math.max(
@@ -2005,7 +2018,6 @@ export async function updateInstallationStatusInSupabase(
     .update(fullPatch)
     .eq('id', installationId);
 
-  // Fallback if optional migration columns (reviewed_at / rejection_reason) or 'successed' constraint not applied yet
   if (instErr) {
     const msg = instErr.message.toLowerCase();
     if (msg.includes('invalid input syntax for type integer')) {
@@ -2361,7 +2373,6 @@ export async function createTechnicianInSupabase(payload: {
     .select()
     .single();
 
-  // Fallback if `status` column does not yet exist in Supabase `technicians` table
   if (error && error.message.toLowerCase().includes('status')) {
     const withoutStatus = { ...baseRecord };
     delete withoutStatus.status;

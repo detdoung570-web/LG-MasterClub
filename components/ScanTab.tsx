@@ -82,10 +82,6 @@ const IGNORED_SERIAL_WORDS = new Set([
   'UNKNOWN',
 ]);
 
-/**
- * Extract clean Serial Number from raw barcode / QR / OCR / manual text.
- * Normalizes, trims, strips S/N prefixes, and uppercases.
- */
 function extractSerialNumber(rawValue: string): string {
   const upper = rawValue.trim().toUpperCase();
   if (!upper) return '';
@@ -118,9 +114,6 @@ function extractSerialNumber(rawValue: string): string {
   return upper.replace(/\s+/g, '');
 }
 
-/**
- * Validates that a normalized serial string has a valid alphanumeric serial format.
- */
 function isValidSerialFormat(normalized: string): boolean {
   if (!normalized) return false;
   if (IGNORED_SERIAL_WORDS.has(normalized)) return false;
@@ -129,10 +122,6 @@ function isValidSerialFormat(normalized: string): boolean {
   return true;
 }
 
-/**
- * Grab a still frame from an active <video> element so we can run OCR on it
- * when no barcode was found.
- */
 function captureFrameFromVideoElement(
   container: HTMLElement
 ): { dataUrl: string; blob: Blob } | null {
@@ -160,9 +149,6 @@ function captureFrameFromVideoElement(
   return { dataUrl, blob };
 }
 
-/**
- * Client-side Canvas resize & JPEG compression so mobile uploads stay fast on cellular data.
- */
 async function compressMobileImage(
   file: File,
   options?: { maxDimension?: number; quality?: number; defaultName?: string }
@@ -252,7 +238,6 @@ export default function ScanTab({
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [scanAttemptFailed, setScanAttemptFailed] = useState<boolean>(false);
 
-  // Mandatory Step 2: Reference / Job site photo
   const [referenceFile, setReferenceFile] = useState<File | null>(null);
   const [referencePreviewUrl, setReferencePreviewUrl] = useState<string | null>(
     null
@@ -263,7 +248,6 @@ export default function ScanTab({
     null
   );
 
-  // Submit & Upload states
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [uploadStatusText, setUploadStatusText] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -271,15 +255,13 @@ export default function ScanTab({
     record: InstallationRecord;
     newBalance: number;
     referencePhotoUrl: string;
-    pendingPoints: number;
+    creditedPoints: number;
   } | null>(null);
   const [lightboxImageUrl, setLightboxImageUrl] = useState<string | null>(null);
 
   const html5QrRef = useRef<Html5Qrcode | null>(null);
   const photoScannerRef = useRef<Html5Qrcode | null>(null);
   const photoFileInputRef = useRef<HTMLInputElement | null>(null);
-
-  // Separate camera & gallery inputs for mandatory reference work-site photo
   const referenceCameraInputRef = useRef<HTMLInputElement | null>(null);
   const referenceGalleryInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -341,7 +323,6 @@ export default function ScanTab({
       ? remoteLookupMatch.productSerial
       : undefined);
 
-  // Resolve RAC model from product_serials (model_id / model_code -> rac_models), then prefix/code fallback
   const resolvedModel: RacModel | undefined = useMemo(() => {
     if (!normalizedSerial) return undefined;
 
@@ -426,10 +407,7 @@ export default function ScanTab({
     const hasInput = serialNumber.trim().length > 0;
     if (!hasInput) {
       if (scanAttemptFailed) {
-        return {
-          kind: 'error',
-          message: 'ខុសលេខស៊េរី',
-        };
+        return { kind: 'error', message: 'ខុសលេខស៊េរី' };
       }
       return null;
     }
@@ -442,10 +420,7 @@ export default function ScanTab({
     }
 
     if (!isFormatValid) {
-      return {
-        kind: 'error',
-        message: 'ខុសលេខស៊េរី',
-      };
+      return { kind: 'error', message: 'ខុសលេខស៊េរី' };
     }
 
     return {
@@ -504,14 +479,10 @@ export default function ScanTab({
         if (instance.isScanning) {
           await instance.stop();
         }
-      } catch {
-        // Ignore already-stopped scanner errors
-      }
+      } catch {}
       try {
         instance.clear();
-      } catch {
-        // Ignore clear errors if DOM already unmounted
-      }
+      } catch {}
     }
     if (isMountedRef.current) {
       setIsCameraActive(false);
@@ -528,9 +499,7 @@ export default function ScanTab({
       if (photoScannerRef.current) {
         try {
           photoScannerRef.current.clear();
-        } catch {
-          // Ignore cleanup error
-        }
+        } catch {}
       }
       if (ocrWorkerRef.current) {
         void ocrWorkerRef.current.terminate().catch(() => {});
@@ -614,21 +583,13 @@ export default function ScanTab({
         }
 
         const decodedText = await photoScannerRef.current.scanFile(file, true);
-        if (decodedText.trim()) {
-          return decodedText;
-        }
-      } catch {
-        // Fallback to OCR below
-      }
+        if (decodedText.trim()) return decodedText;
+      } catch {}
 
       try {
         const extracted = await runOcrOnBlob(file);
-        if (isValidSerialFormat(extracted)) {
-          return extracted;
-        }
-      } catch {
-        // Ignore OCR error
-      }
+        if (isValidSerialFormat(extracted)) return extracted;
+      } catch {}
 
       return null;
     },
@@ -691,9 +652,7 @@ export default function ScanTab({
       }
     );
 
-    if (openedNative) {
-      return;
-    }
+    if (openedNative) return;
 
     if (
       typeof navigator === 'undefined' ||
@@ -717,9 +676,7 @@ export default function ScanTab({
 
       const scanner = new Html5Qrcode(READER_ELEMENT_ID, {
         verbose: false,
-        experimentalFeatures: {
-          useBarCodeDetectorIfSupported: true,
-        },
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
         formatsToSupport: [
           Html5QrcodeSupportedFormats.CODE_128,
           Html5QrcodeSupportedFormats.CODE_39,
@@ -741,15 +698,9 @@ export default function ScanTab({
         { facingMode: 'environment' },
         {
           fps: 12,
-          qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
-            const width = Math.min(
-              310,
-              Math.max(190, Math.floor(viewfinderWidth * 0.88))
-            );
-            const height = Math.min(
-              155,
-              Math.max(95, Math.floor(viewfinderHeight * 0.62))
-            );
+          qrbox: (vw: number, vh: number) => {
+            const width = Math.min(310, Math.max(190, Math.floor(vw * 0.88)));
+            const height = Math.min(155, Math.max(95, Math.floor(vh * 0.62)));
             return { width, height };
           },
           aspectRatio: 1.5,
@@ -761,17 +712,13 @@ export default function ScanTab({
           onHapticImpact('light');
           void stopCameraScanner();
         },
-        () => {
-          // Per-frame no-barcode-found callback — OCR polling handles text
-        }
+        () => {}
       );
 
       if (isMountedRef.current) {
         setIsCameraActive(true);
         setIsStartingCamera(false);
-        if (!hasDecodedRef.current) {
-          startCameraOcrPolling();
-        }
+        if (!hasDecodedRef.current) startCameraOcrPolling();
       }
     } catch (err: unknown) {
       await stopCameraScanner();
@@ -779,8 +726,7 @@ export default function ScanTab({
 
       const errName =
         err instanceof Error ? err.name : typeof err === 'string' ? err : '';
-      const errMsg =
-        err instanceof Error ? err.message : String(err ?? '');
+      const errMsg = err instanceof Error ? err.message : String(err ?? '');
 
       if (
         errName === 'NotAllowedError' ||
@@ -806,14 +752,11 @@ export default function ScanTab({
     }
   };
 
-  // Scan barcode/OCR from uploaded photo
   const handlePhotoFileChange = async (
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
     const file = e.target.files?.[0];
-    if (photoFileInputRef.current) {
-      photoFileInputRef.current.value = '';
-    }
+    if (photoFileInputRef.current) photoFileInputRef.current.value = '';
     if (!file) return;
 
     onHapticImpact('medium');
@@ -821,9 +764,7 @@ export default function ScanTab({
     setCameraError(null);
     setScanAttemptFailed(false);
 
-    if (isCameraActive) {
-      await stopCameraScanner();
-    }
+    if (isCameraActive) await stopCameraScanner();
 
     if (!file.type.startsWith('image/')) {
       setCameraError(
@@ -845,18 +786,13 @@ export default function ScanTab({
         setCameraError(
           'មិនអាចអាន Barcode/Serial ពីរូបភាពនេះបានទេ — សូមថតឱ្យច្បាស់ ឬ វាយបញ្ចូល Serial Number ដោយផ្ទាល់។'
         );
-        window.setTimeout(() => {
-          serialInputRef.current?.focus();
-        }, 100);
+        window.setTimeout(() => serialInputRef.current?.focus(), 100);
       }
     } finally {
-      if (isMountedRef.current) {
-        setIsScanningPhoto(false);
-      }
+      if (isMountedRef.current) setIsScanningPhoto(false);
     }
   };
 
-  // Mandatory Step 2 reference photo handler (compress + preview)
   const handleReferencePhotoSelected = async (
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
@@ -897,9 +833,7 @@ export default function ScanTab({
         );
       }
     } finally {
-      if (isMountedRef.current) {
-        setIsCompressingRefPhoto(false);
-      }
+      if (isMountedRef.current) setIsCompressingRefPhoto(false);
     }
   };
 
@@ -926,9 +860,7 @@ export default function ScanTab({
       return;
     }
 
-    if (isCameraActive) {
-      await stopCameraScanner();
-    }
+    if (isCameraActive) await stopCameraScanner();
 
     const modelCode =
       resolvedModel?.code ??
@@ -941,7 +873,7 @@ export default function ScanTab({
       : matchedProductSerial?.modelName || 'LG RAC Unit';
     const basePoints = resolvedModel?.basePoints ?? 0;
     const bonusPoints = resolvedModel?.bonusPoints ?? 0;
-    const claimPendingPoints = sumPointsValue(basePoints, bonusPoints);
+    const creditedPoints = sumPointsValue(basePoints, bonusPoints);
 
     setIsSubmitting(true);
     try {
@@ -958,8 +890,11 @@ export default function ScanTab({
       );
 
       setUploadStatusText(
-        'កំពុងរក្សាទុក និង បញ្ជូនសំណើ... (Saving verification record)'
+        'កំពុងបញ្ចូលពិន្ទុ... (Crediting points)'
       );
+
+      // NO submissionStatus: 'pending' — claimSerialNumber auto-credits points,
+      // marks the serial claimed, and returns the new balance.
       const result = await onClaimSerial({
         modelCode,
         modelName,
@@ -968,8 +903,6 @@ export default function ScanTab({
         bonusPoints,
         referencePhotoUrl: uploadedReferencePhotoUrl,
         referenceImageUrl: uploadedReferencePhotoUrl,
-        pendingPoints: claimPendingPoints,
-        submissionStatus: 'pending',
       });
 
       if (!result.success) {
@@ -985,11 +918,12 @@ export default function ScanTab({
           record: result.record,
           newBalance: result.newBalance ?? 0,
           referencePhotoUrl: uploadedReferencePhotoUrl,
-          pendingPoints: claimPendingPoints,
+          creditedPoints,
         });
         setSerialNumber('');
         setScanAttemptFailed(false);
         clearReferencePhoto();
+        onHapticImpact('heavy');
       }
     } catch (err: unknown) {
       const msg =
@@ -1015,7 +949,6 @@ export default function ScanTab({
     <div className="space-y-5">
       <div id={PHOTO_READER_ELEMENT_ID} className="hidden" aria-hidden="true" />
 
-      {/* Hidden File Inputs */}
       <input
         ref={photoFileInputRef}
         type="file"
@@ -1039,7 +972,6 @@ export default function ScanTab({
         className="hidden"
       />
 
-      {/* Page Title & 2-Step Progress Indicator */}
       <div className="space-y-2.5">
         <div>
           <h2 className="text-[17px] font-bold text-slate-900 leading-snug text-balance">
@@ -1060,9 +992,7 @@ export default function ScanTab({
           >
             <span
               className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
-                isSerialValid
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-[#2b5278] text-white'
+                isSerialValid ? 'bg-emerald-600 text-white' : 'bg-[#2b5278] text-white'
               }`}
             >
               {isSerialValid ? '✓' : '1'}
@@ -1113,7 +1043,6 @@ export default function ScanTab({
         </div>
       </div>
 
-      {/* Step 1A: Camera / Photo Barcode Scanner Viewport */}
       <section
         aria-label="Barcode camera scanner viewport"
         className="rounded-2xl bg-white border border-[#8da4bc]/50 shadow-sm p-4 space-y-3.5"
@@ -1155,22 +1084,10 @@ export default function ScanTab({
             }`}
           />
 
-          <span
-            aria-hidden="true"
-            className="pointer-events-none z-20 absolute top-3.5 left-3.5 w-6 h-6 border-t-2 border-l-2 border-[#7dd3fc] rounded-tl-md"
-          />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none z-20 absolute top-3.5 right-3.5 w-6 h-6 border-t-2 border-r-2 border-[#7dd3fc] rounded-tr-md"
-          />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none z-20 absolute bottom-3.5 left-3.5 w-6 h-6 border-b-2 border-l-2 border-[#7dd3fc] rounded-bl-md"
-          />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none z-20 absolute bottom-3.5 right-3.5 w-6 h-6 border-b-2 border-r-2 border-[#7dd3fc] rounded-br-md"
-          />
+          <span className="pointer-events-none z-20 absolute top-3.5 left-3.5 w-6 h-6 border-t-2 border-l-2 border-[#7dd3fc] rounded-tl-md" />
+          <span className="pointer-events-none z-20 absolute top-3.5 right-3.5 w-6 h-6 border-t-2 border-r-2 border-[#7dd3fc] rounded-tr-md" />
+          <span className="pointer-events-none z-20 absolute bottom-3.5 left-3.5 w-6 h-6 border-b-2 border-l-2 border-[#7dd3fc] rounded-bl-md" />
+          <span className="pointer-events-none z-20 absolute bottom-3.5 right-3.5 w-6 h-6 border-b-2 border-r-2 border-[#7dd3fc] rounded-br-md" />
 
           <div
             aria-hidden="true"
@@ -1200,7 +1117,7 @@ export default function ScanTab({
               </div>
               <p className="mt-3 text-xs font-medium text-slate-200 max-w-[260px] leading-relaxed">
                 {isStartingCamera
-                  ? 'កំពុងស្នើសុំបើកកាមេរ៉ាក្រោយ... (Starting rear camera)'
+                  ? 'កំពុងស្នើសុំបើកកាមេរ៉ាក្រោយ...'
                   : isScanningPhoto
                     ? 'កំពុងអាន Barcode / Serial ពីរូបភាព...'
                     : 'ចុចដើម្បីស្កេន Barcode / QR ឬ អក្សរ Serial ផ្ទាល់'}
@@ -1235,7 +1152,7 @@ export default function ScanTab({
             onClick={() => void handleOpenCameraScan()}
             onDoubleClick={() => scrollMainViewToTop()}
             disabled={isStartingCamera || isScanningPhoto}
-            className={`touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278] ${
+            className={`touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-60 ${
               isCameraActive
                 ? 'bg-gradient-to-b from-[#dfe6ed] to-[#c3d1e0] border border-[#8da4bc] text-[#1e293b] hover:brightness-95'
                 : 'bg-gradient-to-r from-[#2b5278] via-[#325e87] to-[#386289] text-white shadow-md shadow-[#2b5278]/20 hover:brightness-105'
@@ -1266,7 +1183,7 @@ export default function ScanTab({
             }}
             onDoubleClick={() => scrollMainViewToTop()}
             disabled={isScanningPhoto || isStartingCamera}
-            className="touch-manipulation w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#e8eff5] border border-[#8da4bc] text-[#1e293b] text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
+            className="touch-manipulation w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#e8eff5] border border-[#8da4bc] text-[#1e293b] text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50"
           >
             {isScanningPhoto ? (
               <>
@@ -1283,12 +1200,10 @@ export default function ScanTab({
         </div>
       </section>
 
-      {/* Main Two-Step Verification Form */}
       <form
         onSubmit={handleSubmit}
         className="rounded-2xl bg-white border border-[#8da4bc]/50 shadow-sm p-4 space-y-4"
       >
-        {/* Step 1: Serial Number */}
         <div className="space-y-3.5">
           <div className="flex items-center justify-between gap-2 border-b border-[#e2e8f0] pb-2">
             <p className="text-xs font-bold text-[#1e293b]">
@@ -1361,7 +1276,6 @@ export default function ScanTab({
               )}
             </div>
 
-            {/* Direct Status Feedback Below Serial Number Input */}
             {serialInputStatus && (
               <div
                 role={serialInputStatus.kind === 'success' ? 'status' : 'alert'}
@@ -1389,7 +1303,6 @@ export default function ScanTab({
           </div>
         </div>
 
-        {/* Step 2: Mandatory Reference / Work Site Photo */}
         <div
           ref={step2ContainerRef}
           aria-disabled={!isSerialValid}
@@ -1442,7 +1355,7 @@ export default function ScanTab({
                     referenceCameraInputRef.current?.click();
                   }}
                   onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-2xs active:scale-[0.98] transition-all disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
+                  className="touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-2xs active:scale-[0.98] transition-all disabled:opacity-60"
                 >
                   {isCompressingRefPhoto ? (
                     <>
@@ -1465,7 +1378,7 @@ export default function ScanTab({
                     referenceGalleryInputRef.current?.click();
                   }}
                   onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-[#2b5278] text-[#2b5278] text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
+                  className="touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-[#2b5278] text-[#2b5278] text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-60"
                 >
                   <FolderOpen className="w-4 h-4 shrink-0" />
                   <span>ជ្រើសពី Gallery</span>
@@ -1567,25 +1480,24 @@ export default function ScanTab({
           </div>
         )}
 
-        {/* Submit Button */}
         <button
           type="submit"
           disabled={!canSubmit}
           onDoubleClick={() => scrollMainViewToTop()}
-          className="touch-manipulation w-full min-h-[50px] px-4 py-3 rounded-xl bg-gradient-to-r from-[#2b5278] via-[#325e87] to-[#386289] hover:brightness-105 active:scale-[0.98] transition-all text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md shadow-[#2b5278]/20 disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-white focus-visible:ring-[#2b5278]"
+          className="touch-manipulation w-full min-h-[50px] px-4 py-3 rounded-xl bg-gradient-to-r from-[#2b5278] via-[#325e87] to-[#386289] hover:brightness-105 active:scale-[0.98] transition-all text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md shadow-[#2b5278]/20 disabled:opacity-45 disabled:cursor-not-allowed"
         >
           {isSubmitting ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin shrink-0" />
               <span className="truncate">
-                {uploadStatusText ?? 'កំពុង Upload & បញ្ជូនសំណើ...'}
+                {uploadStatusText ?? 'កំពុង Upload & បញ្ចូលពិន្ទុ...'}
               </span>
             </>
           ) : (
             <>
               <UploadCloud className="w-4 h-4 shrink-0" />
               <span>
-                បញ្ជូនផ្ទៀងផ្ទាត់ · Pending +{formattedPreviewPoints} Pts
+                បញ្ជាក់ និង ទទួលបាន +{formattedPreviewPoints} Pts
               </span>
             </>
           )}
@@ -1598,7 +1510,6 @@ export default function ScanTab({
         )}
       </form>
 
-      {/* Technician Submission History with Verification Status */}
       {installations.length > 0 && (
         <section
           aria-label="Recent submission history"
@@ -1615,7 +1526,7 @@ export default function ScanTab({
 
           <div className="divide-y divide-[#e2e8f0]">
             {installations.slice(0, 8).map((item) => {
-              const isApproved =
+              const isCompleted =
                 item.status === 'successed' || item.status === 'verified';
               const isRejected = item.status === 'rejected';
               const fallbackCombined = sumPointsValue(
@@ -1624,9 +1535,7 @@ export default function ScanTab({
               );
               const displayPts = isRejected
                 ? 0
-                : isApproved
-                  ? item.totalPoints || item.pendingPoints || fallbackCombined
-                  : item.pendingPoints ?? fallbackCombined;
+                : item.totalPoints || fallbackCombined;
               const thumbUrl = item.referenceImageUrl || item.referencePhotoUrl;
 
               return (
@@ -1681,10 +1590,10 @@ export default function ScanTab({
                     <p className="text-xs font-bold font-mono text-[#2b5278] tabular-nums">
                       {isRejected ? '0 Pts' : `+${formatPointsValue(displayPts)} Pts`}
                     </p>
-                    {isApproved ? (
+                    {isCompleted ? (
                       <span className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-bold text-emerald-700">
                         <CheckCircle2 className="w-3 h-3" />
-                        <span>Successed</span>
+                        <span>Credited</span>
                       </span>
                     ) : isRejected ? (
                       <span className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-bold text-rose-700">
@@ -1705,7 +1614,6 @@ export default function ScanTab({
         </section>
       )}
 
-      {/* Fullscreen Photo Preview Lightbox */}
       <AnimatePresence>
         {lightboxImageUrl && (
           <motion.div
@@ -1747,7 +1655,6 @@ export default function ScanTab({
         )}
       </AnimatePresence>
 
-      {/* Pending Verification Confirmation Modal */}
       <AnimatePresence>
         {confirmedClaim && (
           <motion.div
@@ -1769,17 +1676,17 @@ export default function ScanTab({
               className="w-full max-w-sm rounded-3xl bg-white border border-[#8da4bc]/60 p-5 shadow-2xl space-y-4"
             >
               <div className="flex flex-col items-center text-center">
-                <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-300 flex items-center justify-center shadow-xs">
-                  <Clock className="w-8 h-8 text-amber-700" />
+                <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-300 flex items-center justify-center shadow-xs">
+                  <CheckCircle2 className="w-8 h-8 text-emerald-700" />
                 </div>
                 <h3
                   id="claim-success-title"
                   className="mt-3 text-lg font-bold text-slate-900"
                 >
-                  បានបញ្ជូនសំណើផ្ទៀងផ្ទាត់!
+                  ផ្ទៀងផ្ទាត់ជោគជ័យ!
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  រង់ចាំការអនុម័តពី Admin (Pending Verification)
+                  ពិន្ទុបានបញ្ចូលភ្លាមៗ (Points credited automatically)
                 </p>
               </div>
 
@@ -1806,16 +1713,16 @@ export default function ScanTab({
                 </div>
                 <div className="border-t border-[#8da4bc]/40 pt-2.5 flex items-center justify-between gap-2">
                   <span className="text-slate-700 font-medium inline-flex items-center gap-1">
-                    <Sparkles className="w-3.5 h-3.5 text-[#2b5278]" />
-                    <span>ពិន្ទុរង់ចាំអនុម័ត (Pending)</span>
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>ពិន្ទុទទួលបាន (Points Added)</span>
                   </span>
-                  <span className="font-mono text-base font-bold text-amber-700 tabular-nums">
-                    +{formatPointsValue(confirmedClaim.pendingPoints)} Pts
+                  <span className="font-mono text-base font-bold text-emerald-700 tabular-nums">
+                    +{formatPointsValue(confirmedClaim.creditedPoints)} Pts
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600">
-                  <span>ពិន្ទុបច្ចុប្បន្ន (Current Balance)</span>
-                  <span className="font-mono font-bold text-[#2b5278] tabular-nums">
+                  <span>ពិន្ទុសរុបបច្ចុប្បន្ន (New Balance)</span>
+                  <span className="font-mono font-bold text-emerald-700 tabular-nums">
                     {formatPointsValue(confirmedClaim.newBalance)} Pts
                   </span>
                 </div>

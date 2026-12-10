@@ -435,6 +435,15 @@ export default function ClubApp() {
     }
   };
 
+  /**
+   * Claim serial → auto-credit points.
+   *
+   * The `claimSerialNumber` helper now always writes `status: 'verified'`,
+   * marks the serial as claimed, and credits points immediately. There is
+   * no pending/approval step to branch on. We still accept the
+   * `submissionStatus` / `pendingPoints` fields in the payload signature
+   * so the call-site types stay compatible, but they are ignored here.
+   */
   const handleClaimSerial = async (payload: {
     modelCode: string;
     modelName: string;
@@ -449,11 +458,17 @@ export default function ClubApp() {
   }) => {
     const resolvedReferenceUrl =
       payload.referencePhotoUrl ?? payload.referenceImageUrl;
+
     const result = await claimSerialNumber(clubState, {
       technicianId: activeTechnician.id,
-      ...payload,
+      modelCode: payload.modelCode,
+      modelName: payload.modelName,
+      serialNumber: payload.serialNumber,
+      basePoints: payload.basePoints,
+      bonusPoints: payload.bonusPoints,
       referencePhotoUrl: resolvedReferenceUrl,
       referenceImageUrl: resolvedReferenceUrl,
+      serialPhotoUrl: payload.serialPhotoUrl,
     });
 
     if (!result.success || !result.record) {
@@ -464,22 +479,22 @@ export default function ClubApp() {
     hapticNotification('success');
     await refreshLiveData();
 
-    if (payload.submissionStatus === 'pending') {
-      const pendingDisplay = formatPointsValue(
-        payload.pendingPoints ??
-          sumPointsValue(payload.basePoints, payload.bonusPoints)
-      );
-      pushToast(
-        'success',
-        'បានបញ្ជូនសំណើរង់ចាំ Admin អនុម័ត!',
-        `${result.record.serialNumber} • +${pendingDisplay} Pts (Pending)`
-      );
-    }
+    const creditedPts =
+      result.record.totalPoints ||
+      sumPointsValue(payload.basePoints, payload.bonusPoints);
+
+    pushToast(
+      'success',
+      `បានបញ្ចូលពិន្ទុ +${formatPointsValue(creditedPts)} Pts!`,
+      `${result.record.serialNumber} • ពិន្ទុសរុប ${formatPointsValue(
+        result.newBalance ?? activeTechnician.points + creditedPts
+      )} Pts`
+    );
 
     return {
       success: true,
       record: result.record,
-      newBalance: result.newBalance ?? activeTechnician.points,
+      newBalance: result.newBalance ?? activeTechnician.points + creditedPts,
     };
   };
 
