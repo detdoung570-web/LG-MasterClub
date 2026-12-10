@@ -333,6 +333,7 @@ export function createInitialClubState(): ClubState {
   return {
     promoBanner: { ...DEFAULT_PROMO_BANNER },
     racModels: LG_RAC_MODELS.map((m) => ({ ...m })),
+    productSerials: [],
     installations: INITIAL_INSTALLATION_HISTORY.map((i) => ({ ...i })),
     rewards: REWARDS_CATALOG.map((r) => ({ ...r })),
     redemptions: INITIAL_REDEMPTION_HISTORY.map((r) => ({ ...r })),

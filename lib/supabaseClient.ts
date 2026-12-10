@@ -16,6 +16,7 @@ import type {
   ClubState,
   InstallationRecord,
   InstallationStatus,
+  ProductSerialRecord,
   PromoBannerConfig,
   RacModel,
   RedemptionRecord,
@@ -26,6 +27,12 @@ import type {
   TechnicianTier,
   TrainingVideo,
 } from '@/types/club';
+import {
+  parseRacSerialSpreadsheet,
+  type ParsedSpreadsheetResult,
+  type SerialImportSyncResult,
+  type SerialSyncProgress,
+} from '@/lib/racSerialImport';
 
 const { isConfigured: hasValidSupabaseEnv } = getSupabasePublicConfig();
 
@@ -43,6 +50,7 @@ export const REALTIME_TABLES = [
   'promo_banners',
   'rewards',
   'rac_models',
+  'product_serials',
   'checklist_items',
   'technicians',
   'installations',
@@ -61,6 +69,7 @@ export function createEmptyClubState(): ClubState {
       multiplierBadgeKm: '',
     },
     racModels: [],
+    productSerials: [],
     installations: [],
     rewards: [],
     redemptions: [],
@@ -158,11 +167,13 @@ function mapPromoBannerRow(row: DbRow): PromoBannerConfig {
 function mapRacModelRow(row: DbRow): RacModel {
   const basePoints = numVal(row, 150, 'base_points', 'basePoints');
   const bonusPoints = numVal(row, 0, 'bonus_points', 'bonusPoints');
-  const code = strVal(row, 'code', 'model_code');
+  const code = strVal(row, 'code', 'model_code').trim().toUpperCase();
+  const displayName = strVal(row, 'display_name', 'displayName') || undefined;
   return {
     id: String(row.id ?? ''),
     code,
     name: strVal(row, 'name', 'model_name') || code,
+    displayName,
     series: strVal(row, 'series') || 'VM Series',
     capacity: strVal(row, 'capacity') || '1.0 HP',
     basePoints,
@@ -173,6 +184,83 @@ function mapRacModelRow(row: DbRow): RacModel {
         ? row.is_double_promo
         : bonusPoints > 0,
   };
+}
+
+function mapProductSerialRow(
+  row: DbRow,
+  modelById: Map<string, { code: string; name: string }>
+): ProductSerialRecord {
+  const modelId = strVal(row, 'model_id', 'rac_model_id') || undefined;
+  const matchedModel = modelId ? modelById.get(modelId) : undefined;
+  const modelCode =
+    strVal(row, 'model_code', 'code').toUpperCase() ||
+    matchedModel?.code.toUpperCase() ||
+    '';
+  const modelName =
+    strVal(row, 'model_name', 'name') || matchedModel?.name || undefined;
+
+  return {
+    id: String(row.id ?? ''),
+    serialNumber: strVal(row, 'serial_number', 'serial').toUpperCase(),
+    modelId,
+    modelCode,
+    modelName,
+    status: strVal(row, 'status') || 'available',
+    createdAt: strVal(row, 'created_at') || undefined,
+  };
+}
+
+function isMissingRelationError(error: { code?: string; message?: string }): boolean {
+  const msg = (error.message ?? '').toLowerCase();
+  return (
+    error.code === '42P01' ||
+    error.code === 'PGRST205' ||
+    msg.includes('does not exist') ||
+    msg.includes('could not find the table')
+  );
+}
+
+async function fetchAllProductSerialRowsClient(
+  client: SupabaseClient
+): Promise<{ rows: DbRow[]; error?: string }> {
+  const allRows: DbRow[] = [];
+  const pageSize = 1000;
+
+  for (let page = 0; page < 10; page += 1) {
+    const from = page * pageSize;
+    const to = from + pageSize - 1;
+    const { data, error } = await client
+      .from('product_serials')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .range(from, to);
+
+    if (error) {
+      if (isMissingRelationError(error)) {
+        return { rows: [] };
+      }
+      const fallback = await client
+        .from('product_serials')
+        .select('*')
+        .range(from, to);
+      if (fallback.error) {
+        if (isMissingRelationError(fallback.error)) {
+          return { rows: [] };
+        }
+        return { rows: allRows, error: fallback.error.message };
+      }
+      const chunk = (fallback.data ?? []) as DbRow[];
+      allRows.push(...chunk);
+      if (chunk.length < pageSize) break;
+      continue;
+    }
+
+    const chunk = (data ?? []) as DbRow[];
+    allRows.push(...chunk);
+    if (chunk.length < pageSize) break;
+  }
+
+  return { rows: allRows };
 }
 
 function mapRewardRow(row: DbRow): RewardItem {
@@ -383,6 +471,7 @@ export async function fetchLiveClubState(
     promoRes,
     rewardsRes,
     modelsRes,
+    serialsRes,
     checklistRes,
     techniciansRes,
     installationsRes,
@@ -395,6 +484,7 @@ export async function fetchLiveClubState(
     supabase.from('promo_banners').select('*').limit(1),
     supabase.from('rewards').select('*'),
     supabase.from('rac_models').select('*'),
+    fetchAllProductSerialRowsClient(supabase),
     supabase.from('checklist_items').select('*'),
     supabase.from('technicians').select('*'),
     supabase
@@ -431,6 +521,7 @@ export async function fetchLiveClubState(
   if (promoRes.error) errors.push(`promo_banners: ${promoRes.error.message}`);
   if (rewardsRes.error) errors.push(`rewards: ${rewardsRes.error.message}`);
   if (modelsRes.error) errors.push(`rac_models: ${modelsRes.error.message}`);
+  if (serialsRes.error) errors.push(`product_serials: ${serialsRes.error}`);
   if (checklistRes.error) {
     errors.push(`checklist_items: ${checklistRes.error.message}`);
   }
@@ -456,7 +547,36 @@ export async function fetchLiveClubState(
     .map(mapTrainingVideoRow)
     .sort((a, b) => b.episodeNumber - a.episodeNumber);
 
-  const racModels = ((modelsRes.data ?? []) as DbRow[]).map(mapRacModelRow);
+  const rawRacModels = ((modelsRes.data ?? []) as DbRow[]).map(mapRacModelRow);
+  const modelByIdMap = new Map(
+    rawRacModels.map((m) => [m.id, { code: m.code, name: m.name }])
+  );
+  const productSerials = serialsRes.rows.map((r) =>
+    mapProductSerialRow(r, modelByIdMap)
+  );
+
+  // Aggregate linked serial counts from product_serials onto each RacModel
+  const countsByModelId = new Map<string, number>();
+  const countsByModelCode = new Map<string, number>();
+  for (const serial of productSerials) {
+    if (serial.modelId) {
+      countsByModelId.set(
+        serial.modelId,
+        (countsByModelId.get(serial.modelId) ?? 0) + 1
+      );
+    } else if (serial.modelCode) {
+      const codeKey = serial.modelCode.trim().toUpperCase();
+      countsByModelCode.set(codeKey, (countsByModelCode.get(codeKey) ?? 0) + 1);
+    }
+  }
+
+  const racModels = rawRacModels.map((model) => ({
+    ...model,
+    serialCount:
+      (countsByModelId.get(model.id) ?? 0) +
+      (countsByModelCode.get(model.code.trim().toUpperCase()) ?? 0),
+  }));
+
   const rewards = ((rewardsRes.data ?? []) as DbRow[]).map(mapRewardRow);
   const checklistItems = ((checklistRes.data ?? []) as DbRow[]).map(
     mapChecklistItemRow
@@ -472,6 +592,7 @@ export async function fetchLiveClubState(
     state: {
       promoBanner,
       racModels,
+      productSerials,
       installations,
       rewards,
       redemptions,
@@ -1350,9 +1471,10 @@ export async function saveRacModelToSupabase(
     return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
   }
 
-  const payload = {
+  const basePayload = {
     code: model.code.trim().toUpperCase(),
     name: model.name.trim(),
+    display_name: model.displayName?.trim() || null,
     series: model.series.trim() || 'VM Series',
     capacity: model.capacity.trim() || '1.0 HP',
     base_points: Math.max(0, Math.min(10000, Math.round(model.basePoints))),
@@ -1362,25 +1484,57 @@ export async function saveRacModelToSupabase(
   };
 
   if (model.id) {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('rac_models')
-      .update(payload)
+      .update(basePayload)
       .eq('id', model.id)
       .select()
       .single();
+    if (error && error.message.toLowerCase().includes('display_name')) {
+      const { display_name: _ignored, ...withoutDisplayName } = basePayload;
+      void _ignored;
+      const retry = await supabase
+        .from('rac_models')
+        .update(withoutDisplayName)
+        .eq('id', model.id)
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
     if (error) {
       return { success: false, error: `Supabase update error: ${error.message}` };
     }
     return { success: true, data: data ? mapRacModelRow(data as DbRow) : undefined };
   }
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('rac_models')
-    .insert(payload)
+    .upsert(basePayload, { onConflict: 'code' })
     .select()
     .single();
+  if (error && error.message.toLowerCase().includes('display_name')) {
+    const { display_name: _ignored, ...withoutDisplayName } = basePayload;
+    void _ignored;
+    const retry = await supabase
+      .from('rac_models')
+      .upsert(withoutDisplayName, { onConflict: 'code' })
+      .select()
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
+  if (error && error.code === '42P10') {
+    const fallbackInsert = await supabase
+      .from('rac_models')
+      .insert(basePayload)
+      .select()
+      .single();
+    data = fallbackInsert.data;
+    error = fallbackInsert.error;
+  }
   if (error) {
-    return { success: false, error: `Supabase insert error: ${error.message}` };
+    return { success: false, error: `Supabase upsert error: ${error.message}` };
   }
   return { success: true, data: data ? mapRacModelRow(data as DbRow) : undefined };
 }
@@ -1398,296 +1552,350 @@ export async function deleteRacModelFromSupabase(
   return { success: true };
 }
 
-function normalizeSpreadsheetHeader(key: string): string {
-  return key.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+function buildAdminRequestHeaders(authToken?: string | null): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Requested-With': 'LGMasterClub',
+  };
+  if (authToken) {
+    headers.Authorization = `Bearer ${authToken}`;
+  }
+  return headers;
 }
 
-function readNormalizedCell(
-  row: Record<string, unknown>,
-  aliases: string[]
-): string {
-  for (const [rawKey, rawValue] of Object.entries(row)) {
-    if (aliases.includes(normalizeSpreadsheetHeader(rawKey))) {
-      if (rawValue === null || rawValue === undefined) return '';
-      return String(rawValue).trim();
+export async function clearProductSerialsInSupabase(
+  authToken?: string | null
+): Promise<MutationResult> {
+  try {
+    const res = await fetch('/api/admin/product-serials', {
+      method: 'DELETE',
+      credentials: 'same-origin',
+      headers: buildAdminRequestHeaders(authToken),
+    });
+    const data = (await res.json()) as { success?: boolean; error?: string };
+    if (!res.ok || !data.success) {
+      return {
+        success: false,
+        error: data.error ?? `មិនអាចលុប product_serials បានទេ (HTTP ${res.status})`,
+      };
+    }
+    return { success: true };
+  } catch (err) {
+    return {
+      success: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : 'មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ (Network error).',
+    };
+  }
+}
+
+export async function syncParsedSerialImport(
+  parsed: ParsedSpreadsheetResult,
+  options: {
+    clearExisting: boolean;
+    autoCreateMissingModels: boolean;
+    authToken?: string | null;
+  },
+  onProgress?: (progress: SerialSyncProgress) => void
+): Promise<SerialImportSyncResult> {
+  const errors: string[] = [];
+  const unmatchedModelsSet = new Set<string>(parsed.unmatchedModelRefs);
+
+  let createdModels = 0;
+  let updatedModels = 0;
+  let insertedSerials = 0;
+  let updatedSerials = 0;
+  let skippedCount = parsed.duplicateCount + parsed.invalidCount;
+
+  // Record duplicate/invalid row reasons without silently dropping
+  for (const r of parsed.rows) {
+    if (r.matchStatus === 'duplicate' || r.matchStatus === 'invalid') {
+      errors.push(`ជួរទី ${r.rowNumber} (${r.serialNumber}): ${r.reason ?? r.matchStatus}`);
     }
   }
-  return '';
-}
 
-function readNormalizedNumber(
-  row: Record<string, unknown>,
-  aliases: string[],
-  fallback: number
-): number {
-  const raw = readNormalizedCell(row, aliases);
-  if (!raw) return fallback;
-  const parsed = Number(raw.replace(/,/g, ''));
-  return Number.isFinite(parsed) ? parsed : fallback;
-}
-
-export async function importSerialsFromExcelFile(file: File): Promise<{
-  success: boolean;
-  error?: string;
-  importedModels?: number;
-  importedSerials?: number;
-}> {
-  if (!supabase) {
-    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
-  }
+  const headers = buildAdminRequestHeaders(options.authToken);
 
   try {
-    const XLSX = await import('xlsx');
-    const buffer = await file.arrayBuffer();
-    const workbook = XLSX.read(buffer, { type: 'array' });
-    const firstSheetName = workbook.SheetNames[0];
-    if (!firstSheetName) {
-      return {
-        success: false,
-        error: 'រកមិនឃើញ Sheet នៅក្នុងឯកសារ Excel ទេ (No worksheet found).',
+    // Step 1: Optional Clear of existing product_serials (only when clearing & importing serials)
+    if (options.clearExisting && parsed.hasSerials) {
+      onProgress?.({
+        stage: 'clearing',
+        message: 'កំពុងលុបទិន្នន័យ product_serials ចាស់ទាំងអស់...',
+        percent: 10,
+        processedRows: 0,
+        totalRows: parsed.totalRows,
+      });
+
+      const clearRes = await fetch('/api/admin/product-serials', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers,
+        body: JSON.stringify({ action: 'clear' }),
+      });
+      const clearData = (await clearRes.json()) as {
+        success?: boolean;
+        error?: string;
       };
-    }
-
-    const worksheet = workbook.Sheets[firstSheetName];
-    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet, {
-      defval: '',
-    });
-
-    if (!rows || rows.length === 0) {
-      return {
-        success: false,
-        error: 'ឯកសារ Excel មិនមានទិន្នន័យទេ (Spreadsheet is empty).',
-      };
-    }
-
-    interface ParsedModelSeed {
-      code: string;
-      name: string;
-      series: string;
-      capacity: string;
-      basePoints: number;
-      bonusPoints: number;
-      serialPrefix: string;
-    }
-
-    const modelsMap = new Map<string, ParsedModelSeed>();
-    const serialRowsMap = new Map<
-      string,
-      { serial_number: string; model_code: string; model_name: string }
-    >();
-
-    for (const row of rows) {
-      const rawCode = readNormalizedCell(row, [
-        'modelcode',
-        'code',
-        'model',
-        'racmodel',
-        'productcode',
-      ]).toUpperCase();
-      const rawSerial = readNormalizedCell(row, [
-        'serialnumber',
-        'serialno',
-        'serial',
-        'sn',
-      ]).toUpperCase();
-
-      if (!rawCode && !rawSerial) {
-        continue;
-      }
-
-      const modelCode =
-        rawCode ||
-        (rawSerial.length >= 6 ? rawSerial.slice(0, 8) : rawSerial);
-      const modelName =
-        readNormalizedCell(row, [
-          'modelname',
-          'productname',
-          'name',
-          'product',
-          'description',
-        ]) || modelCode;
-      const series =
-        readNormalizedCell(row, ['series', 'modelseries']) || 'VM Series';
-      const capacity =
-        readNormalizedCell(row, ['capacity', 'hp', 'btu', 'size']) || '1.0 HP';
-      const basePoints = Math.max(
-        0,
-        Math.min(10000, Math.round(readNormalizedNumber(row, ['basepoints', 'points', 'basepts'], 150)))
-      );
-      const bonusPoints = Math.max(
-        0,
-        Math.min(10000, Math.round(readNormalizedNumber(row, ['bonuspoints', 'bonus', 'bonuspts'], 0)))
-      );
-      const explicitPrefix = readNormalizedCell(row, [
-        'serialprefix',
-        'prefix',
-      ]).toUpperCase();
-      const derivedPrefix =
-        explicitPrefix ||
-        (rawSerial.length >= 6 ? rawSerial.slice(0, 6) : `LG-${modelCode.slice(0, 6)}`);
-
-      if (modelCode && !modelsMap.has(modelCode)) {
-        modelsMap.set(modelCode, {
-          code: modelCode,
-          name: modelName,
-          series,
-          capacity,
-          basePoints,
-          bonusPoints,
-          serialPrefix: derivedPrefix,
-        });
-      }
-
-      if (rawSerial) {
-        serialRowsMap.set(rawSerial, {
-          serial_number: rawSerial,
-          model_code: modelCode,
-          model_name: modelName,
-        });
-      }
-    }
-
-    if (modelsMap.size === 0 && serialRowsMap.size === 0) {
-      return {
-        success: false,
-        error:
-          'រកមិនឃើញជួរឈរ model_code ឬ serial_number នៅក្នុងឯកសារ Excel ទេ (Missing model_code / serial_number columns).',
-      };
-    }
-
-    // 1. Sync unique RAC models into `rac_models`
-    let importedModels = 0;
-    if (modelsMap.size > 0) {
-      const { data: existingModels, error: fetchModelsErr } = await supabase
-        .from('rac_models')
-        .select('id, code');
-
-      if (fetchModelsErr) {
+      if (!clearRes.ok || !clearData.success) {
         return {
           success: false,
-          error: `Supabase rac_models error: ${fetchModelsErr.message}`,
+          error:
+            clearData.error ??
+            'មិនអាចលុបទិន្នន័យ product_serials ចាស់បានទេ។',
+          createdModels: 0,
+          updatedModels: 0,
+          importedModels: 0,
+          insertedSerials: 0,
+          updatedSerials: 0,
+          importedSerials: 0,
+          skippedCount,
+          unmatchedModels: Array.from(unmatchedModelsSet),
+          errors,
         };
-      }
-
-      const existingByCode = new Map<string, string>();
-      for (const m of (existingModels ?? []) as DbRow[]) {
-        const c = strVal(m, 'code', 'model_code').toUpperCase();
-        if (c && m.id) {
-          existingByCode.set(c, String(m.id));
-        }
-      }
-
-      const toInsert: Record<string, unknown>[] = [];
-      const toUpdate: Array<{ id: string; payload: Record<string, unknown> }> = [];
-
-      for (const model of modelsMap.values()) {
-        const payload = {
-          code: model.code,
-          name: model.name,
-          series: model.series,
-          capacity: model.capacity,
-          base_points: model.basePoints,
-          bonus_points: model.bonusPoints,
-          serial_prefix: model.serialPrefix,
-          is_double_promo: model.bonusPoints > 0,
-        };
-        const existingId = existingByCode.get(model.code);
-        if (existingId) {
-          toUpdate.push({ id: existingId, payload });
-        } else {
-          toInsert.push(payload);
-        }
-      }
-
-      if (toInsert.length > 0) {
-        const { error: insertErr } = await supabase
-          .from('rac_models')
-          .insert(toInsert);
-        if (insertErr) {
-          return {
-            success: false,
-            error: `Supabase rac_models insert error: ${insertErr.message}`,
-          };
-        }
-        importedModels += toInsert.length;
-      }
-
-      for (const item of toUpdate) {
-        const { error: updateErr } = await supabase
-          .from('rac_models')
-          .update(item.payload)
-          .eq('id', item.id);
-        if (updateErr) {
-          return {
-            success: false,
-            error: `Supabase rac_models update error: ${updateErr.message}`,
-          };
-        }
-        importedModels += 1;
       }
     }
 
-    // 2. Sync serial numbers if a pre-registered serials table exists in Supabase
-    let importedSerials = 0;
-    if (serialRowsMap.size > 0) {
-      const serialPayloads = Array.from(serialRowsMap.values());
-      const candidateTables = ['serial_numbers', 'valid_serials', 'rac_serials'];
+    // Step 2: Upsert RAC models into rac_models (onConflict: 'code', preserving existing id)
+    const modelsPayload = options.autoCreateMissingModels
+      ? parsed.uniqueModelsToSync
+      : parsed.uniqueModelsToSync.filter((m) => m.isExistingModel);
 
-      for (const tableName of candidateTables) {
-        const probe = await supabase.from(tableName).select('id').limit(1);
-        if (probe.error) {
-          const msg = probe.error.message.toLowerCase();
-          if (
-            probe.error.code === '42P01' ||
-            probe.error.code === 'PGRST205' ||
-            msg.includes('does not exist') ||
-            msg.includes('could not find the table')
-          ) {
-            continue;
-          }
-        }
+    onProgress?.({
+      stage: 'models',
+      message: 'កំពុង Upsert rac_models (រក្សា id & កែប្រែពិន្ទុ)...',
+      percent: 25,
+      processedRows: 0,
+      totalRows: parsed.totalRows,
+    });
 
-        const { error: upsertErr } = await supabase
-          .from(tableName)
-          .upsert(serialPayloads, { onConflict: 'serial_number' });
+    let modelMap: Record<string, { id: string; code: string; name: string }> =
+      {};
 
-        if (!upsertErr) {
-          importedSerials = serialPayloads.length;
-          break;
-        }
-
-        // Fallback if table lacks unique constraint on serial_number or model_name column
-        const minimalPayloads = serialPayloads.map((s) => ({
-          serial_number: s.serial_number,
-          model_code: s.model_code,
-        }));
-        const { error: fallbackErr } = await supabase
-          .from(tableName)
-          .insert(minimalPayloads);
-        if (!fallbackErr) {
-          importedSerials = minimalPayloads.length;
-          break;
-        }
+    if (modelsPayload.length > 0) {
+      const modelsRes = await fetch('/api/admin/product-serials', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers,
+        body: JSON.stringify({
+          action: 'sync_models',
+          autoCreateMissingModels: options.autoCreateMissingModels,
+          models: modelsPayload,
+        }),
+      });
+      const modelsData = (await modelsRes.json()) as {
+        success?: boolean;
+        createdModels?: number;
+        updatedModels?: number;
+        modelMap?: Record<string, { id: string; code: string; name: string }>;
+        error?: string;
+      };
+      if (!modelsRes.ok || !modelsData.success) {
+        return {
+          success: false,
+          error:
+            modelsData.error ??
+            'មិនអាចធ្វើបច្ចុប្បន្នភាព rac_models បានទេ។',
+          createdModels,
+          updatedModels,
+          importedModels: createdModels + updatedModels,
+          insertedSerials,
+          updatedSerials,
+          importedSerials: 0,
+          skippedCount,
+          unmatchedModels: Array.from(unmatchedModelsSet),
+          errors,
+        };
       }
+      createdModels = modelsData.createdModels ?? 0;
+      updatedModels = modelsData.updatedModels ?? 0;
+      modelMap = modelsData.modelMap ?? {};
+    }
 
-      // If no separate serial table exists in Supabase, still count parsed serial rows associated with models
-      if (importedSerials === 0 && importedModels > 0) {
-        importedSerials = serialPayloads.length;
+    // Record unmatched serial rows for reporting
+    for (const r of parsed.rows) {
+      if (r.matchStatus === 'unmatched_model') {
+        skippedCount += 1;
+        errors.push(
+          `ជួរទី ${r.rowNumber} (${r.serialNumber}): ${r.reason ?? 'Unmatched model'}`
+        );
       }
     }
+
+    // Determine deduplicated candidate serial rows (already deduplicated by serial_number, keeping latest)
+    const candidateRows = parsed.serialRows.filter((r) => {
+      if (r.matchStatus === 'matched_existing') return true;
+      if (r.matchStatus === 'new_model') {
+        if (options.autoCreateMissingModels) return true;
+        skippedCount += 1;
+        unmatchedModelsSet.add(r.modelCode);
+        errors.push(
+          `ជួរទី ${r.rowNumber} (${r.serialNumber}): ម៉ូដែល "${r.modelCode}" មិនទាន់មានក្នុង rac_models (Auto-create ត្រូវបានបិទ)`
+        );
+        return false;
+      }
+      return false;
+    });
+
+    // Step 3: Link & Batch upsert into product_serials (if serials are included in the file)
+    if (candidateRows.length > 0) {
+      const batchSize = 200;
+      const totalBatches = Math.max(
+        1,
+        Math.ceil(candidateRows.length / batchSize)
+      );
+
+      for (let i = 0; i < candidateRows.length; i += batchSize) {
+        const batch = candidateRows.slice(i, i + batchSize);
+        const batchIndex = Math.floor(i / batchSize) + 1;
+
+        onProgress?.({
+          stage: 'serials',
+          message: `កំពុងភ្ជាប់ និង Upsert product_serials (${batchIndex}/${totalBatches})...`,
+          percent: Math.min(
+            92,
+            30 +
+              Math.round(
+                ((i + batch.length) / Math.max(1, candidateRows.length)) * 62
+              )
+          ),
+          processedRows: i + batch.length,
+          totalRows: parsed.totalRows,
+        });
+
+        const batchRes = await fetch('/api/admin/product-serials', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers,
+          body: JSON.stringify({
+            action: 'upsert_serials',
+            rows: batch.map((r) => {
+              const upsertedModel = modelMap[r.modelCode.trim().toUpperCase()];
+              return {
+                rowNumber: r.rowNumber,
+                serialNumber: r.serialNumber,
+                modelId: upsertedModel?.id ?? r.matchedModelId,
+                modelCode: upsertedModel?.code ?? r.modelCode,
+                modelName: upsertedModel?.name ?? r.modelName,
+              };
+            }),
+          }),
+        });
+
+        const batchData = (await batchRes.json()) as {
+          success?: boolean;
+          insertedSerials?: number;
+          updatedSerials?: number;
+          skippedCount?: number;
+          unmatchedModels?: string[];
+          errors?: string[];
+          error?: string;
+        };
+
+        if (!batchRes.ok || !batchData.success) {
+          return {
+            success: false,
+            error:
+              batchData.error ??
+              `មិនអាចបញ្ចូល product_serials នៅ Batch ${batchIndex} បានទេ។`,
+            createdModels,
+            updatedModels,
+            importedModels: createdModels + updatedModels,
+            insertedSerials,
+            updatedSerials,
+            importedSerials: insertedSerials + updatedSerials,
+            skippedCount,
+            unmatchedModels: Array.from(unmatchedModelsSet),
+            errors,
+          };
+        }
+
+        insertedSerials += batchData.insertedSerials ?? 0;
+        updatedSerials += batchData.updatedSerials ?? 0;
+        skippedCount += batchData.skippedCount ?? 0;
+        for (const um of batchData.unmatchedModels ?? []) {
+          unmatchedModelsSet.add(um);
+        }
+        if (batchData.errors && batchData.errors.length > 0) {
+          errors.push(...batchData.errors);
+        }
+      }
+    }
+
+    onProgress?.({
+      stage: 'done',
+      message: 'បានបញ្ចប់ការ Sync ដោយជោគជ័យ!',
+      percent: 100,
+      processedRows: parsed.totalRows,
+      totalRows: parsed.totalRows,
+    });
 
     return {
       success: true,
-      importedModels,
-      importedSerials,
+      createdModels,
+      updatedModels,
+      importedModels: createdModels + updatedModels,
+      insertedSerials,
+      updatedSerials,
+      importedSerials: insertedSerials + updatedSerials,
+      skippedCount,
+      unmatchedModels: Array.from(unmatchedModelsSet),
+      errors,
     };
   } catch (err: unknown) {
     return {
       success: false,
       error:
         err instanceof Error
-          ? `Excel import error: ${err.message}`
+          ? `Import sync error: ${err.message}`
+          : 'មិនអាច Import ឯកសារបានទេ (Sync failed).',
+      createdModels,
+      updatedModels,
+      importedModels: createdModels + updatedModels,
+      insertedSerials,
+      updatedSerials,
+      importedSerials: insertedSerials + updatedSerials,
+      skippedCount,
+      unmatchedModels: Array.from(unmatchedModelsSet),
+      errors,
+    };
+  }
+}
+
+export async function importSerialsFromExcelFile(
+  file: File,
+  existingModels: RacModel[] = [],
+  options?: {
+    clearExisting?: boolean;
+    autoCreateMissingModels?: boolean;
+    authToken?: string | null;
+  }
+): Promise<SerialImportSyncResult> {
+  try {
+    const parsed = await parseRacSerialSpreadsheet(file, existingModels);
+    return await syncParsedSerialImport(parsed, {
+      clearExisting: options?.clearExisting ?? false,
+      autoCreateMissingModels: options?.autoCreateMissingModels ?? true,
+      authToken: options?.authToken,
+    });
+  } catch (err: unknown) {
+    return {
+      success: false,
+      error:
+        err instanceof Error
+          ? err.message
           : 'មិនអាចអានឯកសារ Excel បានទេ (Failed to parse Excel file).',
+      createdModels: 0,
+      updatedModels: 0,
+      importedModels: 0,
+      insertedSerials: 0,
+      updatedSerials: 0,
+      importedSerials: 0,
+      skippedCount: 0,
+      unmatchedModels: [],
+      errors: [],
     };
   }
 }

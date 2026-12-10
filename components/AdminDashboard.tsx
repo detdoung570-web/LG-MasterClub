@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AirVent,
   AlertCircle,
@@ -10,11 +10,13 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Database,
   Edit3,
   FileSpreadsheet,
   Gift,
   ImagePlus,
   LayoutDashboard,
+  Link2,
   Loader2,
   LogOut,
   Plus,
@@ -37,7 +39,15 @@ import Image from 'next/image';
 import AdminSubmissionReview from '@/components/AdminSubmissionReview';
 import AdminUserApprovals from '@/components/AdminUserApprovals';
 import {
-  importSerialsFromExcelFile,
+  parseRacSerialSpreadsheet,
+  type ParsedSpreadsheetResult,
+  type SerialImportSyncResult,
+  type SerialSyncProgress,
+} from '@/lib/racSerialImport';
+import { scrollMainViewToTop } from '@/lib/scrollUtils';
+import {
+  clearProductSerialsInSupabase,
+  syncParsedSerialImport,
   uploadRewardImageToSupabase,
   type MutationResult,
 } from '@/lib/supabaseClient';
@@ -48,6 +58,7 @@ import type {
   ChecklistItem,
   ClubState,
   InstallationStatus,
+  ProductSerialRecord,
   PromoBannerConfig,
   RacModel,
   RedemptionStatus,
@@ -220,6 +231,7 @@ export default function AdminDashboard({
   const [editingModelId, setEditingModelId] = useState<string | null>(null);
   const [modelCode, setModelCode] = useState('');
   const [modelName, setModelName] = useState('');
+  const [modelDisplayName, setModelDisplayName] = useState('');
   const [modelSeries, setModelSeries] = useState('VM Series');
   const [modelCapacity, setModelCapacity] = useState('1.0 HP');
   const [modelBasePts, setModelBasePts] = useState('150');
@@ -230,6 +242,25 @@ export default function AdminDashboard({
 
   const excelFileInputRef = useRef<HTMLInputElement | null>(null);
   const [isImportingExcel, setIsImportingExcel] = useState(false);
+  const [parsedPreview, setParsedPreview] =
+    useState<ParsedSpreadsheetResult | null>(null);
+  const [clearBeforeImport, setClearBeforeImport] = useState(false);
+  const [autoCreateMissingModels, setAutoCreateMissingModels] = useState(true);
+  const [syncProgress, setSyncProgress] = useState<SerialSyncProgress | null>(
+    null
+  );
+  const [importResult, setImportResult] =
+    useState<SerialImportSyncResult | null>(null);
+  const [showImportErrors, setShowImportErrors] = useState(false);
+  const [showConfirmClearSerials, setShowConfirmClearSerials] = useState(false);
+  const [isClearingSerials, setIsClearingSerials] = useState(false);
+  const [selectedModelFilter, setSelectedModelFilter] = useState<string>('all');
+  const [inventoryQuery, setInventoryQuery] = useState('');
+  const [liveModelsSnapshot, setLiveModelsSnapshot] = useState<{
+    racModels: RacModel[];
+    productSerials: ProductSerialRecord[];
+  } | null>(null);
+  const [isRefreshingModels, setIsRefreshingModels] = useState(false);
   const [excelAlert, setExcelAlert] = useState<{
     type: 'success' | 'error';
     message: string;
@@ -286,10 +317,130 @@ export default function AdminDashboard({
     message: string;
   } | null>(null);
 
+  const fetchAuthoritativeModelsAndSerials = useCallback(async () => {
+    setIsRefreshingModels(true);
+    try {
+      await onRefreshData();
+      const headers: Record<string, string> = {
+        'X-Requested-With': 'LGMasterClub',
+      };
+      if (authToken) {
+        headers.Authorization = `Bearer ${authToken}`;
+      }
+      const res = await fetch('/api/admin/product-serials', {
+        method: 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers,
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          success?: boolean;
+          racModels?: RacModel[];
+          productSerials?: ProductSerialRecord[];
+        };
+        if (data.success && Array.isArray(data.racModels)) {
+          setLiveModelsSnapshot({
+            racModels: data.racModels,
+            productSerials: data.productSerials ?? [],
+          });
+        }
+      }
+    } catch {
+      // Keep ClubState fallback if admin endpoint is unreachable
+    } finally {
+      setIsRefreshingModels(false);
+    }
+  }, [authToken, onRefreshData]);
+
+  useEffect(() => {
+    if (activeTab !== 'models') return;
+    let cancelled = false;
+    const headers: Record<string, string> = {
+      'X-Requested-With': 'LGMasterClub',
+    };
+    if (authToken) {
+      headers.Authorization = `Bearer ${authToken}`;
+    }
+    void fetch('/api/admin/product-serials', {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers,
+    })
+      .then(async (res) => {
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as {
+          success?: boolean;
+          racModels?: RacModel[];
+          productSerials?: ProductSerialRecord[];
+        };
+        if (!cancelled && data.success && Array.isArray(data.racModels)) {
+          setLiveModelsSnapshot({
+            racModels: data.racModels,
+            productSerials: data.productSerials ?? [],
+          });
+        }
+      })
+      .catch(() => {
+        // Keep ClubState fallback if admin endpoint is unreachable
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, authToken]);
+
   const handleSelectAdminTab = (nextTab: AdminTabId) => {
     setActiveTab(nextTab);
-    void onRefreshData();
+    if (nextTab === 'models') {
+      void fetchAuthoritativeModelsAndSerials();
+    } else {
+      void onRefreshData();
+    }
   };
+
+  const displayedRacModels = liveModelsSnapshot?.racModels ?? state.racModels;
+  const displayedProductSerials =
+    liveModelsSnapshot?.productSerials ?? state.productSerials;
+
+  const modelSerialCounts = useMemo(() => {
+    const byId = new Map<string, number>();
+    const byCode = new Map<string, number>();
+    for (const ps of displayedProductSerials) {
+      if (ps.modelId) {
+        byId.set(ps.modelId, (byId.get(ps.modelId) ?? 0) + 1);
+      } else if (ps.modelCode) {
+        const key = ps.modelCode.trim().toUpperCase();
+        byCode.set(key, (byCode.get(key) ?? 0) + 1);
+      }
+    }
+    return { byId, byCode };
+  }, [displayedProductSerials]);
+
+  const racModelCodeSet = useMemo(
+    () => new Set(displayedRacModels.map((m) => m.code.trim().toUpperCase())),
+    [displayedRacModels]
+  );
+
+  const filteredProductSerials = useMemo(() => {
+    const q = inventoryQuery.trim().toLowerCase();
+    return displayedProductSerials.filter((ps) => {
+      if (selectedModelFilter !== 'all') {
+        const matchesModel =
+          ps.modelId === selectedModelFilter ||
+          ps.modelCode.trim().toUpperCase() ===
+            selectedModelFilter.trim().toUpperCase();
+        if (!matchesModel) return false;
+      }
+      if (!q) return true;
+      return (
+        ps.serialNumber.toLowerCase().includes(q) ||
+        ps.modelCode.toLowerCase().includes(q) ||
+        (ps.modelName ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [displayedProductSerials, selectedModelFilter, inventoryQuery]);
 
   const pendingRedemptionsCount = useMemo(
     () => state.redemptions.filter((r) => r.status === 'pending').length,
@@ -357,6 +508,7 @@ export default function AdminDashboard({
     setEditingModelId(null);
     setModelCode('');
     setModelName('');
+    setModelDisplayName('');
     setModelSeries('VM Series');
     setModelCapacity('1.0 HP');
     setModelBasePts('150');
@@ -368,6 +520,7 @@ export default function AdminDashboard({
     setEditingModelId(model.id);
     setModelCode(model.code);
     setModelName(model.name);
+    setModelDisplayName(model.displayName ?? '');
     setModelSeries(model.series);
     setModelCapacity(model.capacity);
     setModelBasePts(String(model.basePoints));
@@ -389,6 +542,7 @@ export default function AdminDashboard({
       id: editingModelId,
       code: cleanCode,
       name: cleanName,
+      displayName: modelDisplayName.trim() || undefined,
       series: modelSeries.trim() || 'VM Series',
       capacity: modelCapacity.trim() || '1.0 HP',
       basePoints,
@@ -399,6 +553,17 @@ export default function AdminDashboard({
     setIsSavingModel(false);
     if (res.success) {
       resetModelForm();
+      void fetchAuthoritativeModelsAndSerials();
+    }
+  };
+
+  const handleDeleteModel = async (modelId: string) => {
+    const res = await onDeleteRacModel(modelId);
+    if (res.success) {
+      if (selectedModelFilter === modelId) {
+        setSelectedModelFilter('all');
+      }
+      await fetchAuthoritativeModelsAndSerials();
     }
   };
 
@@ -412,23 +577,96 @@ export default function AdminDashboard({
     if (!file) return;
 
     setExcelAlert(null);
-    setIsImportingExcel(true);
-    const res = await importSerialsFromExcelFile(file);
-    setIsImportingExcel(false);
+    setImportResult(null);
+    setShowImportErrors(false);
+    setSyncProgress(null);
 
-    if (!res.success) {
+    try {
+      const parsed = await parseRacSerialSpreadsheet(file, displayedRacModels);
+      setParsedPreview(parsed);
+      setAutoCreateMissingModels(true);
+      if (!parsed.hasSerials) {
+        setClearBeforeImport(false);
+      }
+    } catch (err) {
+      setParsedPreview(null);
       setExcelAlert({
         type: 'error',
-        message: res.error ?? 'មិនអាច Import ឯកសារ Excel បានទេ។',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'មិនអាចអានឯកសារ Excel / CSV បានទេ។',
+      });
+    }
+  };
+
+  const handleConfirmExcelImport = async () => {
+    if (!parsedPreview) return;
+
+    setExcelAlert(null);
+    setImportResult(null);
+    setIsImportingExcel(true);
+
+    const res = await syncParsedSerialImport(
+      parsedPreview,
+      {
+        clearExisting: clearBeforeImport,
+        autoCreateMissingModels,
+        authToken,
+      },
+      (progress) => setSyncProgress(progress)
+    );
+
+    if (!res.success) {
+      setIsImportingExcel(false);
+      setImportResult(res);
+      setExcelAlert({
+        type: 'error',
+        message: res.error ?? 'មិនអាច Import ឯកសារចូល Supabase បានទេ។',
       });
       return;
     }
 
+    setSyncProgress({
+      stage: 'refreshing',
+      message: 'កំពុងធ្វើបច្ចុប្បន្នភាពទិន្នន័យ rac_models & product_serials...',
+      percent: 96,
+      processedRows: parsedPreview.totalRows,
+      totalRows: parsedPreview.totalRows,
+    });
+
+    await fetchAuthoritativeModelsAndSerials();
+
+    setIsImportingExcel(false);
+    setSyncProgress(null);
+    setParsedPreview(null);
+    setImportResult(res);
     setExcelAlert({
       type: 'success',
-      message: `Import ជោគជ័យ! បានបញ្ចូល ${res.importedModels ?? 0} ម៉ូដែល និង ${res.importedSerials ?? 0} លេខស៊េរីចូល Supabase រួចរាល់។`,
+      message: `Sync ជោគជ័យ! ម៉ូដែល rac_models៖ បន្ថែមថ្មី ${res.createdModels} / កែប្រែ ${res.updatedModels} • លេខស៊េរី product_serials៖ បន្ថែម ${res.insertedSerials} / កែប្រែ ${res.updatedSerials}${res.skippedCount > 0 ? ` (រំលង ${res.skippedCount})` : ''}។`,
     });
-    void onRefreshData();
+  };
+
+  const handleClearProductSerials = async () => {
+    setIsClearingSerials(true);
+    setExcelAlert(null);
+    const res = await clearProductSerialsInSupabase(authToken);
+    if (!res.success) {
+      setIsClearingSerials(false);
+      setExcelAlert({
+        type: 'error',
+        message: res.error ?? 'មិនអាចលុបទិន្នន័យ product_serials បានទេ។',
+      });
+      return;
+    }
+    setShowConfirmClearSerials(false);
+    setSelectedModelFilter('all');
+    await fetchAuthoritativeModelsAndSerials();
+    setIsClearingSerials(false);
+    setExcelAlert({
+      type: 'success',
+      message: 'បានលុបទិន្នន័យ product_serials ទាំងអស់ចេញពី Supabase រួចរាល់។',
+    });
   };
 
   // --- Handlers: Tab 3 ---
@@ -1100,10 +1338,10 @@ export default function AdminDashboard({
               </section>
             )}
 
-            {/* TAB 2: RAC MODELS, EXCEL BULK IMPORT & SERIALS */}
+            {/* TAB 2: RAC MODELS, EXCEL/CSV BULK IMPORT & PRODUCT SERIALS */}
             {activeTab === 'models' && (
               <div className="space-y-6">
-                {/* Excel Bulk Upload Card */}
+                {/* Excel / CSV Bulk Upload, Preview & Sync Card */}
                 <section className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-5 sm:p-6 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
@@ -1112,15 +1350,15 @@ export default function AdminDashboard({
                       </div>
                       <div>
                         <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                          Import បញ្ជី Product &amp; Serial Numbers ពី Excel
+                          Import បញ្ជី RAC Models &amp; Product Serials (.xlsx / .csv)
                         </h2>
                         <p className="text-xs text-slate-500">
-                          ១ ម៉ូដែល (<code className="font-mono">model_code</code>) អាចមាន Serial Number (<code className="font-mono">serial_number</code>) ច្រើនជួរ (.xlsx, .xls, .csv)
+                          ភ្ជាប់ទិន្នន័យ <code className="font-mono">product_serials</code> ទៅ <code className="font-mono">rac_models</code> តាមរយៈ <code className="font-mono">model_code</code> និង <code className="font-mono">model_id</code>
                         </p>
                       </div>
                     </div>
 
-                    <div>
+                    <div className="flex flex-wrap items-center gap-2">
                       <input
                         ref={excelFileInputRef}
                         type="file"
@@ -1131,56 +1369,461 @@ export default function AdminDashboard({
                       <button
                         type="button"
                         onClick={() => excelFileInputRef.current?.click()}
+                        onDoubleClick={() => scrollMainViewToTop()}
                         disabled={isImportingExcel}
-                        className="min-h-[42px] px-4 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60 shadow-xs"
+                        className="touch-manipulation min-h-[44px] px-4 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60 shadow-xs whitespace-nowrap"
                       >
-                        {isImportingExcel ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            <span>កំពុង Upload &amp; Import...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Upload className="w-4 h-4" />
-                            <span>Upload Excel (.xlsx / .csv)</span>
-                          </>
-                        )}
+                        <Upload className="w-4 h-4 shrink-0" />
+                        <span>
+                          {parsedPreview
+                            ? 'ជ្រើសរើសឯកសារផ្សេងទៀត'
+                            : 'ជ្រើសរើសឯកសារ (.xlsx / .csv)'}
+                        </span>
                       </button>
                     </div>
                   </div>
 
+                  {/* Parsed File Preview & Options */}
+                  {parsedPreview && (
+                    <div className="border-t border-slate-200 pt-4 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="text-slate-700 font-semibold">
+                          ឯកសារ៖{' '}
+                          <span className="font-mono text-[#2b5278]">
+                            {parsedPreview.fileName}
+                          </span>{' '}
+                          <span className="text-slate-400 font-normal">
+                            · Sheet: {parsedPreview.sheetName}
+                          </span>
+                        </div>
+                        <span className="text-[11px] font-mono tabular-nums text-slate-500">
+                          {parsedPreview.totalRows} rows parsed
+                        </span>
+                      </div>
+
+                      {/* Summary Stats Strip */}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5">
+                          <p className="text-[11px] text-slate-500">
+                            ម៉ូដែលក្នុងឯកសារ (Unique Codes)
+                          </p>
+                          <p className="text-base font-bold text-slate-900 font-mono tabular-nums">
+                            {parsedPreview.uniqueModelsToSync.length}
+                          </p>
+                          {parsedPreview.duplicateModelCodeCount > 0 && (
+                            <p className="text-[10px] text-slate-500 mt-0.5">
+                              ស្ទួន {parsedPreview.duplicateModelCodeCount} ជួរ (យកចុងក្រោយ)
+                            </p>
+                          )}
+                        </div>
+                        <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 px-3 py-2.5">
+                          <p className="text-[11px] text-emerald-800">
+                            កែប្រែម៉ូដែលមានស្រាប់ (Preserve ID)
+                          </p>
+                          <p className="text-base font-bold text-emerald-900 font-mono tabular-nums">
+                            {parsedPreview.existingModelsToUpdate.length}
+                          </p>
+                        </div>
+                        <div className="rounded-xl bg-[#e8eff5]/70 border border-[#b8c7d9] px-3 py-2.5">
+                          <p className="text-[11px] text-[#2b5278]">
+                            ម៉ូដែលថ្មី (New Models)
+                          </p>
+                          <p className="text-base font-bold text-[#2b5278] font-mono tabular-nums">
+                            {parsedPreview.newModelsToCreate.length}
+                          </p>
+                        </div>
+                        <div
+                          className={`rounded-xl border px-3 py-2.5 ${
+                            parsedPreview.unmatchedCount +
+                              parsedPreview.invalidCount >
+                            0
+                              ? 'bg-amber-50 border-amber-200'
+                              : 'bg-slate-50 border-slate-200'
+                          }`}
+                        >
+                          <p className="text-[11px] text-slate-600">
+                            {parsedPreview.hasSerials
+                              ? 'Serials (Unique / Skip)'
+                              : 'ប្រភេទឯកសារ'}
+                          </p>
+                          <p className="text-base font-bold text-slate-900 font-mono tabular-nums">
+                            {parsedPreview.hasSerials
+                              ? `${parsedPreview.serialRows.length} / ${parsedPreview.unmatchedCount + parsedPreview.invalidCount}`
+                              : 'Models Only'}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Unmatched Models Warning */}
+                      {(parsedPreview.unmatchedModelRefs.length > 0 ||
+                        (!autoCreateMissingModels &&
+                          parsedPreview.newModelsToCreate.length > 0)) && (
+                        <div
+                          role="alert"
+                          className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900 flex items-start gap-2"
+                        >
+                          <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                          <div className="space-y-1">
+                            <p className="font-bold">
+                              រកឃើញម៉ូដែលមិនទាន់មានក្នុង rac_models:
+                            </p>
+                            <p className="font-mono text-[11px]">
+                              {[
+                                ...parsedPreview.unmatchedModelRefs,
+                                ...(!autoCreateMissingModels
+                                  ? parsedPreview.newModelsToCreate.map(
+                                      (m) => m.code
+                                    )
+                                  : []),
+                              ].join(', ')}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Sync Options */}
+                      <div className="space-y-2 rounded-xl bg-slate-50 border border-slate-200 p-3.5">
+                        <label className="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={autoCreateMissingModels}
+                            onChange={(e) =>
+                              setAutoCreateMissingModels(e.target.checked)
+                            }
+                            disabled={isImportingExcel}
+                            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#2b5278] focus:ring-[#2b5278]"
+                          />
+                          <span>
+                            <span className="font-semibold text-slate-900">
+                              បន្ថែមម៉ូដែលថ្មី និងកែប្រែម៉ូដែលមានស្រាប់ក្នុង{' '}
+                              <code className="font-mono">rac_models</code> (upsert on code)
+                            </span>{' '}
+                            <span className="text-slate-500">
+                              (រក្សា <code className="font-mono">id</code> ដើម មិនឱ្យស្ទួន)
+                            </span>
+                          </span>
+                        </label>
+
+                        {parsedPreview.hasSerials && (
+                          <label className="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={clearBeforeImport}
+                              onChange={(e) =>
+                                setClearBeforeImport(e.target.checked)
+                              }
+                              disabled={isImportingExcel}
+                              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+                            />
+                            <span>
+                              <span className="font-semibold text-slate-900">
+                                លុបទិន្នន័យ{' '}
+                                <code className="font-mono">product_serials</code>{' '}
+                                ចាស់ទាំងអស់មុន Import
+                              </span>{' '}
+                              <span className="text-slate-500">
+                                (ជំនួសបញ្ជី Serial ទាំងស្រុង — រក្សាទុក{' '}
+                                <code className="font-mono">rac_models</code>)
+                              </span>
+                            </span>
+                          </label>
+                        )}
+                      </div>
+
+                      {/* Deduplicated RAC Models Preview Table */}
+                      {parsedPreview.uniqueModelsToSync.length > 0 && (
+                        <div className="rounded-xl border border-slate-200 overflow-hidden">
+                          <div className="bg-slate-50 border-b border-slate-200 px-3 py-1.5 text-[11px] font-bold text-slate-700">
+                            RAC Models Upsert Preview ({parsedPreview.uniqueModelsToSync.length} unique codes)
+                          </div>
+                          <div className="max-h-56 overflow-auto">
+                            <table className="w-full text-left border-collapse text-xs">
+                              <thead className="bg-slate-100 text-slate-700 sticky top-0 z-10">
+                                <tr className="border-b border-slate-200">
+                                  <th className="py-2 px-3 font-semibold">Code</th>
+                                  <th className="py-2 px-3 font-semibold">Name</th>
+                                  <th className="py-2 px-3 font-semibold hidden md:table-cell">
+                                    Display Name
+                                  </th>
+                                  <th className="py-2 px-3 font-semibold hidden sm:table-cell">
+                                    Series
+                                  </th>
+                                  <th className="py-2 px-3 font-semibold">
+                                    Base / Bonus
+                                  </th>
+                                  <th className="py-2 px-3 font-semibold">
+                                    Upsert Action
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100 bg-white">
+                                {parsedPreview.uniqueModelsToSync
+                                  .slice(0, 50)
+                                  .map((m) => (
+                                    <tr key={m.code} className="hover:bg-slate-50/80">
+                                      <td className="py-2 px-3 font-mono font-semibold text-[#2b5278]">
+                                        {m.code}
+                                      </td>
+                                      <td className="py-2 px-3 text-slate-900 truncate max-w-[160px]">
+                                        {m.name}
+                                      </td>
+                                      <td className="py-2 px-3 text-slate-600 hidden md:table-cell truncate max-w-[140px]">
+                                        {m.displayName || '—'}
+                                      </td>
+                                      <td className="py-2 px-3 text-slate-600 hidden sm:table-cell">
+                                        {m.series || '—'}
+                                      </td>
+                                      <td className="py-2 px-3 font-mono tabular-nums text-slate-800">
+                                        {m.basePoints} / +{m.bonusPoints}
+                                      </td>
+                                      <td className="py-2 px-3">
+                                        {m.isExistingModel ? (
+                                          <span className="text-emerald-700 font-semibold">
+                                            Update (Preserve ID)
+                                          </span>
+                                        ) : autoCreateMissingModels ? (
+                                          <span className="text-[#2b5278] font-semibold">
+                                            Insert New
+                                          </span>
+                                        ) : (
+                                          <span className="text-amber-700 font-semibold">
+                                            Skip (New Model)
+                                          </span>
+                                        )}
+                                      </td>
+                                    </tr>
+                                  ))}
+                              </tbody>
+                            </table>
+                          </div>
+                          {parsedPreview.uniqueModelsToSync.length > 50 && (
+                            <div className="bg-slate-50 border-t border-slate-200 px-3 py-1.5 text-[11px] text-slate-500 font-mono tabular-nums">
+                              Showing first 50 of{' '}
+                              {parsedPreview.uniqueModelsToSync.length} unique models
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Parsed Serial Rows Preview Table (first 50 rows, when serials present) */}
+                      {parsedPreview.rows.length > 0 && (
+                        <div className="rounded-xl border border-slate-200 overflow-hidden">
+                          <div className="bg-slate-50 border-b border-slate-200 px-3 py-1.5 text-[11px] font-bold text-slate-700">
+                            Product Serials Preview ({parsedPreview.serialRows.length} unique serials)
+                          </div>
+                          <div className="max-h-56 overflow-auto">
+                            <table className="w-full text-left border-collapse text-xs">
+                              <thead className="bg-slate-100 text-slate-700 sticky top-0 z-10">
+                                <tr className="border-b border-slate-200">
+                                  <th className="py-2 px-3 font-semibold">#</th>
+                                  <th className="py-2 px-3 font-semibold">
+                                    Serial Number
+                                  </th>
+                                  <th className="py-2 px-3 font-semibold">
+                                    Model Code
+                                  </th>
+                                  <th className="py-2 px-3 font-semibold hidden sm:table-cell">
+                                    Model Name
+                                  </th>
+                                  <th className="py-2 px-3 font-semibold">
+                                    Mapping Status
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100 bg-white">
+                                {parsedPreview.rows.slice(0, 50).map((row) => (
+                                  <tr
+                                    key={`${row.rowNumber}-${row.serialNumber}`}
+                                    className="hover:bg-slate-50/80"
+                                  >
+                                    <td className="py-2 px-3 font-mono tabular-nums text-slate-500">
+                                      {row.rowNumber}
+                                    </td>
+                                    <td className="py-2 px-3 font-mono font-semibold text-slate-900">
+                                      {row.serialNumber}
+                                    </td>
+                                    <td className="py-2 px-3 font-mono text-[#2b5278]">
+                                      {row.modelCode}
+                                    </td>
+                                    <td className="py-2 px-3 text-slate-600 hidden sm:table-cell truncate max-w-[180px]">
+                                      {row.modelName}
+                                    </td>
+                                    <td className="py-2 px-3">
+                                      {row.matchStatus === 'matched_existing' ? (
+                                        <span className="text-emerald-700 font-semibold">
+                                          Matched
+                                        </span>
+                                      ) : row.matchStatus === 'new_model' ? (
+                                        <span
+                                          className={
+                                            autoCreateMissingModels
+                                              ? 'text-[#2b5278] font-semibold'
+                                              : 'text-amber-700 font-semibold'
+                                          }
+                                        >
+                                          {autoCreateMissingModels
+                                            ? 'New Model (Auto-create)'
+                                            : 'Unmatched (Will skip)'}
+                                        </span>
+                                      ) : (
+                                        <span className="text-rose-700 font-semibold">
+                                          {row.reason ?? row.matchStatus}
+                                        </span>
+                                      )}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                          {parsedPreview.rows.length > 50 && (
+                            <div className="bg-slate-50 border-t border-slate-200 px-3 py-1.5 text-[11px] text-slate-500 font-mono tabular-nums">
+                              Showing first 50 of {parsedPreview.rows.length} rows
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Progress Bar */}
+                      {isImportingExcel && syncProgress && (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-semibold text-[#2b5278] inline-flex items-center gap-1.5">
+                              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                              <span>{syncProgress.message}</span>
+                            </span>
+                            <span className="font-mono tabular-nums text-slate-600">
+                              {syncProgress.percent}% ({syncProgress.processedRows}/
+                              {syncProgress.totalRows})
+                            </span>
+                          </div>
+                          <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden">
+                            <div
+                              className="h-full bg-[#2b5278] transition-all duration-200"
+                              style={{ width: `${syncProgress.percent}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Confirm / Cancel Buttons */}
+                      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setParsedPreview(null);
+                            setSyncProgress(null);
+                          }}
+                          onDoubleClick={() => scrollMainViewToTop()}
+                          disabled={isImportingExcel}
+                          className="touch-manipulation min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors disabled:opacity-50"
+                        >
+                          បោះបង់ (Cancel)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleConfirmExcelImport()}
+                          onDoubleClick={() => scrollMainViewToTop()}
+                          disabled={isImportingExcel}
+                          className="touch-manipulation min-h-[44px] px-4 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60 shadow-xs"
+                        >
+                          {isImportingExcel ? (
+                            <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                          ) : (
+                            <Database className="w-4 h-4 shrink-0" />
+                          )}
+                          <span>
+                            {isImportingExcel
+                              ? 'កំពុង Sync...'
+                              : 'បញ្ជូន & Import ចូល Supabase'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {excelAlert && (
                     <div
                       role="alert"
-                      className={`rounded-xl px-3.5 py-2.5 text-xs font-medium border ${
+                      className={`rounded-xl px-3.5 py-3 text-xs font-medium border space-y-2 ${
                         excelAlert.type === 'success'
-                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                           : 'bg-rose-50 border-rose-200 text-rose-800'
                       }`}
                     >
-                      {excelAlert.message}
+                      <div className="flex items-start gap-2">
+                        {excelAlert.type === 'success' ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        ) : (
+                          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                        )}
+                        <span>{excelAlert.message}</span>
+                      </div>
+
+                      {importResult && importResult.errors.length > 0 && (
+                        <div className="pt-1 border-t border-current/15 space-y-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setShowImportErrors((prev) => !prev)
+                            }
+                            onDoubleClick={() => scrollMainViewToTop()}
+                            className="touch-manipulation min-h-[36px] text-[11px] font-bold underline"
+                          >
+                            {showImportErrors
+                              ? 'លាក់ព័ត៌មានលម្អិត'
+                              : `មើលបញ្ជីជួរដែលរំលង / បញ្ហា (${importResult.errors.length})`}
+                          </button>
+                          {showImportErrors && (
+                            <ul className="max-h-40 overflow-auto space-y-1 text-[11px] font-mono">
+                              {importResult.errors.slice(0, 100).map((err, i) => (
+                                <li key={`${i}-${err}`}>{err}</li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </section>
 
-                {/* Add / Edit RAC Model Form */}
+                {/* Add / Edit RAC Model Form & Connected List */}
                 <section className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-5 sm:p-6 space-y-4">
-                  <div className="flex items-center justify-between gap-2 border-b border-[#e2e8f0] pb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e2e8f0] pb-3">
                     <h3 className="text-sm font-bold text-slate-900">
                       {editingModelId
                         ? 'កែប្រែម៉ូដែលម៉ាស៊ីនត្រជាក់'
-                        : 'បន្ថែមម៉ូដែលម៉ាស៊ីនត្រជាក់ថ្មី (RAC Model)'}
+                        : `បន្ថែម / គ្រប់គ្រងម៉ូដែលម៉ាស៊ីនត្រជាក់ (${displayedRacModels.length})`}
                     </h3>
-                    {editingModelId && (
+                    <div className="flex items-center gap-2">
+                      {editingModelId && (
+                        <button
+                          type="button"
+                          onClick={resetModelForm}
+                          onDoubleClick={() => scrollMainViewToTop()}
+                          className="touch-manipulation min-h-[36px] px-2.5 py-1 rounded-lg text-xs text-slate-500 hover:text-slate-900 inline-flex items-center gap-1"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          <span>បោះបង់</span>
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={resetModelForm}
-                        className="text-xs text-slate-500 hover:text-slate-900 inline-flex items-center gap-1"
+                        onClick={() =>
+                          void fetchAuthoritativeModelsAndSerials()
+                        }
+                        onDoubleClick={() => scrollMainViewToTop()}
+                        disabled={isRefreshingModels}
+                        className="touch-manipulation min-h-[36px] px-3 py-1 rounded-lg border border-[#d5e0ec] hover:bg-[#e8eff5] text-[#2b5278] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-60"
                       >
-                        <X className="w-3.5 h-3.5" />
-                        <span>បោះបង់</span>
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 ${
+                            isRefreshingModels ? 'animate-spin' : ''
+                          }`}
+                        />
+                        <span>Refresh</span>
                       </button>
-                    )}
+                    </div>
                   </div>
 
                   <form onSubmit={handleSaveModel} className="space-y-4">
@@ -1193,12 +1836,12 @@ export default function AdminDashboard({
                           type="text"
                           value={modelCode}
                           onChange={(e) => setModelCode(e.target.value)}
-                          placeholder="S3-Q12JA3AA"
+                          placeholder="IEQ13E / HS-12IPX3"
                           required
-                          className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
                         />
                       </div>
-                      <div className="space-y-1 sm:col-span-2">
+                      <div className="space-y-1">
                         <label className="block text-xs font-semibold text-slate-700">
                           Product / Model Name *
                         </label>
@@ -1208,7 +1851,19 @@ export default function AdminDashboard({
                           onChange={(e) => setModelName(e.target.value)}
                           placeholder="LG DualCool Inverter 1.5HP"
                           required
-                          className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs text-slate-900"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs text-slate-900"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Display Name (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={modelDisplayName}
+                          onChange={(e) => setModelDisplayName(e.target.value)}
+                          placeholder="ឈ្មោះបង្ហាញក្នុង App"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs text-slate-900"
                         />
                       </div>
                     </div>
@@ -1222,7 +1877,7 @@ export default function AdminDashboard({
                           type="text"
                           value={modelSeries}
                           onChange={(e) => setModelSeries(e.target.value)}
-                          className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs text-slate-900"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs text-slate-900"
                         />
                       </div>
                       <div className="space-y-1">
@@ -1233,7 +1888,7 @@ export default function AdminDashboard({
                           type="text"
                           value={modelCapacity}
                           onChange={(e) => setModelCapacity(e.target.value)}
-                          className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs text-slate-900"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs text-slate-900"
                         />
                       </div>
                       <div className="space-y-1">
@@ -1244,7 +1899,7 @@ export default function AdminDashboard({
                           type="number"
                           value={modelBasePts}
                           onChange={(e) => setModelBasePts(e.target.value)}
-                          className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs font-mono tabular-nums text-slate-900"
                         />
                       </div>
                       <div className="space-y-1">
@@ -1255,12 +1910,12 @@ export default function AdminDashboard({
                           type="number"
                           value={modelBonusPts}
                           onChange={(e) => setModelBonusPts(e.target.value)}
-                          className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs font-mono tabular-nums text-slate-900"
                         />
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-3 pt-1">
+                    <div className="flex flex-wrap items-end justify-between gap-3 pt-1">
                       <div className="w-44 space-y-1">
                         <label className="block text-xs font-semibold text-slate-700">
                           Serial Prefix
@@ -1269,61 +1924,271 @@ export default function AdminDashboard({
                           type="text"
                           value={modelPrefix}
                           onChange={(e) => setModelPrefix(e.target.value)}
-                          className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
                         />
                       </div>
 
                       <button
                         type="submit"
                         disabled={isSavingModel}
-                        className="min-h-[42px] px-4 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60"
+                        onDoubleClick={() => scrollMainViewToTop()}
+                        className="touch-manipulation min-h-[44px] px-4 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60"
                       >
                         {isSavingModel ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
                         ) : (
                           <Plus className="w-4 h-4" />
                         )}
-                        <span>{editingModelId ? 'រក្សាទុកការកែប្រែ' : 'បន្ថែមម៉ូដែល'}</span>
+                        <span>
+                          {editingModelId ? 'រក្សាទុកការកែប្រែ' : 'បន្ថែមម៉ូដែល'}
+                        </span>
                       </button>
                     </div>
                   </form>
 
-                  {/* Models List */}
+                  {/* Models List with Linked product_serials Count */}
                   <div className="divide-y divide-[#e2e8f0] border-t border-[#e2e8f0] pt-3">
-                    {state.racModels.map((m) => (
-                      <div
-                        key={m.id}
-                        className="py-3 flex items-center justify-between gap-3"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-slate-900 font-mono truncate">
-                            {m.code} · <span className="font-sans">{m.name}</span>
-                          </p>
-                          <p className="text-[11px] text-slate-500 font-mono mt-0.5">
-                            {m.series} ({m.capacity}) • +{m.basePoints + m.bonusPoints} Pts
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => handleEditModel(m)}
-                            className="p-2 rounded-lg border border-[#d5e0ec] hover:bg-[#e8eff5] text-[#2b5278]"
-                            title="Edit model"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void onDeleteRacModel(m.id)}
-                            className="p-2 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600"
-                            title="Delete model"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                    {displayedRacModels.length === 0 ? (
+                      <div className="py-6 text-center text-xs text-slate-500">
+                        មិនទាន់មានម៉ូដែលនៅក្នុង <code className="font-mono">rac_models</code> ទេ — សូមបន្ថែមខាងលើ ឬ Import ពី Excel / CSV។
                       </div>
-                    ))}
+                    ) : (
+                      displayedRacModels.map((m) => {
+                        const computedSerialCount =
+                          m.serialCount ??
+                          (modelSerialCounts.byId.get(m.id) ?? 0) +
+                            (modelSerialCounts.byCode.get(
+                              m.code.trim().toUpperCase()
+                            ) ?? 0);
+
+                        return (
+                          <div
+                            key={m.id}
+                            className="py-3 flex flex-wrap items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-bold text-slate-900 font-mono truncate">
+                                {m.code} ·{' '}
+                                <span className="font-sans">
+                                  {m.displayName || m.name}
+                                </span>
+                              </p>
+                              <p className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
+                                {m.series} ({m.capacity}) • Base {m.basePoints} + Bonus {m.bonusPoints} Pts • Prefix:{' '}
+                                {m.serialPrefix}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSelectedModelFilter((prev) =>
+                                    prev === m.id || prev === m.code
+                                      ? 'all'
+                                      : m.code
+                                  )
+                                }
+                                onDoubleClick={() => scrollMainViewToTop()}
+                                className={`touch-manipulation min-h-[36px] px-2.5 py-1 rounded-lg border text-[11px] font-mono tabular-nums font-semibold inline-flex items-center gap-1 transition-colors ${
+                                  selectedModelFilter === m.id ||
+                                  selectedModelFilter === m.code
+                                    ? 'bg-[#2b5278] border-[#2b5278] text-white'
+                                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-[#e8eff5]'
+                                }`}
+                                title="Filter product_serials by this model"
+                              >
+                                <Link2 className="w-3 h-3 shrink-0" />
+                                <span>{computedSerialCount} Serials</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleEditModel(m)}
+                                onDoubleClick={() => scrollMainViewToTop()}
+                                className="touch-manipulation min-h-[36px] min-w-[36px] p-2 rounded-lg border border-[#d5e0ec] hover:bg-[#e8eff5] text-[#2b5278] inline-flex items-center justify-center"
+                                title="Edit model"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteModel(m.id)}
+                                onDoubleClick={() => scrollMainViewToTop()}
+                                className="touch-manipulation min-h-[36px] min-w-[36px] p-2 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 inline-flex items-center justify-center"
+                                title="Delete model"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
                   </div>
+                </section>
+
+                {/* Product Serials Inventory (`product_serials` linked to `rac_models`) */}
+                <section className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-5 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900">
+                        បញ្ជីលេខស៊េរីក្នុងប្រព័ន្ធ (Product Serials:{' '}
+                        <span className="font-mono tabular-nums">
+                          {filteredProductSerials.length}
+                        </span>
+                        )
+                      </h3>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        ទិន្នន័យ <code className="font-mono">product_serials</code> ដែលបានភ្ជាប់ទៅ <code className="font-mono">rac_models</code>
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {displayedProductSerials.length > 0 &&
+                        (!showConfirmClearSerials ? (
+                          <button
+                            type="button"
+                            onClick={() => setShowConfirmClearSerials(true)}
+                            onDoubleClick={() => scrollMainViewToTop()}
+                            className="touch-manipulation min-h-[40px] px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>លុប Serial ទាំងអស់</span>
+                          </button>
+                        ) : (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => void handleClearProductSerials()}
+                              onDoubleClick={() => scrollMainViewToTop()}
+                              disabled={isClearingSerials}
+                              className="touch-manipulation min-h-[40px] px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60"
+                            >
+                              {isClearingSerials ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="w-3.5 h-3.5" />
+                              )}
+                              <span>បញ្ជាក់ការលុប</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setShowConfirmClearSerials(false)}
+                              onDoubleClick={() => scrollMainViewToTop()}
+                              disabled={isClearingSerials}
+                              className="touch-manipulation min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+                            >
+                              បោះបង់
+                            </button>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+
+                  {/* Filter Controls */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={inventoryQuery}
+                        onChange={(e) => setInventoryQuery(e.target.value)}
+                        placeholder="ស្វែងរក Serial ឬ Model Code..."
+                        className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none pl-8 pr-3 py-1.5 text-xs text-slate-900"
+                      />
+                    </div>
+                    <select
+                      value={selectedModelFilter}
+                      onChange={(e) => setSelectedModelFilter(e.target.value)}
+                      className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-1.5 text-xs text-slate-900"
+                    >
+                      <option value="all">
+                        ម៉ូដែលទាំងអស់ (All Models — {displayedProductSerials.length})
+                      </option>
+                      {displayedRacModels.map((m) => (
+                        <option key={m.id} value={m.code}>
+                          {m.code} — {m.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {filteredProductSerials.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-slate-200 py-8 px-4 text-center space-y-2">
+                      <p className="text-xs font-semibold text-slate-700">
+                        មិនទាន់មានទិន្នន័យនៅក្នុង <code className="font-mono">product_serials</code> ទេ
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        សូម Upload ឯកសារ Excel (.xlsx) ឬ CSV ខាងលើ ដើម្បីបញ្ចូល Serial Numbers និងភ្ជាប់ទៅ rac_models។
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-slate-200 overflow-hidden">
+                      <div className="max-h-80 overflow-auto">
+                        <table className="w-full text-left border-collapse text-xs">
+                          <thead className="bg-slate-100 text-slate-700 sticky top-0 z-10">
+                            <tr className="border-b border-slate-200">
+                              <th className="py-2 px-3 font-semibold">
+                                Serial Number
+                              </th>
+                              <th className="py-2 px-3 font-semibold">
+                                Model Code
+                              </th>
+                              <th className="py-2 px-3 font-semibold hidden sm:table-cell">
+                                Model Name
+                              </th>
+                              <th className="py-2 px-3 font-semibold">
+                                Relation
+                              </th>
+                              <th className="py-2 px-3 font-semibold">
+                                Status
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 bg-white">
+                            {filteredProductSerials.slice(0, 200).map((ps) => {
+                              const isLinked =
+                                Boolean(ps.modelId) ||
+                                racModelCodeSet.has(
+                                  ps.modelCode.trim().toUpperCase()
+                                );
+                              return (
+                                <tr key={ps.id} className="hover:bg-slate-50/80">
+                                  <td className="py-2 px-3 font-mono font-semibold text-slate-900">
+                                    {ps.serialNumber}
+                                  </td>
+                                  <td className="py-2 px-3 font-mono text-[#2b5278]">
+                                    {ps.modelCode || '—'}
+                                  </td>
+                                  <td className="py-2 px-3 text-slate-600 hidden sm:table-cell truncate max-w-[200px]">
+                                    {ps.modelName || '—'}
+                                  </td>
+                                  <td className="py-2 px-3">
+                                    {isLinked ? (
+                                      <span className="text-emerald-700 font-semibold">
+                                        Linked
+                                      </span>
+                                    ) : (
+                                      <span className="text-amber-700 font-semibold">
+                                        Unlinked
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="py-2 px-3 text-slate-600 capitalize">
+                                    {ps.status || 'available'}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                      {filteredProductSerials.length > 200 && (
+                        <div className="bg-slate-50 border-t border-slate-200 px-3 py-1.5 text-[11px] text-slate-500 font-mono tabular-nums">
+                          Showing 200 of {filteredProductSerials.length} serials
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </section>
 
                 {/* Claimed Serial Numbers / Installations Audit */}
@@ -1371,7 +2236,8 @@ export default function AdminDashboard({
                                     'successed'
                                   )
                                 }
-                                className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                                onDoubleClick={() => scrollMainViewToTop()}
+                                className="touch-manipulation min-h-[36px] px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
                               >
                                 Approve
                               </button>
@@ -1385,7 +2251,8 @@ export default function AdminDashboard({
                                   'rejected'
                                 )
                               }
-                              className="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                              onDoubleClick={() => scrollMainViewToTop()}
+                              className="touch-manipulation min-h-[36px] px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
                             >
                               Reject
                             </button>

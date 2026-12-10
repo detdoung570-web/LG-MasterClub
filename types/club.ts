@@ -83,12 +83,24 @@ export interface RacModel {
   id: string;
   code: string;
   name: string;
+  displayName?: string;
   series: string;
   capacity: string;
   basePoints: number;
   bonusPoints: number;
   serialPrefix: string;
   isDoublePromo: boolean;
+  serialCount?: number;
+}
+
+export interface ProductSerialRecord {
+  id: string;
+  serialNumber: string;
+  modelId?: string;
+  modelCode: string;
+  modelName?: string;
+  status?: string;
+  createdAt?: string;
 }
 
 export type InstallationStatus = 'pending' | 'successed' | 'verified' | 'rejected';
@@ -164,6 +176,7 @@ export interface TrainingVideo {
 export interface ClubState {
   promoBanner: PromoBannerConfig;
   racModels: RacModel[];
+  productSerials: ProductSerialRecord[];
   installations: InstallationRecord[];
   rewards: RewardItem[];
   redemptions: RedemptionRecord[];

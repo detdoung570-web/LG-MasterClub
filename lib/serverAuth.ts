@@ -64,7 +64,7 @@ export function getSupabaseServerConfig(): {
   return { url, key, isConfigured };
 }
 
-function createServerSupabaseClient(): SupabaseClient | null {
+export function createServerSupabaseClient(): SupabaseClient | null {
   const { url, key, isConfigured } = getSupabaseServerConfig();
   if (!isConfigured) return null;
   return createClient(url, key, {
