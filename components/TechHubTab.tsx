@@ -108,7 +108,7 @@ export default function TechHubTab({
                       {youtubeEmbed ? (
                         <div className="relative w-full aspect-video">
                           <iframe
-                            src={youtubeEmbed.embedUrl}
+                            src={`${youtubeEmbed.embedUrl}?autoplay=1&rel=0`}
                             title={video.titleKm}
                             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                             allowFullScreen
@@ -119,7 +119,7 @@ export default function TechHubTab({
                       ) : parsedSource.kind === 'vimeo' ? (
                         <div className="relative w-full aspect-video">
                           <iframe
-                            src={parsedSource.embedUrl}
+                            src={`${parsedSource.embedUrl}?autoplay=1`}
                             title={video.titleKm}
                             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                             allowFullScreen
@@ -132,6 +132,7 @@ export default function TechHubTab({
                           key={parsedSource.srcUrl}
                           src={parsedSource.srcUrl}
                           controls
+                          autoPlay
                           playsInline
                           preload="metadata"
                           className="w-full aspect-video bg-black"
@@ -221,8 +222,6 @@ export default function TechHubTab({
                             <Clock className="w-3 h-3 text-[#2b5278]" />
                             <span>{video.durationLabel}</span>
                           </span>
-                          <span aria-hidden="true">•</span>
-                          <span>{video.categoryLabel}</span>
                         </div>
                       </div>
                     </div>
@@ -231,21 +230,6 @@ export default function TechHubTab({
                       <p className="text-xs text-slate-600 leading-relaxed">
                         {video.summaryKm}
                       </p>
-                    )}
-
-                    {!isOpen && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onHapticSelection();
-                          setPlayingVideoId(video.id);
-                        }}
-                        onDoubleClick={() => scrollMainViewToTop()}
-                        className="touch-manipulation w-full min-h-[40px] rounded-xl bg-[#e8eff5] hover:bg-[#dfe6ed] border border-[#b8c7d9] text-xs font-bold text-[#1e293b] flex items-center justify-center gap-1.5 shadow-2xs transition-all"
-                      >
-                        <Play className="w-3.5 h-3.5 fill-[#2b5278] text-[#2b5278]" />
-                        <span>ទស្សនាវីដេអូបង្រៀន (Watch Video)</span>
-                      </button>
                     )}
                   </div>
                 </article>

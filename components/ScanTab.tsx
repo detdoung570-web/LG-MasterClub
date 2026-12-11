@@ -1391,7 +1391,7 @@ export default function ScanTab({
         >
           <div className="flex items-center justify-between gap-2 border-b border-[#e2e8f0] pb-2.5">
             <h3 className="text-[15px] font-bold text-slate-900">
-              ប្រវត្តិសំណើផ្ទៀងផ្ទាត់ (Submissions)
+              ប្រវត្តិដំឡើង
             </h3>
             <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
               {installations.length} កំណត់ត្រា
