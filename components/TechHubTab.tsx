@@ -4,9 +4,6 @@ import { useState } from 'react';
 import Image from 'next/image';
 import {
   AlertCircle,
-  Check,
-  CheckCircle2,
-  ClipboardCheck,
   Clock,
   Film,
   Play,
@@ -49,15 +46,11 @@ export default function TechHubTab({
   isSyncing = false,
   onHapticSelection,
 }: TechHubTabProps) {
+  void checklistItems;
+  void checkedChecklistIds;
+  void onToggleChecklist;
+  void onResetChecklist;
   const [playingVideoId, setPlayingVideoId] = useState<string | null>(null);
-
-  const completedCount = checklistItems.filter((item) =>
-    checkedChecklistIds.includes(item.id)
-  ).length;
-  const totalCount = checklistItems.length;
-  const allCompleted = totalCount > 0 && completedCount === totalCount;
-  const checklistPercent =
-    totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
   return (
     <div className="space-y-5">

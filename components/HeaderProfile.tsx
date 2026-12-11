@@ -1,6 +1,6 @@
 'use client';
 
-import { Award, LogOut, RefreshCw, Send, ShieldCheck, Star, User } from 'lucide-react';
+import { Award, LogOut, RefreshCw, Star, User } from 'lucide-react';
 import { motion } from 'motion/react';
 import { formatPointsValue } from '@/lib/pointsUtils';
 import { scrollMainViewToTop } from '@/lib/scrollUtils';
@@ -22,11 +22,10 @@ export default function HeaderProfile({
   onLogout,
 }: HeaderProfileProps) {
   return (
-    <header className="sticky top-0 z-30 bg-white">
-      {/* Top Bar Branding Row */}
-      <div className="flex items-center justify-between px-4 py-2">
+    <header className="sticky top-0 z-30 bg-white border-b border-[#d5e0ec]/70">
+      {/* Top Bar Action Row */}
+      <div className="flex items-center justify-end px-4 pt-2 pb-1">
         <div className="flex items-center gap-2 shrink-0">
-
           {onRefresh && (
             <button
               type="button"
@@ -58,8 +57,8 @@ export default function HeaderProfile({
       </div>
 
       {/* Technician Identity & Points Balance Row */}
-      <div className="flex items-center justify-between gap-3 px-4 py-3 bg-white">
-        {/* Left: Avatar + Name + Role Badge + Tier Subtitle */}
+      <div className="flex items-center justify-between gap-3 px-4 py-2.5 bg-white">
+        {/* Left: Avatar + Name + Tier Subtitle */}
         <div className="flex items-center gap-3 min-w-0">
           <div className="relative shrink-0">
             <div className="w-11 h-11 rounded-full bg-[#ebf0f4] border border-[#8da4bc] flex items-center justify-center text-slate-900 shadow-2xs">
@@ -74,14 +73,9 @@ export default function HeaderProfile({
             </div>
           ) : (
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="text-[15px] font-bold text-slate-900 tracking-tight truncate">
-                  {profile.displayName}
-                </h1>
-                <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-white text-[#2b5278] border border-[#8da4bc] whitespace-nowrap shrink-0">
-                  {profile.roleBadgeKm}
-                </span>
-              </div>
+              <h1 className="text-[15px] font-bold text-slate-900 tracking-tight truncate">
+                {profile.displayName}
+              </h1>
               <div className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md bg-white border border-[#8da4bc] text-[11px] text-[#1e293b] font-semibold max-w-full">
                 <Award
                   className="w-3.5 h-3.5 text-[#2b5278] shrink-0"

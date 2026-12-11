@@ -6,14 +6,11 @@ import {
   AirVent,
   AlertCircle,
   Camera,
-  CameraOff,
   CheckCircle2,
   Clock,
-  FolderOpen,
   ImageUp,
   Loader2,
   Lock,
-  RefreshCw,
   ScanBarcode,
   Sparkles,
   UploadCloud,
@@ -262,12 +259,11 @@ export default function ScanTab({
   const html5QrRef = useRef<Html5Qrcode | null>(null);
   const photoScannerRef = useRef<Html5Qrcode | null>(null);
   const photoFileInputRef = useRef<HTMLInputElement | null>(null);
-  const referenceCameraInputRef = useRef<HTMLInputElement | null>(null);
-  const referenceGalleryInputRef = useRef<HTMLInputElement | null>(null);
+  const referencePhotoInputRef = useRef<HTMLInputElement | null>(null);
 
-  const serialInputRef = useRef<HTMLInputElement | null>(null);
   const step2ContainerRef = useRef<HTMLDivElement | null>(null);
   const step2PrimaryButtonRef = useRef<HTMLButtonElement | null>(null);
+  const lastAdvancedSerialRef = useRef<string>('');
   const isMountedRef = useRef<boolean>(true);
   const hasDecodedRef = useRef<boolean>(false);
   const ocrTimerRef = useRef<number | null>(null);
@@ -282,6 +278,7 @@ export default function ScanTab({
 
   const [remoteLookupMatch, setRemoteLookupMatch] = useState<{
     serial: string;
+    found: boolean;
     productSerial?: ProductSerialRecord;
     racModel?: RacModel;
   } | null>(null);
@@ -294,28 +291,42 @@ export default function ScanTab({
   }, [normalizedSerial, productSerials]);
 
   useEffect(() => {
-    if (!normalizedSerial || normalizedSerial.length < 6 || localMatchedSerial) {
+    if (!normalizedSerial || !isValidSerialFormat(normalizedSerial) || localMatchedSerial) {
+      return;
+    }
+    if (remoteLookupMatch?.serial === normalizedSerial) {
       return;
     }
     let cancelled = false;
-    const timer = window.setTimeout(() => {
-      void lookupProductSerialModelInSupabase(normalizedSerial).then((res) => {
+
+    void lookupProductSerialModelInSupabase(normalizedSerial)
+      .then((res) => {
         if (cancelled) return;
-        if (res && (res.productSerial || res.racModel)) {
-          setRemoteLookupMatch({
-            serial: normalizedSerial,
-            productSerial: res.productSerial,
-            racModel: res.racModel,
-          });
-        }
+        setRemoteLookupMatch({
+          serial: normalizedSerial,
+          found: Boolean(res?.productSerial),
+          productSerial: res?.productSerial,
+          racModel: res?.racModel,
+        });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setRemoteLookupMatch({
+          serial: normalizedSerial,
+          found: false,
+        });
       });
-    }, 180);
 
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
     };
-  }, [normalizedSerial, localMatchedSerial]);
+  }, [normalizedSerial, localMatchedSerial, remoteLookupMatch?.serial]);
+
+  const isCheckingRemote =
+    Boolean(normalizedSerial) &&
+    !localMatchedSerial &&
+    isValidSerialFormat(normalizedSerial) &&
+    remoteLookupMatch?.serial !== normalizedSerial;
 
   const matchedProductSerial =
     localMatchedSerial ??
@@ -347,32 +358,6 @@ export default function ScanTab({
       return remoteLookupMatch.racModel;
     }
 
-    if (racModels.length > 0) {
-      const sortedModels = [...racModels].sort(
-        (a, b) =>
-          b.serialPrefix.trim().length - a.serialPrefix.trim().length
-      );
-      const matched = sortedModels.find((model) => {
-        const prefix = model.serialPrefix.trim().toUpperCase();
-        const code = model.code.trim().toUpperCase();
-        const codeRoot = code.split('.')[0]?.trim().toUpperCase();
-
-        const matchesPrefix =
-          prefix.length >= 3 &&
-          (normalizedSerial.startsWith(prefix) ||
-            normalizedSerial.includes(prefix));
-        const matchesCode =
-          code.length >= 3 &&
-          (normalizedSerial.includes(code) ||
-            (Boolean(codeRoot) &&
-              codeRoot.length >= 3 &&
-              normalizedSerial.includes(codeRoot)));
-
-        return matchesPrefix || matchesCode;
-      });
-      if (matched) return matched;
-    }
-
     return undefined;
   }, [
     normalizedSerial,
@@ -380,11 +365,6 @@ export default function ScanTab({
     remoteLookupMatch,
     racModels,
   ]);
-
-  const totalPreviewPoints = resolvedModel
-    ? sumPointsValue(resolvedModel.basePoints, resolvedModel.bonusPoints)
-    : 0;
-  const formattedPreviewPoints = formatPointsValue(totalPreviewPoints);
 
   const isDuplicateSerial = useMemo(() => {
     if (!normalizedSerial) return false;
@@ -405,30 +385,60 @@ export default function ScanTab({
     [normalizedSerial]
   );
 
-  const isSerialValid = isFormatValid && !isDuplicateSerial;
+  const isSerialValid =
+    isFormatValid &&
+    Boolean(matchedProductSerial) &&
+    !isDuplicateSerial &&
+    !isCheckingRemote;
+
+  const totalPreviewPoints =
+    isSerialValid && resolvedModel
+      ? sumPointsValue(resolvedModel.basePoints, resolvedModel.bonusPoints)
+      : 0;
+  const formattedPreviewPoints = formatPointsValue(totalPreviewPoints);
 
   const serialInputStatus: {
-    kind: 'error' | 'warning' | 'success';
+    kind: 'error' | 'info' | 'success';
     message: string;
   } | null = useMemo(() => {
     const hasInput = serialNumber.trim().length > 0;
     if (!hasInput) {
       if (scanAttemptFailed) {
-        return { kind: 'error', message: 'ខុសលេខស៊េរី' };
+        return {
+          kind: 'error',
+          message: 'ខុសលេខស៊េរី — មិនអាចអានលេខស៊េរីបានទេ សូមស្កេនម្តងទៀត',
+        };
       }
       return null;
     }
 
-    if (isDuplicateSerial) {
+    if (!isFormatValid) {
       return {
-        kind: 'warning',
-        message:
-          'លេខស៊េរីនោះមាននៅក្នុងប្រព័ន្ធរួចហើយ (Serial already claimed / approved)',
+        kind: 'error',
+        message: 'ខុសលេខស៊េរី — ទម្រង់លេខស៊េរីមិនត្រឹមត្រូវទេ',
       };
     }
 
-    if (!isFormatValid) {
-      return { kind: 'error', message: 'ខុសលេខស៊េរី' };
+    if (isCheckingRemote) {
+      return {
+        kind: 'info',
+        message: `កំពុងផ្ទៀងផ្ទាត់លេខស៊េរី ${normalizedSerial}...`,
+      };
+    }
+
+    if (isDuplicateSerial) {
+      return {
+        kind: 'error',
+        message:
+          'លេខស៊េរីនេះមាននៅក្នុងប្រព័ន្ធរួចហើយ (Serial already claimed / approved)',
+      };
+    }
+
+    if (!matchedProductSerial) {
+      return {
+        kind: 'error',
+        message: `ខុសលេខស៊េរី — លេខស៊េរី ${normalizedSerial} មិនមានក្នុងបញ្ជីក្រុមហ៊ុនទេ`,
+      };
     }
 
     return {
@@ -438,8 +448,10 @@ export default function ScanTab({
   }, [
     serialNumber,
     scanAttemptFailed,
-    isDuplicateSerial,
     isFormatValid,
+    isCheckingRemote,
+    isDuplicateSerial,
+    matchedProductSerial,
     normalizedSerial,
   ]);
 
@@ -454,6 +466,15 @@ export default function ScanTab({
     }, 180);
   }, []);
 
+  useEffect(() => {
+    if (isSerialValid && normalizedSerial && lastAdvancedSerialRef.current !== normalizedSerial) {
+      lastAdvancedSerialRef.current = normalizedSerial;
+      advanceToStep2();
+    } else if (!normalizedSerial) {
+      lastAdvancedSerialRef.current = '';
+    }
+  }, [isSerialValid, normalizedSerial, advanceToStep2]);
+
   const clearReferencePhoto = useCallback(() => {
     setReferencePreviewUrl((prev) => {
       if (prev && prev.startsWith('blob:')) {
@@ -463,11 +484,8 @@ export default function ScanTab({
     });
     setReferenceFile(null);
     setReferencePhotoError(null);
-    if (referenceCameraInputRef.current) {
-      referenceCameraInputRef.current.value = '';
-    }
-    if (referenceGalleryInputRef.current) {
-      referenceGalleryInputRef.current.value = '';
+    if (referencePhotoInputRef.current) {
+      referencePhotoInputRef.current.value = '';
     }
   }, []);
 
@@ -531,24 +549,9 @@ export default function ScanTab({
       setScanAttemptFailed(false);
       setErrorMessage(null);
       setCameraError(null);
-
-      const matchedSerialRow = productSerials.find(
-        (ps) => ps.serialNumber.trim().toUpperCase() === parsedSerial
-      );
-      const isAlreadyClaimed =
-        Boolean(
-          matchedSerialRow &&
-            (matchedSerialRow.isClaimed ||
-              matchedSerialRow.status?.toLowerCase().trim() === 'claimed')
-        ) ||
-        existingSerials.some(
-          (s) => s.trim().toUpperCase() === parsedSerial
-        );
-      if (isValidSerialFormat(parsedSerial) && !isAlreadyClaimed) {
-        advanceToStep2();
-      }
+      clearReferencePhoto();
     },
-    [existingSerials, productSerials, advanceToStep2]
+    [clearReferencePhoto]
   );
 
   const getOcrWorker = useCallback(async () => {
@@ -676,7 +679,7 @@ export default function ScanTab({
       !navigator.mediaDevices?.getUserMedia
     ) {
       setCameraError(
-        'កម្មវិធីរុករកនេះមិនគាំទ្រការបើកកាមេរ៉ាផ្ទាល់ទេ — សូមប្រើ «ស្កេនពីរូបភាព» ឬ បញ្ចូលលេខស៊េរីដោយដៃ។'
+        'កម្មវិធីរុករកនេះមិនគាំទ្រការបើកកាមេរ៉ាផ្ទាល់ទេ — សូមប្រើ «ស្កេនពីរូបភាព (Scan Photo)»។'
       );
       return;
     }
@@ -799,11 +802,12 @@ export default function ScanTab({
         applyScannedValue(detected);
         onHapticImpact('light');
       } else {
+        setSerialNumber('');
+        clearReferencePhoto();
         setScanAttemptFailed(true);
         setCameraError(
-          'មិនអាចអាន Barcode/Serial ពីរូបភាពនេះបានទេ — សូមថតឱ្យច្បាស់ ឬ វាយបញ្ចូល Serial Number ដោយផ្ទាល់។'
+          'មិនអាចអាន Barcode/Serial ពីរូបភាពនេះបានទេ — សូមថតឱ្យច្បាស់ល្អ រួចស្កេនម្តងទៀត។'
         );
-        window.setTimeout(() => serialInputRef.current?.focus(), 100);
       }
     } finally {
       if (isMountedRef.current) setIsScanningPhoto(false);
@@ -860,14 +864,16 @@ export default function ScanTab({
     setReferencePhotoError(null);
 
     const trimmed = normalizedSerial;
-    if (!trimmed || !isFormatValid) {
-      setErrorMessage('ខុសលេខស៊េរី');
+    if (!trimmed || !isFormatValid || !matchedProductSerial) {
+      setErrorMessage(
+        'ខុសលេខស៊េរី — លេខស៊េរីនេះមិនត្រឹមត្រូវ ឬ មិនមានក្នុងបញ្ជីក្រុមហ៊ុនទេ'
+      );
       return;
     }
 
     if (isDuplicateSerial) {
       setErrorMessage(
-        'លេខស៊េរីនោះមាននៅក្នុងប្រព័ន្ធរួចហើយ (Serial already claimed / approved)'
+        'ខុសលេខស៊េរី — លេខស៊េរីនេះត្រូវបានស្កេន និងទាមទារពិន្ទុរួចហើយ (Serial already claimed)'
       );
       return;
     }
@@ -976,15 +982,7 @@ export default function ScanTab({
         className="hidden"
       />
       <input
-        ref={referenceCameraInputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        onChange={(e) => void handleReferencePhotoSelected(e)}
-        className="hidden"
-      />
-      <input
-        ref={referenceGalleryInputRef}
+        ref={referencePhotoInputRef}
         type="file"
         accept="image/*"
         onChange={(e) => void handleReferencePhotoSelected(e)}
@@ -1011,7 +1009,7 @@ export default function ScanTab({
                 isSerialValid ? 'bg-emerald-600 text-white' : 'bg-[#2b5278] text-white'
               }`}
             >
-              {isSerialValid ? '✓' : '1'}
+              {isSerialValid ? '✓' : '១'}
             </span>
             <div className="min-w-0">
               <p className="text-[11px] font-bold leading-tight truncate">
@@ -1038,7 +1036,7 @@ export default function ScanTab({
                     : 'bg-slate-300 text-slate-700'
               }`}
             >
-              {referenceFile && isSerialValid ? '✓' : '2'}
+              {referenceFile && isSerialValid ? '✓' : '២'}
             </span>
             <div className="min-w-0">
               <p className="text-[11px] font-bold leading-tight truncate">
@@ -1054,34 +1052,22 @@ export default function ScanTab({
         className="rounded-2xl bg-white border border-[#8da4bc]/50 shadow-sm p-4 space-y-3.5"
       >
         <div
-          onClick={() => {
-            if (!isCameraActive && !isStartingCamera) {
-              void handleOpenCameraScan();
-            }
-          }}
+          onClick={() => void handleOpenCameraScan()}
           onDoubleClick={() => scrollMainViewToTop()}
-          role={!isCameraActive ? 'button' : undefined}
-          tabIndex={!isCameraActive ? 0 : undefined}
+          role="button"
+          tabIndex={0}
           onKeyDown={(e) => {
-            if (
-              !isCameraActive &&
-              !isStartingCamera &&
-              (e.key === 'Enter' || e.key === ' ')
-            ) {
+            if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               void handleOpenCameraScan();
             }
           }}
           aria-label={
-            !isCameraActive
-              ? 'បើកកាមេរ៉ាស្កេន Barcode និង Serial Number'
-              : undefined
+            isCameraActive || isStartingCamera
+              ? 'ចុចដើម្បីបិទកាមេរ៉ាស្កេន (Tap to stop camera)'
+              : 'ចុចដើម្បីស្កេន Barcode / QR ឬ អក្សរ Serial ផ្ទាល់'
           }
-          className={`touch-manipulation relative h-52 rounded-xl bg-slate-900 border border-slate-800 overflow-hidden flex flex-col items-center justify-center text-center ${
-            !isCameraActive
-              ? 'cursor-pointer hover:border-[#38bdf8]/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]'
-              : ''
-          }`}
+          className="touch-manipulation relative h-52 rounded-xl bg-slate-900 border border-slate-800 overflow-hidden flex flex-col items-center justify-center text-center cursor-pointer hover:border-[#38bdf8]/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
         >
           <div
             id={READER_ELEMENT_ID}
@@ -1135,8 +1121,8 @@ export default function ScanTab({
             <div className="pointer-events-none z-20 absolute bottom-2.5 inset-x-4 flex justify-center">
               <span className="px-3 py-1 rounded-full bg-black/70 backdrop-blur-sm text-[11px] font-medium text-white border border-white/15">
                 {isOcrScanning
-                  ? 'កំពុងអានអក្សរ... (Reading text)'
-                  : 'តម្រង់កាមេរ៉ាលើ Barcode / QR / Serial'}
+                  ? 'កំពុងអានអក្សរ... (ចុចលើអេក្រង់ដើម្បីបិទ)'
+                  : 'តម្រង់លើ Barcode / QR / Serial (ចុចដើម្បីបិទ)'}
               </span>
             </div>
           )}
@@ -1152,163 +1138,84 @@ export default function ScanTab({
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => void handleOpenCameraScan()}
-            onDoubleClick={() => scrollMainViewToTop()}
-            disabled={isStartingCamera || isScanningPhoto}
-            className={`touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-60 ${
-              isCameraActive
-                ? 'bg-gradient-to-b from-[#dfe6ed] to-[#c3d1e0] border border-[#8da4bc] text-[#1e293b] hover:brightness-95'
-                : 'bg-gradient-to-r from-[#2b5278] via-[#325e87] to-[#386289] text-white shadow-md shadow-[#2b5278]/20 hover:brightness-105'
+        <button
+          type="button"
+          onClick={() => {
+            onHapticImpact('light');
+            photoFileInputRef.current?.click();
+          }}
+          onDoubleClick={() => scrollMainViewToTop()}
+          disabled={isScanningPhoto || isStartingCamera}
+          className="touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-xs active:scale-[0.98] transition-all disabled:opacity-50"
+        >
+          {isScanningPhoto ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              <span>កំពុងអានរូបភាព...</span>
+            </>
+          ) : (
+            <>
+              <ImageUp className="w-4 h-4 shrink-0" />
+              <span>ស្កេនពីរូបភាព</span>
+            </>
+          )}
+        </button>
+
+        {serialInputStatus && (
+          <div
+            role={serialInputStatus.kind === 'error' ? 'alert' : 'status'}
+            aria-live="polite"
+            className={`flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-xs font-semibold ${
+              serialInputStatus.kind === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : serialInputStatus.kind === 'info'
+                  ? 'bg-[#e8eff5] border-[#b8c7d9] text-[#1e293b]'
+                  : 'bg-rose-50 border-rose-200 text-rose-800'
             }`}
           >
-            {isCameraActive ? (
-              <>
-                <CameraOff className="w-4 h-4 text-[#2b5278] shrink-0" />
-                <span>បិទកាមេរ៉ាស្កេន (Stop Camera)</span>
-              </>
+            {serialInputStatus.kind === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+            ) : serialInputStatus.kind === 'info' ? (
+              <Loader2 className="w-4 h-4 text-[#2b5278] animate-spin shrink-0 mt-0.5" />
             ) : (
-              <>
-                <Camera className="w-4 h-4 shrink-0" />
-                <span>
-                  {isStartingCamera
-                    ? 'កំពុងបើកកាមេរ៉ា...'
-                    : 'ស្កេន Barcode / QR ផ្ទាល់'}
-                </span>
-              </>
+              <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
             )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              onHapticImpact('light');
-              photoFileInputRef.current?.click();
-            }}
-            onDoubleClick={() => scrollMainViewToTop()}
-            disabled={isScanningPhoto || isStartingCamera}
-            className="touch-manipulation w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#e8eff5] border border-[#8da4bc] text-[#1e293b] text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50"
-          >
-            {isScanningPhoto ? (
-              <>
-                <Loader2 className="w-4 h-4 text-[#2b5278] animate-spin shrink-0" />
-                <span>កំពុងអានរូបភាព...</span>
-              </>
-            ) : (
-              <>
-                <ImageUp className="w-4 h-4 text-[#2b5278] shrink-0" />
-                <span>ស្កេនពីរូបភាព (Scan Photo)</span>
-              </>
+            <div className="flex-1 min-w-0 space-y-0.5">
+              <p className="break-words">{serialInputStatus.message}</p>
+              {isSerialValid && resolvedModel && (
+                <p className="text-[11px] font-medium text-emerald-700 font-mono">
+                  {resolvedModel.code}
+                  {resolvedModel.displayName || resolvedModel.name
+                    ? ` · ${resolvedModel.displayName || resolvedModel.name}`
+                    : ''}{' '}
+                  · +{formattedPreviewPoints} Pts
+                </p>
+              )}
+            </div>
+            {serialNumber && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSerialNumber('');
+                  setScanAttemptFailed(false);
+                  setErrorMessage(null);
+                  clearReferencePhoto();
+                }}
+                onDoubleClick={() => scrollMainViewToTop()}
+                aria-label="Clear scanned serial"
+                className="touch-manipulation w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-black/5 transition-colors shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             )}
-          </button>
-        </div>
+          </div>
+        )}
       </section>
 
       <form
         onSubmit={handleSubmit}
         className="rounded-2xl bg-white border border-[#8da4bc]/50 shadow-sm p-4 space-y-4"
       >
-        <div className="space-y-3.5">
-          <div className="flex items-center justify-between gap-2 border-b border-[#e2e8f0] pb-2">
-            <p className="text-xs font-bold text-[#1e293b]">
-              ជំហានទី ១ - លេខស៊េរីម៉ាស៊ីនត្រជាក់
-            </p>
-            <span className="text-[11px] font-mono font-bold text-[#2b5278] tabular-nums shrink-0">
-              {resolvedModel ? `${resolvedModel.code} · ` : ''}+{formattedPreviewPoints} Pts
-            </span>
-          </div>
-
-          <div className="space-y-2">
-            <label
-              htmlFor="serial-number-input"
-              className="block text-xs font-semibold text-slate-700"
-            >
-              លេខស៊េរីម៉ាស៊ីនត្រជាក់ (Serial Number) *
-            </label>
-            <div className="relative flex items-center">
-              <input
-                ref={serialInputRef}
-                id="serial-number-input"
-                type="text"
-                value={serialNumber}
-                onChange={(e) => {
-                  const nextVal = e.target.value
-                    .toUpperCase()
-                    .replace(/^\s+/, '');
-                  setSerialNumber(nextVal);
-                  setScanAttemptFailed(false);
-                  setErrorMessage(null);
-                }}
-                onBlur={() => {
-                  if (serialNumber) {
-                    setSerialNumber(extractSerialNumber(serialNumber));
-                  }
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && isSerialValid) {
-                    e.preventDefault();
-                    advanceToStep2();
-                  }
-                }}
-                placeholder="HS485040CA / 408KTHK00141"
-                autoComplete="off"
-                spellCheck={false}
-                className={`w-full min-h-[48px] rounded-xl bg-slate-50 border pl-3.5 pr-11 py-2.5 text-sm font-mono uppercase tracking-wide text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-1 transition-colors ${
-                  serialInputStatus?.kind === 'error'
-                    ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500'
-                    : serialInputStatus?.kind === 'warning'
-                      ? 'border-amber-500 focus:border-amber-500 focus:ring-amber-500'
-                      : serialInputStatus?.kind === 'success'
-                        ? 'border-emerald-500 focus:border-emerald-500 focus:ring-emerald-500'
-                        : 'border-slate-300 focus:border-[#2b5278] focus:ring-[#2b5278]'
-                }`}
-              />
-              {serialNumber && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSerialNumber('');
-                    setScanAttemptFailed(false);
-                    setErrorMessage(null);
-                  }}
-                  onDoubleClick={() => scrollMainViewToTop()}
-                  aria-label="Clear serial number"
-                  className="touch-manipulation absolute right-1 min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-[#2b5278] transition-colors"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-
-            {serialInputStatus && (
-              <div
-                role={serialInputStatus.kind === 'success' ? 'status' : 'alert'}
-                aria-live="polite"
-                className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold ${
-                  serialInputStatus.kind === 'success'
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                    : serialInputStatus.kind === 'warning'
-                      ? 'bg-amber-50 border-amber-300 text-amber-900'
-                      : 'bg-rose-50 border-rose-200 text-rose-800'
-                }`}
-              >
-                {serialInputStatus.kind === 'success' ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                ) : serialInputStatus.kind === 'warning' ? (
-                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                ) : (
-                  <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                )}
-                <span className="font-mono break-all">
-                  {serialInputStatus.message}
-                </span>
-              </div>
-            )}
-          </div>
-        </div>
-
         <div
           ref={step2ContainerRef}
           aria-disabled={!isSerialValid}
@@ -1317,15 +1224,13 @@ export default function ScanTab({
               ? 'bg-emerald-50/40 border-emerald-300'
               : isSerialValid
                 ? 'bg-[#e8eff5] border-[#2b5278]'
-                : 'bg-slate-50 border-slate-200 opacity-85'
+                : 'bg-slate-50 border-slate-200'
           }`}
         >
-          <div className="flex items-start justify-between gap-2">
-            <div className="space-y-0.5">
-              <p className="text-xs font-bold text-[#1e293b]">
-                ជំហានទី ២ - រូបភាពយោង *
-              </p>
-            </div>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold text-[#1e293b]">
+              ជំហានទី ២ - រូបភាពយោង *
+            </p>
             {referencePreviewUrl && isSerialValid ? (
               <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 shrink-0">
                 <CheckCircle2 className="w-3.5 h-3.5" />
@@ -1343,124 +1248,96 @@ export default function ScanTab({
             )}
           </div>
 
-          {!isSerialValid ? (
-            <div className="rounded-lg bg-white/80 border border-dashed border-slate-300 px-3 py-3 text-center text-[11.5px] text-slate-500">
-              {isDuplicateSerial
-                ? 'លេខស៊េរីនោះមាននៅក្នុងប្រព័ន្ធរួចហើយ — សូមស្កេនលេខស៊េរីថ្មីដើម្បីដោះសោរជំហានទី ២'
-                : 'សូមស្កេន ឬ បញ្ចូលលេខស៊េរីត្រឹមត្រូវក្នុងជំហានទី ១ ជាមុនសិន ដើម្បីដោះសោរជំហានទី ២'}
-            </div>
-          ) : !referencePreviewUrl ? (
-            <div className="space-y-2">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
-                  ref={step2PrimaryButtonRef}
-                  type="button"
-                  disabled={isCompressingRefPhoto || isSubmitting}
-                  onClick={() => {
-                    onHapticImpact('medium');
-                    referenceCameraInputRef.current?.click();
-                  }}
-                  onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-2xs active:scale-[0.98] transition-all disabled:opacity-60"
-                >
-                  {isCompressingRefPhoto ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                      <span>កំពុងបង្រួមរូបភាព...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Camera className="w-4 h-4 shrink-0" />
-                      <span>ថតរូបភាពយោង (Take Photo)</span>
-                    </>
-                  )}
-                </button>
+          <div
+            onClick={() => {
+              if (!isSerialValid || isCompressingRefPhoto || isSubmitting) return;
+              if (referencePreviewUrl) {
+                setLightboxImageUrl(referencePreviewUrl);
+              } else {
+                onHapticImpact('medium');
+                referencePhotoInputRef.current?.click();
+              }
+            }}
+            className={`relative h-48 rounded-xl bg-slate-900 border border-slate-800 overflow-hidden flex flex-col items-center justify-center text-center transition-colors ${
+              isSerialValid ? 'cursor-pointer hover:border-[#38bdf8]/60' : 'opacity-80'
+            }`}
+          >
+            <span className="pointer-events-none z-20 absolute top-3 left-3 w-5 h-5 border-t-2 border-l-2 border-[#7dd3fc] rounded-tl-md" />
+            <span className="pointer-events-none z-20 absolute top-3 right-3 w-5 h-5 border-t-2 border-r-2 border-[#7dd3fc] rounded-tr-md" />
+            <span className="pointer-events-none z-20 absolute bottom-3 left-3 w-5 h-5 border-b-2 border-l-2 border-[#7dd3fc] rounded-bl-md" />
+            <span className="pointer-events-none z-20 absolute bottom-3 right-3 w-5 h-5 border-b-2 border-r-2 border-[#7dd3fc] rounded-br-md" />
 
-                <button
-                  type="button"
-                  disabled={isCompressingRefPhoto || isSubmitting}
-                  onClick={() => {
-                    onHapticImpact('light');
-                    referenceGalleryInputRef.current?.click();
-                  }}
-                  onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-[#2b5278] text-[#2b5278] text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-60"
-                >
-                  <FolderOpen className="w-4 h-4 shrink-0" />
-                  <span>ជ្រើសពី Gallery</span>
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="rounded-xl bg-white border border-[#b8c7d9] p-3 space-y-2.5">
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setLightboxImageUrl(referencePreviewUrl)}
-                  onDoubleClick={() => scrollMainViewToTop()}
-                  aria-label="Inspect reference photo"
-                  className="touch-manipulation group relative w-20 h-20 rounded-xl overflow-hidden border border-[#b8c7d9] shrink-0 bg-slate-100"
-                >
-                  <Image
-                    src={referencePreviewUrl}
-                    alt="Work site reference photo preview"
-                    fill
-                    sizes="80px"
-                    unoptimized
-                    referrerPolicy="no-referrer"
-                    className="object-cover"
-                  />
-                  <span className="absolute bottom-1 right-1 w-6 h-6 rounded-md bg-slate-900/75 text-white flex items-center justify-center">
-                    <ZoomIn className="w-3.5 h-3.5" />
-                  </span>
-                </button>
-
-                <div className="flex-1 min-w-0 space-y-1">
-                  <p className="text-xs font-bold text-slate-900 truncate">
-                    រូបភាពយោងទីតាំងការងារ (Reference Photo)
-                  </p>
-                  <p className="text-[11px] text-slate-500 tabular-nums">
-                    {referenceFile
-                      ? `${Math.max(1, Math.round(referenceFile.size / 1024))} KB · Compressed JPEG`
-                      : 'Ready'}
-                  </p>
-                  <p className="text-[10.5px] text-emerald-700 font-medium">
-                    ចុចលើរូបភាពដើម្បីពង្រីកមើល (Tap to preview)
-                  </p>
+            {!isSerialValid ? (
+              <div className="relative z-10 flex flex-col items-center px-5">
+                <div className="w-11 h-11 rounded-2xl bg-slate-800 border border-slate-700 text-slate-300 flex items-center justify-center">
+                  <Lock className="w-5 h-5" />
                 </div>
+                <p className="mt-3 text-xs font-medium text-slate-200 max-w-[260px] leading-relaxed">
+                  សូមស្កេនលេខស៊េរីត្រឹមត្រូវក្នុងជំហានទី ១ ជាមុនសិន ដើម្បីដោះសោជំហានទី ២
+                </p>
               </div>
+            ) : !referencePreviewUrl ? (
+              <div className="relative z-10 flex flex-col items-center px-5">
+                <div className="w-11 h-11 rounded-2xl bg-slate-800 border border-slate-700 text-[#7dd3fc] flex items-center justify-center">
+                  {isCompressingRefPhoto ? (
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                  ) : (
+                    <Camera className="w-5 h-5" />
+                  )}
+                </div>
+                <p className="mt-3 text-xs font-medium text-slate-200 max-w-[250px] leading-relaxed">
+                  {isCompressingRefPhoto
+                    ? 'កំពុងបង្រួមរូបភាព...'
+                    : 'ចុចប៊ូតុង «បញ្ចូលរូបភាព» ខាងក្រោមដើម្បីថត ឬ ជ្រើសរូបភាពយោង'}
+                </p>
+              </div>
+            ) : (
+              <>
+                <Image
+                  src={referencePreviewUrl}
+                  alt="Work site reference photo preview"
+                  fill
+                  sizes="(max-width: 448px) 100vw, 400px"
+                  unoptimized
+                  referrerPolicy="no-referrer"
+                  className="object-cover"
+                />
+                <span className="pointer-events-none z-20 absolute bottom-2.5 right-2.5 w-7 h-7 rounded-lg bg-slate-900/80 text-white flex items-center justify-center border border-white/15">
+                  <ZoomIn className="w-3.5 h-3.5" />
+                </span>
+              </>
+            )}
+          </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  ref={step2PrimaryButtonRef}
-                  type="button"
-                  disabled={isSubmitting || isCompressingRefPhoto}
-                  onClick={() => {
-                    onHapticImpact('light');
-                    referenceCameraInputRef.current?.click();
-                  }}
-                  onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation min-h-[44px] px-3 py-1.5 rounded-lg bg-[#e8eff5] hover:bg-[#dce6f0] border border-[#b8c7d9] text-[#1e293b] text-[11px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
-                >
-                  <RefreshCw className="w-3.5 h-3.5 text-[#2b5278]" />
-                  <span>ថតម្តងទៀត (Retake)</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={isSubmitting || isCompressingRefPhoto}
-                  onClick={() => {
-                    onHapticImpact('light');
-                    referenceGalleryInputRef.current?.click();
-                  }}
-                  onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation min-h-[44px] px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-[11px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
-                >
-                  <FolderOpen className="w-3.5 h-3.5 text-[#2b5278]" />
-                  <span>រើសរូបថ្មី (Gallery)</span>
-                </button>
-              </div>
-            </div>
+          {referencePreviewUrl && isSerialValid && (
+            <p className="text-center text-xs font-semibold text-emerald-700">
+              អ្នកបានថត ឬបញ្ចូលរូបភាពដោយជោគជ័យ
+            </p>
           )}
+
+          <button
+            ref={step2PrimaryButtonRef}
+            type="button"
+            disabled={!isSerialValid || isCompressingRefPhoto || isSubmitting}
+            onClick={() => {
+              onHapticImpact('medium');
+              referencePhotoInputRef.current?.click();
+            }}
+            onDoubleClick={() => scrollMainViewToTop()}
+            className="touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-2xs active:scale-[0.98] transition-all disabled:opacity-45 disabled:cursor-not-allowed"
+          >
+            {isCompressingRefPhoto ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                <span>កំពុងបង្រួមរូបភាព...</span>
+              </>
+            ) : (
+              <>
+                <Camera className="w-4 h-4 shrink-0" />
+                <span>បញ្ចូលរូបភាព</span>
+              </>
+            )}
+          </button>
 
           {referencePhotoError && (
             <div
@@ -1505,12 +1382,6 @@ export default function ScanTab({
             </>
           )}
         </button>
-
-        {!canSubmit && !isSubmitting && isSerialValid && !referenceFile && (
-          <p className="text-[11px] text-center text-amber-700 font-medium">
-            សូមថត ឬ ជ្រើសរើសរូបភាពយោងក្នុងជំហានទី ២ ជាមុនសិន ទើបអាចបញ្ជូនបាន
-          </p>
-        )}
       </form>
 
       {installations.length > 0 && (

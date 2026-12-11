@@ -1272,7 +1272,7 @@ export async function claimSerialNumber(
     };
   }
 
-  // Duplicate guard #2: check product_serials claimed flag/status if present
+  // Duplicate & company serial guard #2: verify serial exists in product_serials and is unclaimed
   const { data: psExistingRows, error: psCheckErr } = await supabase
     .from('product_serials')
     .select('*')
@@ -1285,10 +1285,18 @@ export async function claimSerialNumber(
       error: `[DB Read -> product_serials] Supabase error: ${psCheckErr.message}`,
     };
   }
-  if (psExistingRows && psExistingRows.length > 0) {
-    const psRow = psExistingRows[0] as DbRow;
-    const psStatus = strVal(psRow, 'status').toLowerCase().trim();
-    if (psRow.is_claimed === true || psStatus === 'claimed') {
+
+  let matchedPsRow: DbRow | null = null;
+  if (!psCheckErr) {
+    if (!psExistingRows || psExistingRows.length === 0) {
+      return {
+        success: false,
+        error: `ខុសលេខស៊េរី — លេខស៊េរី ${normalizedSerial} មិនមានក្នុងបញ្ជីក្រុមហ៊ុនទេ (Serial not found in product_serials).`,
+      };
+    }
+    matchedPsRow = psExistingRows[0] as DbRow;
+    const psStatus = strVal(matchedPsRow, 'status').toLowerCase().trim();
+    if (matchedPsRow.is_claimed === true || psStatus === 'claimed') {
       return {
         success: false,
         error: `លេខស៊េរី ${normalizedSerial} ត្រូវបានស្កេនរួចហើយ! (Serial already claimed in product_serials).`,
@@ -1305,24 +1313,61 @@ export async function claimSerialNumber(
     };
   }
 
+  // Resolve exact model points from matched rac_models record (base_points + bonus_points)
+  let authoritativeModel: RacModel | undefined;
+  if (matchedPsRow) {
+    const psModelId = strVal(matchedPsRow, 'model_id', 'rac_model_id') || undefined;
+    const psModelCode = strVal(matchedPsRow, 'model_code', 'code').trim().toUpperCase();
+    authoritativeModel = state.racModels.find(
+      (m) =>
+        (psModelId && m.id === psModelId) ||
+        (psModelCode && m.code.trim().toUpperCase() === psModelCode)
+    );
+    if (!authoritativeModel) {
+      const lookup = await lookupProductSerialModelInSupabase(normalizedSerial);
+      if (lookup?.racModel) {
+        authoritativeModel = lookup.racModel;
+      }
+    }
+  } else {
+    const codeUpper = payload.modelCode.trim().toUpperCase();
+    authoritativeModel = state.racModels.find(
+      (m) => m.code.trim().toUpperCase() === codeUpper
+    );
+  }
+
   const resolvedReferencePhotoUrl =
     payload.referencePhotoUrl?.trim() ||
     payload.referenceImageUrl?.trim() ||
     null;
   const resolvedSerialPhotoUrl = payload.serialPhotoUrl?.trim() || null;
 
-  // Decimal-safe points; keep .5 / .25 etc.
-  const cleanBase = parsePointsValue(payload.basePoints, 0);
-  const cleanBonus = parsePointsValue(payload.bonusPoints, 0);
+  // Strict decimal-safe points strictly from matched model's base_points + bonus_points
+  const cleanBase = parsePointsValue(
+    authoritativeModel ? authoritativeModel.basePoints : payload.basePoints,
+    0
+  );
+  const cleanBonus = parsePointsValue(
+    authoritativeModel ? authoritativeModel.bonusPoints : payload.bonusPoints,
+    0
+  );
   const combinedPts = sumPointsValue(cleanBase, cleanBonus);
+  const resolvedModelCode =
+    authoritativeModel?.code ||
+    (matchedPsRow ? strVal(matchedPsRow, 'model_code', 'code').trim().toUpperCase() : '') ||
+    payload.modelCode;
+  const resolvedModelName =
+    authoritativeModel?.displayName ||
+    authoritativeModel?.name ||
+    payload.modelName;
 
   // Auto-complete immediately as 'successed' (falls back to 'verified' if legacy constraint)
   const targetStatus: InstallationStatus = 'successed';
 
   const insertPayload: Record<string, unknown> = {
     technician_id: tech.id,
-    model_code: payload.modelCode,
-    model_name: payload.modelName,
+    model_code: resolvedModelCode,
+    model_name: resolvedModelName,
     serial_number: normalizedSerial,
     base_points: cleanBase,
     bonus_points: cleanBonus,
