@@ -3,24 +3,32 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowLeft,
+  AtSign,
+  Building2,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Eye,
   EyeOff,
   KeyRound,
+  Loader2,
   Lock,
   Mail,
   Phone,
   ShieldCheck,
+  User,
   UserPlus,
   Wrench,
+  XCircle,
 } from 'lucide-react';
-import RegisterAndSetPassword, {
+import {
   readPendingRegIdentifier,
   writePendingRegIdentifier,
 } from '@/components/RegisterAndSetPassword';
+import { getTelegramUserId } from '@/hooks/useTelegram';
 import { scrollMainViewToTop } from '@/lib/scrollUtils';
-import type { MutationResult } from '@/lib/supabaseClient';
+import { supabase, type MutationResult } from '@/lib/supabaseClient';
 import type {
   AuthConfigStatus,
   AuthRole,
@@ -62,7 +70,7 @@ interface LoginFormProps {
   }) => Promise<{ success: boolean; error?: string }>;
 }
 
-type TechnicianAuthMode = 'login' | 'register' | 'status';
+type TechnicianTabMode = 'signin' | 'register';
 
 const inputBaseClass =
   'w-full min-h-[46px] rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-2 focus:ring-[#2b5278]/15 text-sm transition-colors';
@@ -76,36 +84,47 @@ export default function LoginForm({
   onClaimInitialPassword,
 }: LoginFormProps) {
   void onTechnicianRegister;
-  const [roleTab, setRoleTab] = useState<AuthRole>('technician');
-  const [techAuthMode, setTechAuthMode] = useState<TechnicianAuthMode>('login');
 
-  // Technician Login State
+  const [roleTab, setRoleTab] = useState<AuthRole>('technician');
+  const [techTabMode, setTechTabMode] = useState<TechnicianTabMode>('signin');
+  const [isPasswordSetupView, setIsPasswordSetupView] = useState(false);
+
+  // Sign In Mode ("ចូលប្រើ") State
   const [techIdentifier, setTechIdentifier] = useState('');
   const [techPassword, setTechPassword] = useState('');
-  const [loginLookupNotice, setLoginLookupNotice] = useState<{
-    status: 'pending' | 'rejected';
-    message: string;
-  } | null>(null);
+  const [showTechPassword, setShowTechPassword] = useState(false);
 
-  // Registration & Direct Password Creation handoff state
-  const [regInitialIdentifier, setRegInitialIdentifier] = useState('');
-  const [regInitialRecord, setRegInitialRecord] =
+  // Initial Password Setup & Status State (within "ចូលប្រើ")
+  const [statusRecord, setStatusRecord] =
     useState<UserRegistrationRecord | null>(null);
-  const [pendingSetupIdentifier, setPendingSetupIdentifier] = useState<
-    string | null
-  >(null);
-  const [handoffVersion, setHandoffVersion] = useState(0);
+  const [isCheckingStatus, setIsCheckingStatus] = useState(false);
+  const [hasSearchedNotFound, setHasSearchedNotFound] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [isSettingPassword, setIsSettingPassword] = useState(false);
+
+  // Create New Account Mode ("បង្កើតគណនីថ្មី") State
+  const [regFullName, setRegFullName] = useState('');
+  const [regPhone, setRegPhone] = useState('');
+  const [regShopLocation, setRegShopLocation] = useState('');
+  const [regUsername, setRegUsername] = useState('');
+  const [regEmail, setRegEmail] = useState('');
+  const [showOptionalFields, setShowOptionalFields] = useState(false);
+  const [isRegistering, setIsRegistering] = useState(false);
 
   // Admin Login State
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
+  const [showAdminPassword, setShowAdminPassword] = useState(false);
 
-  const [showPassword, setShowPassword] = useState(false);
+  // Shared Feedback & Setup State
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // First-run password claim modal/section (shown ONLY if server env passcode is not yet set)
+  // First-run server passcode setup (only shown when env passcodes are not yet configured)
   const [showSetupForm, setShowSetupForm] = useState(false);
   const [setupAdminEmail, setSetupAdminEmail] = useState('e.g.kai@deo.com');
   const [setupPassword, setSetupPassword] = useState('');
@@ -113,26 +132,34 @@ export default function LoginForm({
   const [isSavingSetup, setIsSavingSetup] = useState(false);
 
   const lastCheckedIdRef = useRef<string>('');
-
   const isCurrentRoleConfigured =
     roleTab === 'admin'
       ? Boolean(authStatus?.adminConfigured)
       : Boolean(authStatus?.technicianConfigured);
 
-  const checkTechnicianIdentifierStatus = useCallback(
-    async (rawId: string, isMountAutoCheck = false) => {
-      const clean = rawId.trim();
+  const checkRegistrationStatus = useCallback(
+    async (
+      rawIdentifier: string,
+      options?: {
+        force?: boolean;
+        autoOpenSetupIfApproved?: boolean;
+        isMountAutoCheck?: boolean;
+      }
+    ): Promise<UserRegistrationRecord | null> => {
+      const clean = rawIdentifier.trim();
       if (clean.length < 4) {
-        if (!isMountAutoCheck) {
-          setLoginLookupNotice(null);
+        if (!options?.isMountAutoCheck) {
+          setStatusRecord(null);
+          setHasSearchedNotFound(false);
         }
-        return;
+        return null;
       }
 
-      if (!isMountAutoCheck && lastCheckedIdRef.current === clean) {
-        return;
+      if (!options?.force && lastCheckedIdRef.current === clean) {
+        return statusRecord;
       }
       lastCheckedIdRef.current = clean;
+      setIsCheckingStatus(true);
 
       try {
         const res = await fetch('/api/auth/registration-status', {
@@ -144,7 +171,7 @@ export default function LoginForm({
           },
           body: JSON.stringify({ identifier: clean }),
         });
-        if (!res.ok) return;
+        if (!res.ok) return null;
 
         const data = (await res.json()) as {
           found?: boolean;
@@ -152,66 +179,51 @@ export default function LoginForm({
         };
 
         if (!data.found || !data.record) {
-          if (!isMountAutoCheck) {
-            setLoginLookupNotice(null);
-          }
-          return;
+          setStatusRecord(null);
+          setHasSearchedNotFound(true);
+          return null;
         }
 
         const rec = data.record;
+        setStatusRecord(rec);
+        setHasSearchedNotFound(false);
 
         if (rec.status === 'approved' && !rec.passwordSet) {
-          // Automatically display the "Create Your Password" form directly inside the unified card
-          setLoginLookupNotice(null);
-          setErrorMessage(null);
-          setRegInitialRecord(rec);
-          setRegInitialIdentifier(rec.phone || rec.email || clean);
-          setHandoffVersion((v) => v + 1);
-          setTechAuthMode('status');
-          return;
-        }
-
-        if (rec.status === 'pending') {
-          if (isMountAutoCheck) {
+          writePendingRegIdentifier(rec.phone || rec.email || clean);
+          if (options?.autoOpenSetupIfApproved !== false) {
+            setIsPasswordSetupView(true);
+            setErrorMessage(null);
+          }
+          if (options?.isMountAutoCheck) {
+            setTechIdentifier(rec.phone || rec.telegramUsername || clean);
+          }
+        } else if (rec.status === 'pending') {
+          writePendingRegIdentifier(rec.phone || rec.email || clean);
+          if (options?.isMountAutoCheck) {
             setTechIdentifier(rec.phone || clean);
           }
-          setLoginLookupNotice({
-            status: 'pending',
-            message:
-              'គណនីរបស់អ្នកកំពុងរង់ចាំ Admin អនុម័ត សូមរង់ចាំការអនុម័តជាមុនសិន មុនពេលកំណត់ពាក្យសម្ងាត់។',
-          });
-          return;
-        }
-
-        if (rec.status === 'rejected') {
-          if (isMountAutoCheck) {
+        } else if (rec.status === 'rejected') {
+          if (options?.isMountAutoCheck) {
             writePendingRegIdentifier(null);
           }
-          setLoginLookupNotice({
-            status: 'rejected',
-            message: rec.rejectionReason
-              ? `គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin៖ ${rec.rejectionReason}`
-              : 'គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin (Registration Rejected).',
-          });
-          return;
-        }
-
-        // Already approved & password set -> stay on standard Login screen
-        if (rec.status === 'active' || rec.passwordSet) {
-          if (isMountAutoCheck) {
+        } else if (rec.status === 'active' || rec.passwordSet) {
+          if (options?.isMountAutoCheck) {
             writePendingRegIdentifier(null);
             setTechIdentifier(rec.phone || rec.telegramUsername || clean);
           }
-          setLoginLookupNotice(null);
         }
+
+        return rec;
       } catch {
-        // Silent background check failure
+        return null;
+      } finally {
+        setIsCheckingStatus(false);
       }
     },
-    []
+    [statusRecord]
   );
 
-  // When an approved technician returns/opens the app after registering, check status automatically
+  // On mount, check any in-progress registration identifier from current browser tab session
   useEffect(() => {
     const savedId = readPendingRegIdentifier().trim();
     if (savedId.length < 4) return;
@@ -236,33 +248,23 @@ export default function LoginForm({
       .then((data) => {
         if (!mounted || !data?.found || !data.record) return;
         const rec = data.record;
+        lastCheckedIdRef.current = savedId;
+        setStatusRecord(rec);
+        setHasSearchedNotFound(false);
 
         if (rec.status === 'approved' && !rec.passwordSet) {
-          setLoginLookupNotice(null);
+          writePendingRegIdentifier(rec.phone || rec.email || savedId);
+          setTechIdentifier(rec.phone || rec.telegramUsername || savedId);
+          setIsPasswordSetupView(true);
           setErrorMessage(null);
-          setRegInitialRecord(rec);
-          setRegInitialIdentifier(rec.phone || rec.email || savedId);
-          setHandoffVersion((v) => v + 1);
-          setTechAuthMode('status');
         } else if (rec.status === 'pending') {
+          writePendingRegIdentifier(rec.phone || rec.email || savedId);
           setTechIdentifier(rec.phone || savedId);
-          setLoginLookupNotice({
-            status: 'pending',
-            message:
-              'គណនីរបស់អ្នកកំពុងរង់ចាំ Admin អនុម័ត សូមរង់ចាំការអនុម័តជាមុនសិន មុនពេលកំណត់ពាក្យសម្ងាត់។',
-          });
         } else if (rec.status === 'rejected') {
           writePendingRegIdentifier(null);
-          setLoginLookupNotice({
-            status: 'rejected',
-            message: rec.rejectionReason
-              ? `គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin៖ ${rec.rejectionReason}`
-              : 'គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin (Registration Rejected).',
-          });
         } else if (rec.status === 'active' || rec.passwordSet) {
           writePendingRegIdentifier(null);
           setTechIdentifier(rec.phone || rec.telegramUsername || savedId);
-          setLoginLookupNotice(null);
         }
       })
       .catch(() => {
@@ -274,118 +276,157 @@ export default function LoginForm({
     };
   }, []);
 
-  // Debounced status check while typing Phone Number / Username on the Login screen
+  // Debounced background status check as technician types Phone / Username
   useEffect(() => {
-    if (roleTab !== 'technician' || techAuthMode !== 'login') return;
+    if (roleTab !== 'technician' || techTabMode !== 'signin') return;
     const clean = techIdentifier.trim();
     if (clean.length < 4) return;
 
     const timer = window.setTimeout(() => {
-      void checkTechnicianIdentifierStatus(clean, false);
-    }, 550);
+      void checkRegistrationStatus(clean, {
+        autoOpenSetupIfApproved: true,
+      });
+    }, 450);
 
     return () => window.clearTimeout(timer);
+  }, [roleTab, techTabMode, techIdentifier, checkRegistrationStatus]);
+
+  // Realtime auto-refresh while waiting on a pending account
+  const pendingRecordId =
+    statusRecord?.status === 'pending' ? statusRecord.id : null;
+  const pendingRefreshTarget =
+    statusRecord?.status === 'pending'
+      ? statusRecord.phone || statusRecord.email || statusRecord.id
+      : '';
+
+  useEffect(() => {
+    if (!supabase || !pendingRecordId || !pendingRefreshTarget) return;
+
+    const channel = supabase
+      .channel(`login-pending-approval-${pendingRecordId}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'user_registrations' },
+        () => {
+          void checkRegistrationStatus(pendingRefreshTarget, {
+            force: true,
+            autoOpenSetupIfApproved: isPasswordSetupView,
+          });
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'technicians' },
+        () => {
+          void checkRegistrationStatus(pendingRefreshTarget, {
+            force: true,
+            autoOpenSetupIfApproved: isPasswordSetupView,
+          });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase?.removeChannel(channel);
+    };
   }, [
-    roleTab,
-    techAuthMode,
-    techIdentifier,
-    checkTechnicianIdentifierStatus,
+    pendingRecordId,
+    pendingRefreshTarget,
+    isPasswordSetupView,
+    checkRegistrationStatus,
   ]);
 
-  const handleTabSwitch = (nextRole: AuthRole) => {
-    setRoleTab(nextRole);
-    setTechAuthMode('login');
+  const handleTechTabSwitch = (nextMode: TechnicianTabMode) => {
+    setTechTabMode(nextMode);
     setErrorMessage(null);
     setSuccessMessage(null);
-    setLoginLookupNotice(null);
-    setPendingSetupIdentifier(null);
     setShowSetupForm(false);
-    setShowPassword(false);
-  };
-
-  const handleTechModeSwitch = (
-    mode: TechnicianAuthMode,
-    prefillIdentifier?: string
-  ) => {
-    setTechAuthMode(mode);
-    if (mode === 'register') {
-      setRegInitialRecord(null);
-      setRegInitialIdentifier('');
-      setHandoffVersion((v) => v + 1);
-    } else if (mode === 'status') {
-      const candidate =
-        prefillIdentifier?.trim() ||
-        techIdentifier.trim() ||
-        regInitialIdentifier.trim();
-      if (candidate) {
-        setRegInitialIdentifier(candidate);
-      }
-      if (prefillIdentifier) {
-        setRegInitialRecord(null);
-      }
-      setHandoffVersion((v) => v + 1);
+    if (nextMode === 'signin') {
+      setIsPasswordSetupView(false);
     }
+  };
+
+  const handleRoleSwitch = (nextRole: AuthRole) => {
+    setRoleTab(nextRole);
     setErrorMessage(null);
     setSuccessMessage(null);
-    setLoginLookupNotice(null);
-    setPendingSetupIdentifier(null);
     setShowSetupForm(false);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleOpenPasswordSetup = () => {
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    setNewPassword('');
+    setConfirmPassword('');
+    setIsPasswordSetupView(true);
+
+    const clean = techIdentifier.trim();
+    if (clean.length >= 4) {
+      void checkRegistrationStatus(clean, {
+        force: true,
+        autoOpenSetupIfApproved: true,
+      });
+    }
+  };
+
+  const handleStandardSignInSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);
-    setPendingSetupIdentifier(null);
 
-    if (roleTab === 'technician') {
-      const cleanId = techIdentifier.trim();
-      if (!cleanId) {
-        setErrorMessage(
-          'សូមបញ្ចូលលេខទូរស័ព្ទ ឬ ឈ្មោះគណនី (Phone/Username is required).'
-        );
-        return;
-      }
-
-      // If technician submits without typing password yet, check if they are approved & need password setup
-      if (!techPassword.trim()) {
-        await checkTechnicianIdentifierStatus(cleanId, false);
-        if (!techPassword.trim()) {
-          setErrorMessage(
-            'សូមបញ្ចូលពាក្យសម្ងាត់របស់អ្នក (Password is required).'
-          );
-        }
-        return;
-      }
-    } else {
+    if (roleTab === 'admin') {
       if (!adminEmail.trim() || !adminPassword.trim()) {
         setErrorMessage(
-          'សូមបញ្ចូលអ៊ីមែល/ឈ្មោះអ្នកគ្រប់គ្រង និង ពាក្យសម្ងាត់ (Email/username and password are required).'
+          'សូមបញ្ចូលអ៊ីមែល/ឈ្មោះអ្នកគ្រប់គ្រង និង ពាក្យសម្ងាត់។'
         );
         return;
       }
+
+      setIsSubmitting(true);
+      const outcome = await onAdminSubmit(adminEmail, adminPassword);
+      setIsSubmitting(false);
+
+      if (outcome.error) {
+        setErrorMessage(outcome.error);
+        if (outcome.setupRequired) {
+          setShowSetupForm(true);
+        }
+      }
+      return;
+    }
+
+    const cleanId = techIdentifier.trim();
+    if (!cleanId) {
+      setErrorMessage('សូមបញ្ចូលលេខទូរស័ព្ទ ឬ ឈ្មោះគណនី។');
+      return;
+    }
+
+    if (!techPassword.trim()) {
+      const checked = await checkRegistrationStatus(cleanId, {
+        force: true,
+        autoOpenSetupIfApproved: true,
+      });
+      if (checked?.status === 'approved' && !checked.passwordSet) {
+        return;
+      }
+      setErrorMessage('សូមបញ្ចូលពាក្យសម្ងាត់របស់អ្នក។');
+      return;
     }
 
     setIsSubmitting(true);
-
-    const outcome =
-      roleTab === 'technician'
-        ? await onTechnicianSubmit(techIdentifier, techPassword)
-        : await onAdminSubmit(adminEmail, adminPassword);
-
+    const outcome = await onTechnicianSubmit(techIdentifier, techPassword);
     setIsSubmitting(false);
 
     if (outcome.error) {
       if (outcome.approvalStatus === 'approved' && outcome.canSetPassword) {
-        setPendingSetupIdentifier(outcome.email || techIdentifier.trim());
-        setRegInitialRecord(null);
-        setRegInitialIdentifier(techIdentifier.trim() || outcome.email || '');
-        setHandoffVersion((v) => v + 1);
-        setTechAuthMode('status');
+        setIsPasswordSetupView(true);
         setErrorMessage(null);
+        await checkRegistrationStatus(cleanId, {
+          force: true,
+          autoOpenSetupIfApproved: true,
+        });
         return;
       }
-
       setErrorMessage(outcome.error);
       if (outcome.setupRequired) {
         setShowSetupForm(true);
@@ -395,22 +436,210 @@ export default function LoginForm({
     }
   };
 
-  const handleSetupSubmit = async (e: React.FormEvent) => {
+  const handleInitialPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    const cleanId = techIdentifier.trim();
+    if (!cleanId) {
+      setErrorMessage('សូមបញ្ចូលលេខទូរស័ព្ទ ឬ ឈ្មោះគណនី។');
+      return;
+    }
+
+    if (
+      !statusRecord ||
+      statusRecord.status !== 'approved' ||
+      statusRecord.passwordSet
+    ) {
+      setErrorMessage('គណនី មិនត្រូវបានអនុម័តនៅឡើយទេ');
+      return;
+    }
+
+    if (newPassword.length < 8) {
+      setErrorMessage('ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច ៨ តួអក្សរ។');
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setErrorMessage('ពាក្យសម្ងាត់បញ្ជាក់មិនត្រូវគ្នាទេ។');
+      return;
+    }
+
+    const setupIdentifier =
+      statusRecord.phone ||
+      statusRecord.email ||
+      statusRecord.telegramUsername ||
+      cleanId;
+
+    setIsSettingPassword(true);
+    try {
+      const res = await fetch('/api/auth/set-password', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'LGMasterClub',
+        },
+        body: JSON.stringify({
+          identifier: setupIdentifier,
+          email: statusRecord.email,
+          password: newPassword,
+          telegramId: getTelegramUserId() ?? undefined,
+        }),
+      });
+
+      const rawText = await res.text();
+      let data: {
+        success?: boolean;
+        session?: AuthSession;
+        record?: UserRegistrationRecord;
+        token?: string;
+        error?: string;
+      } = {};
+      try {
+        data = rawText ? (JSON.parse(rawText) as typeof data) : {};
+      } catch {
+        setErrorMessage(`ម៉ាស៊ីនមេបានត្រឡប់ទិន្នន័យមិនត្រឹមត្រូវ (HTTP ${res.status}).`);
+        return;
+      }
+
+      if (!res.ok || !data.success || !data.session) {
+        setErrorMessage(
+          data.error ?? `មិនអាចបង្កើតពាក្យសម្ងាត់បានទេ (HTTP ${res.status}).`
+        );
+        return;
+      }
+
+      writePendingRegIdentifier(null);
+      setNewPassword('');
+      setConfirmPassword('');
+      onRegistrationAuthSuccess?.(data.session, data.token);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? `មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ (${err.message}).`
+          : 'មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ។'
+      );
+    } finally {
+      setIsSettingPassword(false);
+    }
+  };
+
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    const cleanName = regFullName.trim();
+    const cleanPhone = regPhone.trim();
+    const cleanLocation = regShopLocation.trim();
+    const cleanUsername = regUsername.trim().replace(/^@/, '');
+    const cleanEmail = regEmail.trim().toLowerCase();
+
+    if (cleanName.length < 2) {
+      setErrorMessage('សូមបញ្ចូលឈ្មោះពេញរបស់អ្នក (Full Name is required).');
+      return;
+    }
+    if (cleanPhone.replace(/\D/g, '').length < 8) {
+      setErrorMessage(
+        'សូមបញ្ចូលលេខទូរស័ព្ទយ៉ាងតិច ៨ ខ្ទង់ (Valid phone number is required).'
+      );
+      return;
+    }
+    if (cleanLocation.length < 2) {
+      setErrorMessage(
+        'សូមបញ្ចូលហាង ឬ ទីតាំងរបស់អ្នក (Shop / Location is required).'
+      );
+      return;
+    }
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setShowOptionalFields(true);
+      setErrorMessage('សូមបញ្ចូលអ៊ីមែលឱ្យបានត្រឹមត្រូវ (Invalid email format).');
+      return;
+    }
+
+    setIsRegistering(true);
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'LGMasterClub',
+        },
+        body: JSON.stringify({
+          fullName: cleanName,
+          phone: cleanPhone,
+          department: cleanLocation,
+          email: cleanEmail || undefined,
+          telegramUsername: cleanUsername || undefined,
+        }),
+      });
+
+      const rawText = await res.text();
+      let data: {
+        success?: boolean;
+        record?: UserRegistrationRecord;
+        error?: string;
+      } = {};
+      try {
+        data = rawText ? (JSON.parse(rawText) as typeof data) : {};
+      } catch {
+        setErrorMessage(`ម៉ាស៊ីនមេបានត្រឡប់ទិន្នន័យមិនត្រឹមត្រូវ (HTTP ${res.status}).`);
+        return;
+      }
+
+      if (!res.ok || !data.success || !data.record) {
+        setErrorMessage(
+          data.error ?? `មិនអាចដាក់ស្នើចុះឈ្មោះបានទេ (HTTP ${res.status}).`
+        );
+        return;
+      }
+
+      const preferredId =
+        data.record.phone || data.record.telegramUsername || data.record.email;
+      writePendingRegIdentifier(preferredId);
+      lastCheckedIdRef.current = preferredId;
+
+      setStatusRecord(data.record);
+      setHasSearchedNotFound(false);
+      setTechIdentifier(preferredId);
+      setNewPassword('');
+      setConfirmPassword('');
+      setRegFullName('');
+      setRegPhone('');
+      setRegShopLocation('');
+      setRegUsername('');
+      setRegEmail('');
+      setShowOptionalFields(false);
+      setTechTabMode('signin');
+      setIsPasswordSetupView(true);
+      setSuccessMessage(
+        'ការចុះឈ្មោះបានជោគជ័យ! សូមរង់ចាំ Admin អនុម័តគណនីរបស់អ្នក។'
+      );
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? `មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ (${err.message}).`
+          : 'មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ។'
+      );
+    } finally {
+      setIsRegistering(false);
+    }
+  };
+
+  const handleServerSetupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);
 
     if (setupPassword.trim().length < 8) {
-      setErrorMessage(
-        'ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច ៨ តួអក្សរ (Password must be at least 8 characters).'
-      );
+      setErrorMessage('ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច ៨ តួអក្សរ។');
       return;
     }
-
     if (setupPassword !== setupConfirmPassword) {
-      setErrorMessage(
-        'ពាក្យសម្ងាត់បញ្ជាក់មិនត្រូវគ្នាទេ (Passwords do not match).'
-      );
+      setErrorMessage('ពាក្យសម្ងាត់បញ្ជាក់មិនត្រូវគ្នាទេ។');
       return;
     }
 
@@ -424,8 +653,7 @@ export default function LoginForm({
 
     if (!result.success) {
       setErrorMessage(
-        result.error ??
-          'មិនអាចកំណត់ពាក្យសម្ងាត់ដំបូងបានទេ (Unable to save initial password).'
+        result.error ?? 'មិនអាចកំណត់ពាក្យសម្ងាត់ដំបូងបានទេ។'
       );
       return;
     }
@@ -436,186 +664,90 @@ export default function LoginForm({
     setSetupPassword('');
     setSetupConfirmPassword('');
     setShowSetupForm(false);
-    setSuccessMessage(
-      'បានកំណត់ពាក្យសម្ងាត់ដោយជោគជ័យ! សូមបញ្ចូលព័ត៌មានខាងលើដើម្បីចូលប្រើប្រាស់ (Password configured — please sign in above).'
-    );
+    setSuccessMessage('បានកំណត់ពាក្យសម្ងាត់ដោយជោគជ័យ! សូមចូលប្រើប្រាស់ខាងលើ។');
   };
 
-  const sectionHeading =
-    roleTab === 'admin'
-      ? 'ចូលប្រើជាអ្នកគ្រប់គ្រង (Admin Login)'
-      : techAuthMode === 'register'
-        ? 'ចុះឈ្មោះជាងថ្មី (Technician Registration)'
-        : techAuthMode === 'status'
-          ? 'ស្ថានភាព & បង្កើតពាក្យសម្ងាត់ (Status & Password)'
-          : 'ចូលប្រើជាជាងបច្ចេកទេស (Technician Login)';
+  const isApprovedForPasswordSetup =
+    statusRecord?.status === 'approved' && !statusRecord.passwordSet;
+  const isPasswordAlreadySet =
+    Boolean(statusRecord) &&
+    (statusRecord?.status === 'active' ||
+      (statusRecord?.status === 'approved' && statusRecord?.passwordSet));
 
-  const sectionDescription =
-    roleTab === 'admin'
-      ? 'គ្រប់គ្រងប្រូម៉ូសិន ម៉ូដែល រង្វាន់ វីដេអូបង្រៀន និងគណនីជាងទាំងអស់'
-      : techAuthMode === 'register'
-        ? 'បំពេញព័ត៌មានជាងរបស់អ្នក ដើម្បីដាក់ស្នើការអនុម័តពី Admin'
-        : techAuthMode === 'status'
-          ? 'ពិនិត្យស្ថានភាពចុះឈ្មោះ ឬ បង្កើតពាក្យសម្ងាត់ថ្មីបន្ទាប់ពីអនុម័ត'
-          : 'ប្រើលេខទូរស័ព្ទ ឬ ឈ្មោះគណនី និងពាក្យសម្ងាត់ ដើម្បីចូលប្រើប្រាស់';
+  const canSubmitInitialPassword =
+    isApprovedForPasswordSetup &&
+    newPassword.length >= 8 &&
+    newPassword === confirmPassword &&
+    !isSettingPassword;
 
   return (
-    <div className="min-h-screen bg-[#f4f7fa] text-slate-900 flex flex-col items-center justify-center px-4 py-6 sm:py-10">
-      <div className="w-full max-w-[460px] space-y-5">
-        {/* Brand Lockup */}
-        <div className="text-center space-y-2.5">
+    <div className="min-h-screen bg-[#eef3f7] text-slate-900 flex flex-col items-center justify-center px-4 py-8 pb-16 relative">
+      <div className="w-full max-w-[440px] space-y-5">
+        {/* Centered Brand Header */}
+        <div className="text-center space-y-3">
           <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[#2b5278] shadow-md shadow-[#2b5278]/20">
             <Wrench className="w-7 h-7 text-white" strokeWidth={2.2} />
           </div>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight text-balance">
-              LG Master Installation Club
-            </h1>
-            <p className="mt-1 text-xs text-slate-600 font-medium">
-              GGEAR Partner Cambodia · Loyalty &amp; Technical Hub
-            </p>
-          </div>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight text-balance">
+            LG Master Installation Club
+          </h1>
         </div>
 
-        {/* Single Unified Card Container (Login + Register + Check Status & Password all inside) */}
-        <div className="rounded-2xl sm:rounded-3xl bg-white border border-[#d5e0ec] p-5 sm:p-6 shadow-xl shadow-[#2b5278]/10 space-y-5">
-          {/* Role Segmented Switcher */}
-          <div
-            role="tablist"
-            aria-label="Login role selection"
-            className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#e8eff5] border border-[#b8c7d9]"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={roleTab === 'technician'}
-              onClick={() => handleTabSwitch('technician')}
-              onDoubleClick={() => scrollMainViewToTop()}
-              className={`touch-manipulation min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-                roleTab === 'technician'
-                  ? 'bg-[#2b5278] text-white shadow-xs'
-                  : 'text-slate-700 hover:text-[#2b5278]'
-              }`}
-            >
-              <Wrench className="w-3.5 h-3.5 shrink-0" />
-              <span>ជាងបច្ចេកទេស</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={roleTab === 'admin'}
-              onClick={() => handleTabSwitch('admin')}
-              onDoubleClick={() => scrollMainViewToTop()}
-              className={`touch-manipulation min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-                roleTab === 'admin'
-                  ? 'bg-[#2b5278] text-white shadow-xs'
-                  : 'text-slate-700 hover:text-[#2b5278]'
-              }`}
-            >
-              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-              <span>អ្នកគ្រប់គ្រង</span>
-            </button>
-          </div>
-
-          {/* Technician Flow Switcher (Unified inside the card, single-line controls) */}
-          {roleTab === 'technician' && (
-            <div
-              role="tablist"
-              aria-label="Technician authentication mode"
-              className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={techAuthMode === 'login'}
-                onClick={() => handleTechModeSwitch('login')}
-                onDoubleClick={() => scrollMainViewToTop()}
-                className={`touch-manipulation min-h-[44px] px-2 py-2 rounded-lg text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
-                  techAuthMode === 'login'
-                    ? 'bg-white text-[#2b5278] shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+        {/* Main Auth Card */}
+        <div className="rounded-3xl bg-white border border-[#7db2d6] p-5 sm:p-6 shadow-xl shadow-[#2b5278]/10 space-y-5">
+          {roleTab === 'technician' ? (
+            <>
+              {/* Two Mode Toggle Tabs */}
+              <div
+                role="tablist"
+                aria-label="Authentication mode"
+                className="grid grid-cols-2 gap-2.5"
               >
-                <Lock className="w-3.5 h-3.5 shrink-0" />
-                <span>ចូលប្រើ</span>
-              </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={techTabMode === 'signin'}
+                  onClick={() => handleTechTabSwitch('signin')}
+                  onDoubleClick={() => scrollMainViewToTop()}
+                  className={`touch-manipulation min-h-[44px] px-3 py-2.5 rounded-xl text-xs sm:text-[13px] font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                    techTabMode === 'signin'
+                      ? 'bg-[#2b5278] text-white border border-[#2b5278] shadow-xs'
+                      : 'bg-[#e8f1f8] text-[#1e293b] border border-[#b8d4e8] hover:bg-[#dceaf5]'
+                  }`}
+                >
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                  <span>ចូលប្រើ</span>
+                </button>
 
-              <button
-                type="button"
-                role="tab"
-                aria-selected={techAuthMode === 'register'}
-                onClick={() => handleTechModeSwitch('register')}
-                onDoubleClick={() => scrollMainViewToTop()}
-                className={`touch-manipulation min-h-[44px] px-2 py-2 rounded-lg text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
-                  techAuthMode === 'register'
-                    ? 'bg-white text-[#2b5278] shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <UserPlus className="w-3.5 h-3.5 shrink-0" />
-                <span>ចុះឈ្មោះថ្មី</span>
-              </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={techTabMode === 'register'}
+                  onClick={() => handleTechTabSwitch('register')}
+                  onDoubleClick={() => scrollMainViewToTop()}
+                  className={`touch-manipulation min-h-[44px] px-3 py-2.5 rounded-xl text-xs sm:text-[13px] font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                    techTabMode === 'register'
+                      ? 'bg-[#2b5278] text-white border border-[#2b5278] shadow-xs'
+                      : 'bg-[#e8f1f8] text-[#1e293b] border border-[#b8d4e8] hover:bg-[#dceaf5]'
+                  }`}
+                >
+                  <UserPlus className="w-3.5 h-3.5 shrink-0" />
+                  <span>បង្កើតគណនីថ្មី</span>
+                </button>
+              </div>
 
-              <button
-                type="button"
-                role="tab"
-                aria-selected={techAuthMode === 'status'}
-                onClick={() => handleTechModeSwitch('status')}
-                onDoubleClick={() => scrollMainViewToTop()}
-                className={`touch-manipulation min-h-[44px] px-2 py-2 rounded-lg text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
-                  techAuthMode === 'status'
-                    ? 'bg-white text-[#2b5278] shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <KeyRound className="w-3.5 h-3.5 shrink-0" />
-                <span>ស្ថានភាព</span>
-              </button>
-            </div>
-          )}
-
-          {/* Active Section Heading */}
-          <div className="space-y-1">
-            <h2 className="text-sm font-bold text-slate-900">
-              {sectionHeading}
-            </h2>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              {sectionDescription}
-            </p>
-          </div>
-
-          {/* TECHNICIAN REGISTRATION OR STATUS/PASSWORD FLOW (Inside Unified Card) */}
-          {roleTab === 'technician' && techAuthMode !== 'login' ? (
-            <RegisterAndSetPassword
-              key={handoffVersion}
-              initialIdentifier={regInitialIdentifier}
-              initialRecord={regInitialRecord}
-              controlledMode={
-                techAuthMode === 'register' ? 'signup' : 'status'
-              }
-              hideModeSwitcher
-              onModeChange={(mode) => {
-                setTechAuthMode(mode === 'signup' ? 'register' : 'status');
-                setErrorMessage(null);
-                setSuccessMessage(null);
-              }}
-              onAuthSuccess={(session, token) => {
-                writePendingRegIdentifier(null);
-                onRegistrationAuthSuccess?.(session, token);
-              }}
-              onBackToLogin={(prefillId) => {
-                if (prefillId) {
-                  setTechIdentifier(prefillId);
-                }
-                handleTechModeSwitch('login');
-              }}
-            />
-          ) : (
-            /* LOGIN FORM (TECHNICIAN OR ADMIN) */
-            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-              {roleTab === 'technician' ? (
-                <>
+              {/* SIGN IN MODE ("ចូលប្រើ") */}
+              {techTabMode === 'signin' && (
+                <form
+                  onSubmit={
+                    isPasswordSetupView
+                      ? handleInitialPasswordSubmit
+                      : handleStandardSignInSubmit
+                  }
+                  className="space-y-4"
+                  noValidate
+                >
+                  {/* Field 1: Phone / Username */}
                   <div className="space-y-1.5">
                     <label
                       htmlFor="tech-id-input"
@@ -624,24 +756,27 @@ export default function LoginForm({
                       លេខទូរស័ព្ទ ឬ ឈ្មោះគណនី (Phone / Username)
                     </label>
                     <div className="relative">
-                      <Phone className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
+                      <Phone className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/65" />
                       <input
                         id="tech-id-input"
                         type="text"
                         value={techIdentifier}
                         onChange={(e) => {
-                          setTechIdentifier(e.target.value);
-                          if (!e.target.value.trim()) {
-                            setLoginLookupNotice(null);
+                          const val = e.target.value;
+                          setTechIdentifier(val);
+                          setErrorMessage(null);
+                          if (val.trim() !== lastCheckedIdRef.current) {
+                            lastCheckedIdRef.current = '';
+                            setStatusRecord(null);
+                            setHasSearchedNotFound(false);
                           }
                         }}
                         onBlur={() =>
-                          void checkTechnicianIdentifierStatus(
-                            techIdentifier,
-                            false
-                          )
+                          void checkRegistrationStatus(techIdentifier, {
+                            autoOpenSetupIfApproved: true,
+                          })
                         }
-                        placeholder="012 882 419 ឬ sokha_aircon"
+                        placeholder="012 345 678 ឬ Dara Aircon"
                         autoComplete="username"
                         required
                         className={`${inputBaseClass} pl-10 pr-3.5`}
@@ -649,99 +784,303 @@ export default function LoginForm({
                     </div>
                   </div>
 
-                  {/* Inline Pending / Rejected Notice if detected while typing Phone/Username */}
-                  {loginLookupNotice && (
+                  {/* Status Banner for Pending / Rejected / Approved / Checking */}
+                  {isCheckingStatus && techIdentifier.trim().length >= 4 && (
                     <div
                       role="status"
-                      className={`rounded-xl border px-3.5 py-2.5 text-xs space-y-2 ${
-                        loginLookupNotice.status === 'pending'
-                          ? 'bg-amber-50/90 border-amber-200 text-amber-900'
-                          : 'bg-rose-50/90 border-rose-200 text-rose-800'
-                      }`}
+                      className="flex items-center gap-2 rounded-xl bg-[#e8f1f8] border border-[#b8d4e8] px-3.5 py-2.5 text-xs font-medium text-[#1e293b]"
                     >
-                      <div className="flex items-start gap-2">
-                        <Clock
-                          className={`w-4 h-4 shrink-0 mt-0.5 ${
-                            loginLookupNotice.status === 'pending'
-                              ? 'text-amber-700'
-                              : 'text-rose-600'
-                          }`}
-                        />
-                        <span className="leading-relaxed">
-                          {loginLookupNotice.message}
-                        </span>
-                      </div>
-                      {loginLookupNotice.status === 'pending' && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleTechModeSwitch('status', techIdentifier)
-                          }
-                          onDoubleClick={() => scrollMainViewToTop()}
-                          className="touch-manipulation min-h-[40px] px-3 py-1.5 rounded-lg bg-white border border-amber-200 hover:bg-amber-100/60 text-amber-900 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
-                        >
-                          <KeyRound className="w-3.5 h-3.5 shrink-0" />
-                          <span>ពិនិត្យស្ថានភាពលម្អិត (Check Status)</span>
-                        </button>
-                      )}
+                      <Loader2 className="w-4 h-4 text-[#2b5278] animate-spin shrink-0" />
+                      <span>កំពុងពិនិត្យស្ថានភាពគណនី...</span>
                     </div>
                   )}
 
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="tech-pwd-input"
-                      className="block text-xs font-semibold text-slate-700"
+                  {!isCheckingStatus && isApprovedForPasswordSetup && (
+                    <div
+                      role="status"
+                      className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs font-bold text-emerald-800"
                     >
-                      ពាក្យសម្ងាត់ (Password)
-                    </label>
-                    <div className="relative">
-                      <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
-                      <input
-                        id="tech-pwd-input"
-                        type={showPassword ? 'text' : 'password'}
-                        value={techPassword}
-                        onChange={(e) => setTechPassword(e.target.value)}
-                        placeholder="••••••••"
-                        autoComplete="current-password"
-                        required
-                        className={`${inputBaseClass} pl-10 pr-12`}
-                      />
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>គណនីត្រូវបានអនុម័ត!</span>
+                    </div>
+                  )}
+
+                  {!isCheckingStatus && statusRecord?.status === 'pending' && (
+                    <div
+                      role="status"
+                      className="flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs font-bold text-amber-800"
+                    >
+                      <Clock className="w-4 h-4 text-amber-700 shrink-0" />
+                      <span>គណនី មិនត្រូវបានអនុម័តនៅឡើយទេ</span>
+                    </div>
+                  )}
+
+                  {!isCheckingStatus && statusRecord?.status === 'rejected' && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2 rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-bold text-rose-800"
+                    >
+                      <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                      <div className="space-y-0.5">
+                        <p>គណនីត្រូវបានបដិសេធ</p>
+                        {statusRecord.rejectionReason && (
+                          <p className="text-[11px] font-normal text-rose-700">
+                            {statusRecord.rejectionReason}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {isPasswordSetupView &&
+                    !isCheckingStatus &&
+                    isPasswordAlreadySet && (
+                      <div
+                        role="status"
+                        className="flex items-center justify-between gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs font-semibold text-emerald-800"
+                      >
+                        <div className="flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                          <span>គណនីនេះមានពាក្យសម្ងាត់រួចហើយ</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsPasswordSetupView(false);
+                            setErrorMessage(null);
+                          }}
+                          className="text-[#2b5278] font-bold underline underline-offset-2 shrink-0"
+                        >
+                          ចូលប្រើ
+                        </button>
+                      </div>
+                    )}
+
+                  {isPasswordSetupView &&
+                    !isCheckingStatus &&
+                    !statusRecord &&
+                    hasSearchedNotFound &&
+                    techIdentifier.trim().length >= 4 && (
+                      <div
+                        role="alert"
+                        className="flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs font-bold text-amber-800"
+                      >
+                        <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" />
+                        <span>គណនី មិនត្រូវបានអនុម័តនៅឡើយទេ</span>
+                      </div>
+                    )}
+
+                  {/* Password Input(s) */}
+                  {!isPasswordSetupView ? (
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="tech-pwd-input"
+                        className="block text-xs font-semibold text-slate-700"
+                      >
+                        ពាក្យសម្ងាត់
+                      </label>
+                      <div className="relative">
+                        <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/65" />
+                        <input
+                          id="tech-pwd-input"
+                          type={showTechPassword ? 'text' : 'password'}
+                          value={techPassword}
+                          onChange={(e) => setTechPassword(e.target.value)}
+                          placeholder="................................"
+                          autoComplete="current-password"
+                          required
+                          className={`${inputBaseClass} pl-10 pr-12`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowTechPassword((prev) => !prev)}
+                          onDoubleClick={() => scrollMainViewToTop()}
+                          aria-label={
+                            showTechPassword ? 'Hide password' : 'Show password'
+                          }
+                          className="touch-manipulation absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-[#2b5278] transition-colors"
+                        >
+                          {showTechPassword ? (
+                            <EyeOff className="w-4 h-4" />
+                          ) : (
+                            <Eye className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="setup-new-password"
+                          className="block text-xs font-semibold text-slate-700"
+                        >
+                          បង្កើតពាក្យសម្ងាត់
+                        </label>
+                        <div className="relative">
+                          <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/65" />
+                          <input
+                            id="setup-new-password"
+                            type={showNewPassword ? 'text' : 'password'}
+                            value={newPassword}
+                            onChange={(e) => setNewPassword(e.target.value)}
+                            placeholder="................................"
+                            autoComplete="new-password"
+                            disabled={!isApprovedForPasswordSetup}
+                            required
+                            className={`${inputBaseClass} pl-10 pr-12 disabled:opacity-60 disabled:cursor-not-allowed`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowNewPassword((prev) => !prev)}
+                            onDoubleClick={() => scrollMainViewToTop()}
+                            aria-label={
+                              showNewPassword ? 'Hide password' : 'Show password'
+                            }
+                            className="touch-manipulation absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-[#2b5278] transition-colors"
+                          >
+                            {showNewPassword ? (
+                              <EyeOff className="w-4 h-4" />
+                            ) : (
+                              <Eye className="w-4 h-4" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="setup-confirm-password"
+                          className="block text-xs font-semibold text-slate-700"
+                        >
+                          បញ្ជាក់ពាក្យសម្ងាត់
+                        </label>
+                        <div className="relative">
+                          <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/65" />
+                          <input
+                            id="setup-confirm-password"
+                            type={showConfirmPassword ? 'text' : 'password'}
+                            value={confirmPassword}
+                            onChange={(e) => setConfirmPassword(e.target.value)}
+                            placeholder="................................"
+                            autoComplete="new-password"
+                            disabled={!isApprovedForPasswordSetup}
+                            required
+                            className={`${inputBaseClass} pl-10 pr-12 disabled:opacity-60 disabled:cursor-not-allowed`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setShowConfirmPassword((prev) => !prev)
+                            }
+                            onDoubleClick={() => scrollMainViewToTop()}
+                            aria-label={
+                              showConfirmPassword
+                                ? 'Hide password'
+                                : 'Show password'
+                            }
+                            className="touch-manipulation absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-[#2b5278] transition-colors"
+                          >
+                            {showConfirmPassword ? (
+                              <EyeOff className="w-4 h-4" />
+                            ) : (
+                              <Eye className="w-4 h-4" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {errorMessage && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2 rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-800"
+                    >
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                      <span className="leading-relaxed">{errorMessage}</span>
+                    </div>
+                  )}
+
+                  {successMessage && (
+                    <div
+                      role="status"
+                      className="flex items-start gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-800"
+                    >
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                      <span className="leading-relaxed">{successMessage}</span>
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={
+                      isPasswordSetupView
+                        ? !canSubmitInitialPassword
+                        : isSubmitting
+                    }
+                    onDoubleClick={() => scrollMainViewToTop()}
+                    className="touch-manipulation w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#2b5278] hover:bg-[#224261] active:scale-[0.98] transition-all text-white text-sm font-bold shadow-md shadow-[#2b5278]/20 disabled:opacity-45 disabled:cursor-not-allowed"
+                  >
+                    {isPasswordSetupView
+                      ? isSettingPassword
+                        ? 'កំពុងកំណត់ពាក្យសម្ងាត់...'
+                        : 'ចូលប្រើ'
+                      : isSubmitting
+                        ? 'កំពុងផ្ទៀងផ្ទាត់...'
+                        : 'ចូលប្រើ'}
+                  </button>
+
+                  <div className="flex justify-end pt-0.5">
+                    {!isPasswordSetupView ? (
                       <button
                         type="button"
-                        onClick={() => setShowPassword((prev) => !prev)}
+                        onClick={handleOpenPasswordSetup}
                         onDoubleClick={() => scrollMainViewToTop()}
-                        aria-label={
-                          showPassword ? 'Hide password' : 'Show password'
-                        }
-                        className="touch-manipulation absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-[#2b5278] transition-colors"
+                        className="touch-manipulation text-xs font-semibold text-[#2b5278] hover:text-[#1e3a5f] hover:underline underline-offset-2 transition-colors"
                       >
-                        {showPassword ? (
-                          <EyeOff className="w-4 h-4" />
-                        ) : (
-                          <Eye className="w-4 h-4" />
-                        )}
+                        មិនទាន់មានពាក្យសម្ងាត់?
                       </button>
-                    </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsPasswordSetupView(false);
+                          setErrorMessage(null);
+                          setSuccessMessage(null);
+                        }}
+                        onDoubleClick={() => scrollMainViewToTop()}
+                        className="touch-manipulation text-xs font-semibold text-[#2b5278] hover:text-[#1e3a5f] hover:underline underline-offset-2 transition-colors"
+                      >
+                        មានពាក្យសម្ងាត់រួចហើយ? ចូលប្រើ
+                      </button>
+                    )}
                   </div>
-                </>
-              ) : (
-                <>
+                </form>
+              )}
+
+              {/* CREATE NEW ACCOUNT MODE ("បង្កើតគណនីថ្មី") */}
+              {techTabMode === 'register' && (
+                <form
+                  onSubmit={handleRegisterSubmit}
+                  className="space-y-3.5"
+                  noValidate
+                >
                   <div className="space-y-1.5">
                     <label
-                      htmlFor="admin-email-input"
+                      htmlFor="reg-fullname"
                       className="block text-xs font-semibold text-slate-700"
                     >
-                      អ៊ីមែល ឬ ឈ្មោះអ្នកគ្រប់គ្រង (Email / Username)
+                      ឈ្មោះពេញ (Full Name) *
                     </label>
                     <div className="relative">
-                      <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
+                      <User className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/65" />
                       <input
-                        id="admin-email-input"
+                        id="reg-fullname"
                         type="text"
-                        value={adminEmail}
-                        onChange={(e) => setAdminEmail(e.target.value)}
-                        placeholder="e.g.kai@deo.com"
-                        autoComplete="username"
+                        value={regFullName}
+                        onChange={(e) => setRegFullName(e.target.value)}
+                        placeholder="ឧ. សុខា ម៉ាស៊ីនត្រជាក់ (Sokha Aircon)"
                         required
                         className={`${inputBaseClass} pl-10 pr-3.5`}
                       />
@@ -750,110 +1089,278 @@ export default function LoginForm({
 
                   <div className="space-y-1.5">
                     <label
-                      htmlFor="admin-pwd-input"
+                      htmlFor="reg-phone"
                       className="block text-xs font-semibold text-slate-700"
                     >
-                      ពាក្យសម្ងាត់ (Password)
+                      លេខទូរស័ព្ទ (Phone Number) *
                     </label>
                     <div className="relative">
-                      <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
+                      <Phone className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/65" />
                       <input
-                        id="admin-pwd-input"
-                        type={showPassword ? 'text' : 'password'}
-                        value={adminPassword}
-                        onChange={(e) => setAdminPassword(e.target.value)}
-                        placeholder="••••••••"
-                        autoComplete="current-password"
+                        id="reg-phone"
+                        type="tel"
+                        value={regPhone}
+                        onChange={(e) => setRegPhone(e.target.value)}
+                        placeholder="012 345 678"
                         required
-                        className={`${inputBaseClass} pl-10 pr-12`}
+                        className={`${inputBaseClass} pl-10 pr-3.5 font-mono tabular-nums`}
                       />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((prev) => !prev)}
-                        onDoubleClick={() => scrollMainViewToTop()}
-                        aria-label={
-                          showPassword ? 'Hide password' : 'Show password'
-                        }
-                        className="touch-manipulation absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-[#2b5278] transition-colors"
-                      >
-                        {showPassword ? (
-                          <EyeOff className="w-4 h-4" />
-                        ) : (
-                          <Eye className="w-4 h-4" />
-                        )}
-                      </button>
                     </div>
                   </div>
-                </>
-              )}
 
-              {errorMessage && (
-                <div
-                  role="alert"
-                  className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-800 space-y-2"
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="reg-location"
+                      className="block text-xs font-semibold text-slate-700"
+                    >
+                      ហាង / ទីតាំង (Shop / Location) *
+                    </label>
+                    <div className="relative">
+                      <Building2 className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/65" />
+                      <input
+                        id="reg-location"
+                        type="text"
+                        value={regShopLocation}
+                        onChange={(e) => setRegShopLocation(e.target.value)}
+                        placeholder="ឧ. ហាង សុខា ម៉ាស៊ីនត្រជាក់ · ភ្នំពេញ"
+                        required
+                        className={`${inputBaseClass} pl-10 pr-3.5`}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="border-t border-slate-100 pt-2">
+                    <button
+                      type="button"
+                      aria-expanded={showOptionalFields}
+                      onClick={() => setShowOptionalFields((prev) => !prev)}
+                      onDoubleClick={() => scrollMainViewToTop()}
+                      className="touch-manipulation w-full min-h-[44px] px-2 py-2 rounded-xl flex items-center justify-between text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                    >
+                      <span>
+                        ព័ត៌មានបន្ថែម (Optional){' '}
+                        <span className="font-normal text-slate-400">
+                          · Username / Email
+                        </span>
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-slate-500 shrink-0 transition-transform duration-200 ${
+                          showOptionalFields ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {showOptionalFields && (
+                      <div className="pt-2.5 space-y-3">
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor="reg-username"
+                            className="block text-xs font-semibold text-slate-700"
+                          >
+                            ឈ្មោះគណនី / Username (Optional)
+                          </label>
+                          <div className="relative">
+                            <AtSign className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/65" />
+                            <input
+                              id="reg-username"
+                              type="text"
+                              value={regUsername}
+                              onChange={(e) => setRegUsername(e.target.value)}
+                              placeholder="sokha_aircon"
+                              className={`${inputBaseClass} pl-10 pr-3.5 font-mono`}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor="reg-email"
+                            className="block text-xs font-semibold text-slate-700"
+                          >
+                            អ៊ីមែល (Email — Optional)
+                          </label>
+                          <div className="relative">
+                            <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/65" />
+                            <input
+                              id="reg-email"
+                              type="email"
+                              value={regEmail}
+                              onChange={(e) => setRegEmail(e.target.value)}
+                              placeholder="technician@example.com"
+                              className={`${inputBaseClass} pl-10 pr-3.5`}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <p className="text-[11px] text-slate-500 leading-relaxed">
+                    ចំណាំ៖ បន្ទាប់ពីចុះឈ្មោះ អ្នកអាចបង្កើតពាក្យសម្ងាត់ផ្ទាល់ខ្លួនបានភ្លាមៗ
+                    បន្ទាប់ពី Admin អនុម័តគណនីរបស់អ្នក។
+                  </p>
+
+                  {errorMessage && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2 rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-800"
+                    >
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                      <span className="leading-relaxed">{errorMessage}</span>
+                    </div>
+                  )}
+
+                  {successMessage && (
+                    <div
+                      role="status"
+                      className="flex items-start gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-800"
+                    >
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                      <span className="leading-relaxed">{successMessage}</span>
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={isRegistering}
+                    onDoubleClick={() => scrollMainViewToTop()}
+                    className="touch-manipulation w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#2b5278] hover:bg-[#224261] active:scale-[0.98] text-white text-sm font-bold shadow-md shadow-[#2b5278]/20 inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60"
+                  >
+                    {isRegistering ? (
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    ) : (
+                      <UserPlus className="w-4 h-4 shrink-0" />
+                    )}
+                    <span>
+                      {isRegistering
+                        ? 'កំពុងបញ្ជូនការចុះឈ្មោះ...'
+                        : 'ដាក់ស្នើចុះឈ្មោះ (Submit Registration)'}
+                    </span>
+                  </button>
+                </form>
+              )}
+            </>
+          ) : (
+            /* ADMIN LOGIN VIEW */
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[#2b5278] shrink-0" />
+                  <h2 className="text-sm font-bold text-slate-900">
+                    ចូលប្រើជាអ្នកគ្រប់គ្រង (Admin Login)
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleRoleSwitch('technician')}
+                  onDoubleClick={() => scrollMainViewToTop()}
+                  className="touch-manipulation inline-flex items-center gap-1 text-xs font-semibold text-[#2b5278] hover:text-[#1e3a5f]"
                 >
-                  <div className="flex items-start gap-2">
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>ត្រឡប់ក្រោយ</span>
+                </button>
+              </div>
+
+              <form
+                onSubmit={handleStandardSignInSubmit}
+                className="space-y-4"
+                noValidate
+              >
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="admin-email-input"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    អ៊ីមែល ឬ ឈ្មោះអ្នកគ្រប់គ្រង (Email / Username)
+                  </label>
+                  <div className="relative">
+                    <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/65" />
+                    <input
+                      id="admin-email-input"
+                      type="text"
+                      value={adminEmail}
+                      onChange={(e) => setAdminEmail(e.target.value)}
+                      placeholder="e.g.kai@deo.com"
+                      autoComplete="username"
+                      required
+                      className={`${inputBaseClass} pl-10 pr-3.5`}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="admin-pwd-input"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    ពាក្យសម្ងាត់
+                  </label>
+                  <div className="relative">
+                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/65" />
+                    <input
+                      id="admin-pwd-input"
+                      type={showAdminPassword ? 'text' : 'password'}
+                      value={adminPassword}
+                      onChange={(e) => setAdminPassword(e.target.value)}
+                      placeholder="................................"
+                      autoComplete="current-password"
+                      required
+                      className={`${inputBaseClass} pl-10 pr-12`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowAdminPassword((prev) => !prev)}
+                      onDoubleClick={() => scrollMainViewToTop()}
+                      aria-label={
+                        showAdminPassword ? 'Hide password' : 'Show password'
+                      }
+                      className="touch-manipulation absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-[#2b5278] transition-colors"
+                    >
+                      {showAdminPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {errorMessage && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-800"
+                  >
                     <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                     <span className="leading-relaxed">{errorMessage}</span>
                   </div>
-                  {pendingSetupIdentifier && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleTechModeSwitch('status', pendingSetupIdentifier)
-                      }
-                      onDoubleClick={() => scrollMainViewToTop()}
-                      className="touch-manipulation w-full min-h-[44px] px-3 py-2 rounded-lg bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
-                    >
-                      <KeyRound className="w-3.5 h-3.5 shrink-0" />
-                      <span>បង្កើតពាក្យសម្ងាត់ថ្មី (Create Password)</span>
-                    </button>
-                  )}
-                </div>
-              )}
+                )}
 
-              {successMessage && (
-                <div
-                  role="status"
-                  className="flex items-start gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-800"
-                >
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span className="leading-relaxed">{successMessage}</span>
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                onDoubleClick={() => scrollMainViewToTop()}
-                className="touch-manipulation w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#2b5278] hover:bg-[#224261] active:scale-[0.98] transition-all text-white text-sm font-bold shadow-md shadow-[#2b5278]/20 disabled:opacity-60"
-              >
-                {isSubmitting ? 'កំពុងផ្ទៀងផ្ទាត់...' : 'ចូលប្រើប្រាស់ / Login'}
-              </button>
-
-              {/* Secondary action inside card to open Status & Password setup */}
-              {roleTab === 'technician' && (
-                <div className="pt-3 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleTechModeSwitch('status', techIdentifier)
-                    }
-                    onDoubleClick={() => scrollMainViewToTop()}
-                    className="touch-manipulation w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-slate-50 hover:bg-[#e8eff5]/70 border border-[#d5e0ec] text-[#2b5278] text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors"
+                {successMessage && (
+                  <div
+                    role="status"
+                    className="flex items-start gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-800"
                   >
-                    <KeyRound className="w-3.5 h-3.5 shrink-0" />
-                    <span>ស្ថានភាព &amp; បង្កើតពាក្យសម្ងាត់</span>
-                  </button>
-                </div>
-              )}
-            </form>
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <span className="leading-relaxed">{successMessage}</span>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  onDoubleClick={() => scrollMainViewToTop()}
+                  className="touch-manipulation w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#2b5278] hover:bg-[#224261] active:scale-[0.98] transition-all text-white text-sm font-bold shadow-md shadow-[#2b5278]/20 disabled:opacity-60"
+                >
+                  {isSubmitting ? 'កំពុងផ្ទៀងផ្ទាត់...' : 'ចូលប្រើ'}
+                </button>
+              </form>
+            </div>
           )}
 
-          {/* First-Run Password Setup (only when server passcodes are not yet configured) */}
+          {/* First-Run Server Passcode Setup (only when server passcodes are not yet configured) */}
           {authStatus && !isCurrentRoleConfigured && showSetupForm && (
             <form
-              onSubmit={handleSetupSubmit}
+              onSubmit={handleServerSetupSubmit}
               className="pt-4 border-t border-slate-200 space-y-3"
             >
               <div className="flex items-center gap-2 text-xs font-semibold text-[#2b5278]">
@@ -896,7 +1403,7 @@ export default function LoginForm({
                   type="password"
                   value={setupPassword}
                   onChange={(e) => setSetupPassword(e.target.value)}
-                  placeholder="••••••••"
+                  placeholder="................................"
                   minLength={8}
                   required
                   className="w-full min-h-[44px] rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-2 focus:ring-[#2b5278]/15 px-3.5 text-xs"
@@ -915,7 +1422,7 @@ export default function LoginForm({
                   type="password"
                   value={setupConfirmPassword}
                   onChange={(e) => setSetupConfirmPassword(e.target.value)}
-                  placeholder="••••••••"
+                  placeholder="................................"
                   minLength={8}
                   required
                   className="w-full min-h-[44px] rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-2 focus:ring-[#2b5278]/15 px-3.5 text-xs"
@@ -936,6 +1443,24 @@ export default function LoginForm({
           )}
         </div>
       </div>
+
+      {/* Subtle Bottom-Right Admin Trigger */}
+      <button
+        type="button"
+        onClick={() =>
+          handleRoleSwitch(roleTab === 'admin' ? 'technician' : 'admin')
+        }
+        onDoubleClick={() => scrollMainViewToTop()}
+        aria-label={
+          roleTab === 'admin'
+            ? 'Back to Technician Sign In'
+            : 'Open Admin Login'
+        }
+        className="touch-manipulation fixed bottom-4 right-4 z-20 px-3 py-1.5 rounded-xl bg-white/85 hover:bg-white border border-[#b8d4e8] text-xs font-semibold text-slate-600 hover:text-[#2b5278] shadow-xs inline-flex items-center gap-1.5 transition-colors"
+      >
+        <ShieldCheck className="w-3.5 h-3.5 text-[#2b5278]" />
+        <span>{roleTab === 'admin' ? 'Technician' : 'Admin'}</span>
+      </button>
     </div>
   );
 }
