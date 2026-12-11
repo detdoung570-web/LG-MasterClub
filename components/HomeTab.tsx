@@ -253,8 +253,8 @@ export default function HomeTab({
                       +{formatPointsValue(item.totalPoints)} Pts
                     </p>
                     {isApproved ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 border border-blue-300 text-[10.5px] font-semibold text-blue-700 mt-1 whitespace-nowrap">
-                        <CheckCircle2 className="w-3 h-3 shrink-0 text-blue-600" />
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-green-50 border border-green-300 text-[10.5px] font-semibold text-green-700 mt-1 whitespace-nowrap">
+                        <CheckCircle2 className="w-3 h-3 shrink-0 text-green-600" />
                         <span>ត្រូវបានអនុម័ត</span>
                       </span>
                     ) : isPending ? (
