@@ -886,7 +886,7 @@ export default function LoginForm({
                           type={showTechPassword ? 'text' : 'password'}
                           value={techPassword}
                           onChange={(e) => setTechPassword(e.target.value)}
-                          placeholder="................................"
+                          placeholder="********"
                           autoComplete="current-password"
                           required
                           className={`${inputBaseClass} pl-10 pr-12`}
@@ -924,7 +924,7 @@ export default function LoginForm({
                             type={showNewPassword ? 'text' : 'password'}
                             value={newPassword}
                             onChange={(e) => setNewPassword(e.target.value)}
-                            placeholder="................................"
+                            placeholder="********"
                             autoComplete="new-password"
                             disabled={!isApprovedForPasswordSetup}
                             required
@@ -962,7 +962,7 @@ export default function LoginForm({
                             type={showConfirmPassword ? 'text' : 'password'}
                             value={confirmPassword}
                             onChange={(e) => setConfirmPassword(e.target.value)}
-                            placeholder="................................"
+                            placeholder="********"
                             autoComplete="new-password"
                             disabled={!isApprovedForPasswordSetup}
                             required
@@ -1302,7 +1302,7 @@ export default function LoginForm({
                       type={showAdminPassword ? 'text' : 'password'}
                       value={adminPassword}
                       onChange={(e) => setAdminPassword(e.target.value)}
-                      placeholder="................................"
+                      placeholder="********"
                       autoComplete="current-password"
                       required
                       className={`${inputBaseClass} pl-10 pr-12`}
@@ -1403,7 +1403,7 @@ export default function LoginForm({
                   type="password"
                   value={setupPassword}
                   onChange={(e) => setSetupPassword(e.target.value)}
-                  placeholder="................................"
+                  placeholder="********"
                   minLength={8}
                   required
                   className="w-full min-h-[44px] rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-2 focus:ring-[#2b5278]/15 px-3.5 text-xs"
@@ -1422,7 +1422,7 @@ export default function LoginForm({
                   type="password"
                   value={setupConfirmPassword}
                   onChange={(e) => setSetupConfirmPassword(e.target.value)}
-                  placeholder="................................"
+                  placeholder="********"
                   minLength={8}
                   required
                   className="w-full min-h-[44px] rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-2 focus:ring-[#2b5278]/15 px-3.5 text-xs"
