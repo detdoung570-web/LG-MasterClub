@@ -143,9 +143,10 @@ export default function RewardsTab({
                     <h3 className="text-[13.5px] font-bold text-slate-900 leading-snug">
                       {reward.titleKm}
                     </h3>
+                    {/* រង្វាន់ផ្ដល់ជូន 
                     <p className="mt-1 text-[11.5px] text-slate-600 leading-relaxed line-clamp-2">
                       {reward.descriptionKm}
-                    </p>
+                    </p> */}
                   </div>
 
                   <div className="mt-3 flex items-center justify-between gap-2">
