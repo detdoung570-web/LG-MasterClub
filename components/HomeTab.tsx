@@ -135,9 +135,6 @@ export default function HomeTab({
                 គ្រឿង
               </span>
             </p>
-            <p className="mt-1.5 text-[11px] text-slate-500">
-              Verified LG RAC Units
-            </p>
           </div>
         </div>
 
@@ -161,9 +158,6 @@ export default function HomeTab({
               <span className="text-sm font-sans font-semibold text-slate-600">
                 លើក
               </span>
-            </p>
-            <p className="mt-1.5 text-[11px] text-[#2b5278] font-medium">
-              (Redeemed)
             </p>
           </div>
         </button>

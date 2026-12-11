@@ -874,7 +874,7 @@ export default function ScanTab({
 
     if (!referenceFile) {
       setReferencePhotoError(
-        'ជំហានទី ២៖ សូមថត ឬ ជ្រើសរើសរូបភាពយោងទីតាំងការងារជាមុនសិន (Step 2: Reference photo is required).'
+        'ជំហានទី ២៖ សូមថត ឬ ជ្រើសរើសរូបភាពយោងទីតាំងការងារជាមុនសិន'
       );
       return;
     }
@@ -994,11 +994,8 @@ export default function ScanTab({
       <div className="space-y-2.5">
         <div>
           <h2 className="text-[17px] font-bold text-slate-900 leading-snug text-balance">
-            ស្កេន Serial &amp; ថតរូបភាពយោង LG RAC
+            ស្កេន លេខកូដ
           </h2>
-          <p className="mt-1 text-xs text-slate-500 leading-relaxed">
-            ផ្ទៀងផ្ទាត់ ២ ជំហាន៖ (១) ស្កេនលេខស៊េរី · (២) ថតរូបភាពទីតាំងលាង ឬ ដំឡើង
-          </p>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
@@ -1019,9 +1016,6 @@ export default function ScanTab({
             <div className="min-w-0">
               <p className="text-[11px] font-bold leading-tight truncate">
                 ជំហានទី ១ · Serial
-              </p>
-              <p className="text-[10px] opacity-80 truncate font-mono">
-                {isSerialValid ? normalizedSerial : 'ស្កេន ឬ បញ្ចូល S/N'}
               </p>
             </div>
           </div>
@@ -1049,13 +1043,6 @@ export default function ScanTab({
             <div className="min-w-0">
               <p className="text-[11px] font-bold leading-tight truncate">
                 ជំហានទី ២ · Reference Photo
-              </p>
-              <p className="text-[10px] opacity-80 truncate">
-                {!isSerialValid
-                  ? 'ជាប់សោរ (Locked)'
-                  : referenceFile
-                    ? 'រួចរាល់ (Attached)'
-                    : 'តម្រូវឱ្យថតរូបយោង'}
               </p>
             </div>
           </div>
@@ -1226,7 +1213,7 @@ export default function ScanTab({
         <div className="space-y-3.5">
           <div className="flex items-center justify-between gap-2 border-b border-[#e2e8f0] pb-2">
             <p className="text-xs font-bold text-[#1e293b]">
-              ជំហានទី ១ - លេខស៊េរីម៉ាស៊ីនត្រជាក់ (Step 1: Serial Number)
+              ជំហានទី ១ - លេខស៊េរីម៉ាស៊ីនត្រជាក់
             </p>
             <span className="text-[11px] font-mono font-bold text-[#2b5278] tabular-nums shrink-0">
               {resolvedModel ? `${resolvedModel.code} · ` : ''}+{formattedPreviewPoints} Pts
@@ -1336,7 +1323,7 @@ export default function ScanTab({
           <div className="flex items-start justify-between gap-2">
             <div className="space-y-0.5">
               <p className="text-xs font-bold text-[#1e293b]">
-                ជំហានទី ២ - រូបភាពយោង (Reference Photo) *
+                ជំហានទី ២ - រូបភាពយោង *
               </p>
             </div>
             {referencePreviewUrl && isSerialValid ? (
@@ -1403,9 +1390,6 @@ export default function ScanTab({
                   <span>ជ្រើសពី Gallery</span>
                 </button>
               </div>
-              <p className="text-[10.5px] text-slate-600 text-center">
-                រូបភាពនឹងត្រូវបង្រួមទំហំដោយស្វ័យប្រវត្តិ (Auto-compressed) មុនពេល Upload
-              </p>
             </div>
           ) : (
             <div className="rounded-xl bg-white border border-[#b8c7d9] p-3 space-y-2.5">

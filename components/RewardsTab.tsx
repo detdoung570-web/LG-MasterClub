@@ -94,18 +94,8 @@ export default function RewardsTab({
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-[16px] font-bold text-slate-900 leading-snug">
-            រង្វាន់ (Rewards Catalog)
+            រង្វាន់
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            ដោះដូរពិន្ទុរបស់អ្នកជាមួយរង្វាន់ផ្លូវការ LG &amp; GGear
-          </p>
-        </div>
-
-        <div className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#8da4bc] shadow-2xs">
-          <Star className="w-3.5 h-3.5 text-[#2b5278] fill-[#2b5278]" />
-          <span className="text-xs font-bold text-[#1e293b] font-mono tabular-nums whitespace-nowrap">
-            {formatPointsValue(currentPoints)} Pts
-          </span>
         </div>
       </div>
 
@@ -166,9 +156,6 @@ export default function RewardsTab({
                           {formatPointsValue(reward.pointsCost)} Pts
                         </span>
                       </div>
-                      <p className="text-[10.5px] text-slate-500 font-mono tabular-nums">
-                        {inStock ? `ស្តុកនៅសល់: ${reward.stock}` : 'អស់ស្តុក (Out of Stock)'}
-                      </p>
                     </div>
 
                     <button
@@ -201,7 +188,7 @@ export default function RewardsTab({
         <section aria-label="Recent redemptions" className="space-y-2.5 pt-1">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-slate-900">
-              ប្រវត្តិដោះដូរថ្មីៗ (Redemption Requests)
+              ប្រវត្តិដោះដូរថ្មីៗ
             </h3>
             <span className="text-xs text-slate-500 tabular-nums">
               {redemptions.length} ប្រតិបត្តិការ

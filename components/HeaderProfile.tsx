@@ -25,16 +25,7 @@ export default function HeaderProfile({
     <header className="sticky top-0 z-30 bg-white">
       {/* Top Bar Branding Row */}
       <div className="flex items-center justify-between px-4 py-2">
-        <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600 whitespace-nowrap shrink-0">
-          <Send className="w-3.5 h-3.5 text-[#2b5278]" strokeWidth={2} />
-          <span>Telegram Mini App</span>
-        </div>
-
         <div className="flex items-center gap-2 shrink-0">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-white border border-[#8da4bc] text-[11px] font-semibold text-[#395177] whitespace-nowrap shadow-2xs">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#2b5278]" strokeWidth={2} />
-            <span>GGEAR Partner</span>
-          </div>
 
           {onRefresh && (
             <button
