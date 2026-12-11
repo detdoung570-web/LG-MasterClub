@@ -9,10 +9,10 @@ import BottomNav from '@/components/BottomNav';
 const AdminDashboard = dynamic(() => import('@/components/AdminDashboard'), {
   ssr: false,
   loading: () => (
-    <div className="min-h-screen bg-[#f4f7fa] flex items-center justify-center p-6">
-      <div className="w-full max-w-md rounded-2xl bg-white border border-[#d5e0ec] p-6 space-y-3 shadow-sm">
-        <div className="h-5 w-44 rounded bg-slate-200 animate-pulse" />
-        <div className="h-24 rounded-xl bg-slate-100 animate-pulse" />
+    <div className="min-h-screen bg-[#f5f5f7] flex items-center justify-center p-6">
+      <div className="w-full max-w-md rounded-2xl bg-white border border-zinc-200 p-6 space-y-3 shadow-sm">
+        <div className="h-5 w-44 rounded bg-zinc-200 animate-pulse" />
+        <div className="h-24 rounded-xl bg-zinc-100 animate-pulse" />
       </div>
     </div>
   ),
@@ -858,17 +858,17 @@ export default function ClubApp() {
   // --- Render Views ---
   if (isAuthLoading) {
     return (
-      <div className="min-h-screen bg-[#f4f7fa] text-slate-900 flex flex-col items-center justify-center px-4">
-        <div className="w-full max-w-md rounded-2xl bg-white border border-[#d5e0ec] p-6 shadow-sm space-y-4">
+      <div className="min-h-screen bg-[#f5f5f7] text-zinc-900 flex flex-col items-center justify-center px-4">
+        <div className="w-full max-w-md rounded-2xl bg-white border border-zinc-200 p-6 shadow-sm space-y-4">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-full bg-slate-200 animate-pulse shrink-0" />
+            <div className="w-11 h-11 rounded-full bg-zinc-200 animate-pulse shrink-0" />
             <div className="flex-1 space-y-2">
-              <div className="h-4 w-40 rounded bg-slate-200 animate-pulse" />
-              <div className="h-3 w-28 rounded bg-slate-100 animate-pulse" />
+              <div className="h-4 w-40 rounded bg-zinc-200 animate-pulse" />
+              <div className="h-3 w-28 rounded bg-zinc-100 animate-pulse" />
             </div>
           </div>
-          <div className="h-24 rounded-xl bg-slate-100 animate-pulse" />
-          <div className="h-12 rounded-xl bg-slate-100 animate-pulse" />
+          <div className="h-24 rounded-xl bg-zinc-100 animate-pulse" />
+          <div className="h-12 rounded-xl bg-zinc-100 animate-pulse" />
         </div>
       </div>
     );
@@ -942,15 +942,15 @@ export default function ClubApp() {
       ref={mainContainerRef}
       onDoubleClick={handleGlobalButtonDoubleClick}
       onClickCapture={handleGlobalButtonClickCapture}
-      className="min-h-screen bg-[#f4f7fa] text-slate-900 touch-manipulation"
+      className="min-h-screen bg-[#f5f5f7] text-zinc-900 touch-manipulation"
     >
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
 
-      <div className="max-w-md mx-auto min-h-screen flex flex-col bg-white border-x border-[#d5e0ec] shadow-sm">
+      <div className="max-w-md mx-auto min-h-screen flex flex-col bg-[#f5f5f7] border-x border-zinc-200 shadow-sm">
         {currentUser.role === 'admin' && isAdminPreviewingTech && (
-          <div className="px-4 py-2 bg-[#e8eff5] border-b border-[#b8c7d9] flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#1e293b]">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#2b5278] shrink-0" />
+          <div className="px-4 py-2 bg-[#FDF2F4] border-b border-[#F3C6D0] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-900">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#9E0B32] shrink-0" />
               <span>Admin Preview Mode</span>
             </div>
             <button
@@ -960,7 +960,7 @@ export default function ClubApp() {
                 void refreshLiveData();
               }}
               onDoubleClick={() => scrollMainViewToTop(mainContainerRef.current)}
-              className="touch-manipulation px-2.5 py-1 rounded-lg bg-[#2b5278] hover:bg-[#1e3a5f] text-[11px] font-bold text-white shadow-xs transition-all"
+              className="touch-manipulation px-2.5 py-1 rounded-lg bg-[#9E0B32] hover:bg-[#7F0827] text-[11px] font-bold text-white shadow-xs transition-all"
             >
               ត្រឡប់ទៅ Admin CMS
             </button>

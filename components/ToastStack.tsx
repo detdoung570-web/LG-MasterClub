@@ -29,12 +29,12 @@ export default function ToastStack({ toasts, onDismiss }: ToastStackProps) {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -10, scale: 0.97 }}
                 transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                className={`pointer-events-auto flex items-start gap-3 px-3.5 py-3 rounded-xl border shadow-lg shadow-[#2b5278]/10 ${
+                className={`pointer-events-auto flex items-start gap-3 px-3.5 py-3 rounded-xl border shadow-lg shadow-zinc-900/10 ${
                   isSuccess
-                    ? 'bg-white border-emerald-200 text-slate-900'
+                    ? 'bg-white border-emerald-200 text-zinc-900'
                     : isError
-                      ? 'bg-white border-rose-200 text-slate-900'
-                      : 'bg-[#e8eff5] border-[#b8c7d9] text-[#1e293b]'
+                      ? 'bg-white border-rose-200 text-zinc-900'
+                      : 'bg-white border-[#F3C6D0] text-zinc-900'
                 }`}
               >
                 {isSuccess ? (
@@ -42,15 +42,15 @@ export default function ToastStack({ toasts, onDismiss }: ToastStackProps) {
                 ) : isError ? (
                   <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
                 ) : (
-                  <Info className="w-5 h-5 text-[#2b5278] shrink-0 mt-0.5" />
+                  <Info className="w-5 h-5 text-[#9E0B32] shrink-0 mt-0.5" />
                 )}
 
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs font-bold leading-snug text-slate-900">
+                  <p className="text-xs font-bold leading-snug text-zinc-900">
                     {toast.title}
                   </p>
                   {toast.subtitle && (
-                    <p className="text-[11px] text-slate-700 mt-0.5 leading-snug">
+                    <p className="text-[11px] text-zinc-600 mt-0.5 leading-snug">
                       {toast.subtitle}
                     </p>
                   )}
@@ -61,7 +61,7 @@ export default function ToastStack({ toasts, onDismiss }: ToastStackProps) {
                   onClick={() => onDismiss(toast.id)}
                   onDoubleClick={() => scrollMainViewToTop()}
                   aria-label="Dismiss notification"
-                  className="touch-manipulation p-1 -m-1 text-slate-500 hover:text-[#2b5278] transition-colors"
+                  className="touch-manipulation p-1 -m-1 text-zinc-500 hover:text-[#9E0B32] transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>

@@ -47,7 +47,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  themeColor: '#FFFFFF',
+  themeColor: '#18181B',
 };
 
 export default function RootLayout({
@@ -61,7 +61,7 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${kantumruyPro.variable} ${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
     >
-      <body suppressHydrationWarning className="bg-slate-50 text-slate-900 antialiased">
+      <body suppressHydrationWarning className="bg-[#f5f5f7] text-zinc-900 antialiased">
         <TelegramScript />
         {children}
       </body>

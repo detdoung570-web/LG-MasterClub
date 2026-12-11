@@ -125,7 +125,7 @@ function formatReadableDate(iso?: string): string {
 }
 
 const inputBaseClass =
-  'w-full min-h-[46px] rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-2 focus:ring-[#2b5278]/15 text-sm transition-colors';
+  'w-full min-h-[46px] rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#9E0B32] focus:outline-none focus:ring-2 focus:ring-[#9E0B32]/15 text-sm transition-colors';
 
 export default function RegisterAndSetPassword({
   initialIdentifier = '',
@@ -607,7 +607,7 @@ export default function RegisterAndSetPassword({
             onDoubleClick={() => scrollMainViewToTop()}
             className={`touch-manipulation min-h-[44px] px-3 py-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
               viewMode === 'signup'
-                ? 'bg-white text-[#2b5278] shadow-xs'
+                ? 'bg-white text-[#9E0B32] shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -625,7 +625,7 @@ export default function RegisterAndSetPassword({
             onDoubleClick={() => scrollMainViewToTop()}
             className={`touch-manipulation min-h-[44px] px-3 py-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
               viewMode === 'status'
-                ? 'bg-white text-[#2b5278] shadow-xs'
+                ? 'bg-white text-[#9E0B32] shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -683,7 +683,7 @@ export default function RegisterAndSetPassword({
               ឈ្មោះពេញ (Full Name) *
             </label>
             <div className="relative">
-              <User className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
+              <User className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9E0B32]/60" />
               <input
                 id="reg-fullname"
                 type="text"
@@ -704,7 +704,7 @@ export default function RegisterAndSetPassword({
               លេខទូរស័ព្ទ (Phone Number) *
             </label>
             <div className="relative">
-              <Phone className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
+              <Phone className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9E0B32]/60" />
               <input
                 id="reg-phone"
                 type="tel"
@@ -725,7 +725,7 @@ export default function RegisterAndSetPassword({
               ហាង / ទីតាំង (Shop / Location) *
             </label>
             <div className="relative">
-              <Building2 className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
+              <Building2 className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9E0B32]/60" />
               <input
                 id="reg-location"
                 type="text"
@@ -770,7 +770,7 @@ export default function RegisterAndSetPassword({
                     ឈ្មោះគណនី / Username (Optional)
                   </label>
                   <div className="relative">
-                    <AtSign className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
+                    <AtSign className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9E0B32]/60" />
                     <input
                       id="reg-telegram"
                       type="text"
@@ -790,7 +790,7 @@ export default function RegisterAndSetPassword({
                     អ៊ីមែល (Email — Optional)
                   </label>
                   <div className="relative">
-                    <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
+                    <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9E0B32]/60" />
                     <input
                       id="reg-email"
                       type="email"
@@ -814,7 +814,7 @@ export default function RegisterAndSetPassword({
             type="submit"
             disabled={isRegistering}
             onDoubleClick={() => scrollMainViewToTop()}
-            className="touch-manipulation w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#2b5278] hover:bg-[#224261] active:scale-[0.98] text-white text-sm font-bold shadow-md shadow-[#2b5278]/20 inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60"
+            className="touch-manipulation w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] active:scale-[0.98] text-white text-sm font-bold shadow-md shadow-[#9E0B32]/20 inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60"
           >
             {isRegistering ? (
               <Loader2 className="w-4 h-4 animate-spin shrink-0" />
@@ -849,7 +849,7 @@ export default function RegisterAndSetPassword({
             </label>
             <div className="flex items-stretch gap-2">
               <div className="relative flex-1 min-w-0">
-                <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9E0B32]/60" />
                 <input
                   id="status-lookup-input"
                   type="text"
@@ -868,7 +868,7 @@ export default function RegisterAndSetPassword({
                 type="submit"
                 disabled={isCheckingStatus}
                 onDoubleClick={() => scrollMainViewToTop()}
-                className="touch-manipulation min-h-[44px] px-4 py-2 rounded-xl bg-[#2b5278] hover:bg-[#224261] active:scale-[0.98] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 transition-all disabled:opacity-60 whitespace-nowrap"
+                className="touch-manipulation min-h-[44px] px-4 py-2 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] active:scale-[0.98] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 transition-all disabled:opacity-60 whitespace-nowrap"
               >
                 {isCheckingStatus ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
@@ -989,7 +989,7 @@ export default function RegisterAndSetPassword({
                 className="border-t border-slate-100 pt-4 space-y-3.5"
                 noValidate
               >
-                <div className="flex items-center gap-2 text-xs font-bold text-[#2b5278]">
+                <div className="flex items-center gap-2 text-xs font-bold text-[#9E0B32]">
                   <KeyRound className="w-4 h-4 shrink-0" />
                   <span>បង្កើតពាក្យសម្ងាត់ថ្មី (Create Your Password)</span>
                 </div>
@@ -1002,7 +1002,7 @@ export default function RegisterAndSetPassword({
                     ពាក្យសម្ងាត់ថ្មី (New Password) *
                   </label>
                   <div className="relative">
-                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
+                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9E0B32]/60" />
                     <input
                       id="setup-new-password"
                       type={showNewPassword ? 'text' : 'password'}
@@ -1020,7 +1020,7 @@ export default function RegisterAndSetPassword({
                       aria-label={
                         showNewPassword ? 'Hide password' : 'Show password'
                       }
-                      className="touch-manipulation absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-[#2b5278] transition-colors"
+                      className="touch-manipulation absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-[#9E0B32] transition-colors"
                     >
                       {showNewPassword ? (
                         <EyeOff className="w-4 h-4" />
@@ -1063,7 +1063,7 @@ export default function RegisterAndSetPassword({
                     បញ្ជាក់ពាក្យសម្ងាត់ (Confirm Password) *
                   </label>
                   <div className="relative">
-                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]/60" />
+                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9E0B32]/60" />
                     <input
                       id="setup-confirm-password"
                       type={showConfirmPassword ? 'text' : 'password'}
@@ -1081,7 +1081,7 @@ export default function RegisterAndSetPassword({
                       aria-label={
                         showConfirmPassword ? 'Hide password' : 'Show password'
                       }
-                      className="touch-manipulation absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-[#2b5278] transition-colors"
+                      className="touch-manipulation absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-[#9E0B32] transition-colors"
                     >
                       {showConfirmPassword ? (
                         <EyeOff className="w-4 h-4" />
@@ -1096,7 +1096,7 @@ export default function RegisterAndSetPassword({
                   type="submit"
                   disabled={isSettingPassword}
                   onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#2b5278] hover:bg-[#224261] active:scale-[0.98] text-white text-sm font-bold shadow-md shadow-[#2b5278]/20 inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60"
+                  className="touch-manipulation w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] active:scale-[0.98] text-white text-sm font-bold shadow-md shadow-[#9E0B32]/20 inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60"
                 >
                   {isSettingPassword ? (
                     <Loader2 className="w-4 h-4 animate-spin shrink-0" />
@@ -1137,7 +1137,7 @@ export default function RegisterAndSetPassword({
                     onAuthSuccess(activatedSession.session, activatedSession.token)
                   }
                   onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#224261] text-white text-xs font-bold transition-colors"
+                  className="touch-manipulation w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold transition-colors"
                 >
                   ចូលប្រើប្រាស់កម្មវិធីឥឡូវនេះ (Enter App)
                 </button>
@@ -1153,7 +1153,7 @@ export default function RegisterAndSetPassword({
                       )
                     }
                     onDoubleClick={() => scrollMainViewToTop()}
-                    className="touch-manipulation w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#224261] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                    className="touch-manipulation w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
                     <span>ទៅកាន់ទំព័រចូលប្រើ (Go to Login)</span>

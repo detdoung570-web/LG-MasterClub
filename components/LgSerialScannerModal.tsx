@@ -502,20 +502,20 @@ export default function LgSerialScannerModal({
       role="dialog"
       aria-modal="true"
       aria-label="LG Serial Number Auto Scanner"
-      className="fixed inset-0 z-50 bg-slate-950 flex flex-col justify-between text-white"
+      className="fixed inset-0 z-50 bg-zinc-950 flex flex-col justify-between text-white"
     >
       {/* Hidden DOM container for optional html5-qrcode single-frame fallback */}
       <div id={MANUAL_PHOTO_SCANNER_ID} className="hidden" aria-hidden="true" />
 
       {/* Top Header Bar */}
-      <div className="relative z-20 flex items-center justify-between px-4 py-3 bg-slate-950/90 border-b border-slate-800">
+      <div className="relative z-20 flex items-center justify-between px-4 py-3 bg-zinc-950/90 border-b border-zinc-800">
         <div className="flex items-center gap-2 min-w-0">
-          <ScanBarcode className="w-5 h-5 text-[#7dd3fc] shrink-0" />
+          <ScanBarcode className="w-5 h-5 text-[#FB7185] shrink-0" />
           <div className="min-w-0">
             <p className="text-xs font-bold text-white truncate">
               LG Serial Auto-Scanner
             </p>
-            <p className="text-[11px] text-slate-400 truncate">
+            <p className="text-[11px] text-zinc-400 truncate">
               ស្កេនស្វ័យប្រវត្តិ · Auto-detect &amp; Capture
             </p>
           </div>
@@ -526,7 +526,7 @@ export default function LgSerialScannerModal({
           onClick={handleCancelClose}
           onDoubleClick={() => scrollMainViewToTop()}
           aria-label="Close scanner"
-          className="touch-manipulation min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 inline-flex items-center gap-1.5 transition-colors"
+          className="touch-manipulation min-h-[38px] px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-bold text-zinc-200 inline-flex items-center gap-1.5 transition-colors"
         >
           <X className="w-4 h-4" />
           <span>បិទ</span>
@@ -546,7 +546,7 @@ export default function LgSerialScannerModal({
         {/* Dark vignette around center scan box */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-slate-950/45"
+          className="pointer-events-none absolute inset-0 bg-zinc-950/45"
         />
 
         {/* Center Focused Scan Frame + Helper Copy */}
@@ -556,7 +556,7 @@ export default function LgSerialScannerModal({
               isSuccessHighlight
                 ? 'border-emerald-400 bg-emerald-500/20 shadow-[0_0_0_4px_rgba(16,185,129,0.28)]'
                 : pendingCandidate
-                  ? 'border-[#38bdf8] bg-[#38bdf8]/10'
+                  ? 'border-[#E11D48] bg-[#E11D48]/10'
                   : 'border-white/75 bg-transparent'
             }`}
           >
@@ -564,25 +564,25 @@ export default function LgSerialScannerModal({
             <span
               aria-hidden="true"
               className={`pointer-events-none absolute -top-0.5 -left-0.5 w-6 h-6 border-t-4 border-l-4 rounded-tl-xl ${
-                isSuccessHighlight ? 'border-emerald-400' : 'border-[#38bdf8]'
+                isSuccessHighlight ? 'border-emerald-400' : 'border-[#E11D48]'
               }`}
             />
             <span
               aria-hidden="true"
               className={`pointer-events-none absolute -top-0.5 -right-0.5 w-6 h-6 border-t-4 border-r-4 rounded-tr-xl ${
-                isSuccessHighlight ? 'border-emerald-400' : 'border-[#38bdf8]'
+                isSuccessHighlight ? 'border-emerald-400' : 'border-[#E11D48]'
               }`}
             />
             <span
               aria-hidden="true"
               className={`pointer-events-none absolute -bottom-0.5 -left-0.5 w-6 h-6 border-b-4 border-l-4 rounded-bl-xl ${
-                isSuccessHighlight ? 'border-emerald-400' : 'border-[#38bdf8]'
+                isSuccessHighlight ? 'border-emerald-400' : 'border-[#E11D48]'
               }`}
             />
             <span
               aria-hidden="true"
               className={`pointer-events-none absolute -bottom-0.5 -right-0.5 w-6 h-6 border-b-4 border-r-4 rounded-br-xl ${
-                isSuccessHighlight ? 'border-emerald-400' : 'border-[#38bdf8]'
+                isSuccessHighlight ? 'border-emerald-400' : 'border-[#E11D48]'
               }`}
             />
 
@@ -592,15 +592,15 @@ export default function LgSerialScannerModal({
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-x-3 top-3 bottom-3 overflow-hidden"
               >
-                <div className="animate-scan-beam h-[2px] w-full bg-[#38bdf8] shadow-[0_0_12px_#38bdf8]" />
+                <div className="animate-scan-beam h-[2px] w-full bg-[#E11D48] shadow-[0_0_12px_#E11D48]" />
               </div>
             )}
 
             {/* Status / Initialization / Capture Feedback inside Box */}
             {isInitializingCamera && (
               <div className="flex flex-col items-center gap-2 text-center px-3">
-                <Loader2 className="w-6 h-6 text-[#7dd3fc] animate-spin" />
-                <span className="text-xs font-medium text-slate-200">
+                <Loader2 className="w-6 h-6 text-[#FB7185] animate-spin" />
+                <span className="text-xs font-medium text-zinc-200">
                   កំពុងបើកកាមេរ៉ាក្រោយ...
                 </span>
               </div>
@@ -614,14 +614,14 @@ export default function LgSerialScannerModal({
             )}
 
             {!isSuccessHighlight && pendingCandidate && (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-900/85 border border-[#38bdf8]/60 text-[11px] font-mono text-[#7dd3fc]">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-zinc-900/85 border border-[#E11D48]/60 text-[11px] font-mono text-[#FDA4AF]">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 <span>Confirming {pendingCandidate}...</span>
               </div>
             )}
           </div>
 
-          <p className="text-center text-xs font-medium text-white bg-slate-900/85 border border-white/15 rounded-xl px-3.5 py-2 leading-relaxed">
+          <p className="text-center text-xs font-medium text-white bg-zinc-900/85 border border-white/15 rounded-xl px-3.5 py-2 leading-relaxed">
             Align the LG Serial Number (e.g., 408KTHK00221) inside the box
           </p>
 
@@ -638,13 +638,13 @@ export default function LgSerialScannerModal({
       </div>
 
       {/* Bottom Controls: Manual Capture & Cancel Fallbacks */}
-      <div className="relative z-20 px-4 py-4 bg-slate-950 border-t border-slate-800">
+      <div className="relative z-20 px-4 py-4 bg-zinc-950 border-t border-zinc-800">
         <div className="max-w-md mx-auto grid grid-cols-2 gap-3">
           <button
             type="button"
             onClick={handleCancelClose}
             onDoubleClick={() => scrollMainViewToTop()}
-            className="touch-manipulation min-h-[48px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+            className="touch-manipulation min-h-[48px] px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
           >
             <X className="w-4 h-4" />
             <span>Cancel</span>
@@ -655,7 +655,7 @@ export default function LgSerialScannerModal({
             disabled={!cameraReady || isManualCapturing || isSuccessHighlight}
             onClick={() => void handleManualCapture()}
             onDoubleClick={() => scrollMainViewToTop()}
-            className="touch-manipulation min-h-[48px] px-4 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+            className="touch-manipulation min-h-[48px] px-4 py-2.5 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
           >
             {isManualCapturing ? (
               <>

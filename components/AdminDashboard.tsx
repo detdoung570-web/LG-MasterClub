@@ -1004,12 +1004,12 @@ export default function AdminDashboard({
   };
 
   return (
-    <div className="min-h-screen bg-[#f4f7fa] text-slate-900">
+    <div className="min-h-screen bg-[#f5f5f7] text-slate-900">
       {/* Top Admin Bar */}
-      <header className="sticky top-0 z-30 bg-white border-b border-[#d5e0ec] shadow-2xs">
+      <header className="sticky top-0 z-30 bg-white border-b border-zinc-200 shadow-2xs">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#2b5278] flex items-center justify-center shrink-0 shadow-xs">
+            <div className="w-9 h-9 rounded-xl bg-[#9E0B32] flex items-center justify-center shrink-0 shadow-xs">
               <ShieldCheck className="w-5 h-5 text-white" />
             </div>
             <div className="min-w-0">
@@ -1028,10 +1028,10 @@ export default function AdminDashboard({
               onClick={() => void onRefreshData()}
               disabled={isSyncing}
               title="ធ្វើបច្ចុប្បន្នភាពទិន្នន័យពី Supabase (Refresh Live Data)"
-              className="min-h-[40px] px-3 py-2 rounded-xl bg-white hover:bg-[#e8eff5] border border-[#b8c7d9] text-xs font-semibold text-[#2b5278] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors disabled:opacity-60 shadow-2xs"
+              className="min-h-[40px] px-3 py-2 rounded-xl bg-white hover:bg-[#FDF2F4] border border-[#F3C6D0] text-xs font-semibold text-[#9E0B32] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors disabled:opacity-60 shadow-2xs"
             >
               <RefreshCw
-                className={`w-4 h-4 text-[#2b5278] shrink-0 ${
+                className={`w-4 h-4 text-[#9E0B32] shrink-0 ${
                   isSyncing ? 'animate-spin' : ''
                 }`}
               />
@@ -1043,9 +1043,9 @@ export default function AdminDashboard({
             <button
               type="button"
               onClick={onSwitchToTechnicianView}
-              className="min-h-[40px] px-3 py-2 rounded-xl bg-[#e8eff5] hover:bg-[#dce6f0] border border-[#b8c7d9] text-xs font-bold text-[#1e293b] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors shadow-2xs"
+              className="min-h-[40px] px-3 py-2 rounded-xl bg-[#FDF2F4] hover:bg-[#FCE7EC] border border-[#F3C6D0] text-xs font-bold text-zinc-900 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors shadow-2xs"
             >
-              <Smartphone className="w-4 h-4 text-[#2b5278] shrink-0" />
+              <Smartphone className="w-4 h-4 text-[#9E0B32] shrink-0" />
               <span className="hidden sm:inline">មើលកម្មវិធីជាង (Technician View)</span>
               <span className="sm:hidden">App View</span>
             </button>
@@ -1112,7 +1112,7 @@ export default function AdminDashboard({
           aria-label="Platform summary KPIs"
           className="grid grid-cols-2 lg:grid-cols-4 gap-3"
         >
-          <div className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-4">
+          <div className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-4">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-medium text-slate-500">
                 ជាងបច្ចេកទេសសរុប (Technicians)
@@ -1127,19 +1127,19 @@ export default function AdminDashboard({
               {state.technicians.length}
             </p>
           </div>
-          <div className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-4">
+          <div className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-4">
             <p className="text-xs font-medium text-slate-500">ដំឡើងផ្ទៀងផ្ទាត់រួច (Verified)</p>
             <p className="mt-2 text-2xl font-bold text-emerald-700 font-mono tabular-nums">
               {verifiedInstallsCount}
             </p>
           </div>
-          <div className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-4">
+          <div className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-4">
             <p className="text-xs font-medium text-slate-500">សំណើរង្វាន់រង់ចាំ (Pending)</p>
-            <p className="mt-2 text-2xl font-bold text-[#2b5278] font-mono tabular-nums">
+            <p className="mt-2 text-2xl font-bold text-[#9E0B32] font-mono tabular-nums">
               {pendingRedemptionsCount}
             </p>
           </div>
-          <div className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-4">
+          <div className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-4">
             <p className="text-xs font-medium text-slate-500">វីដេអូបង្រៀន (Videos)</p>
             <p className="mt-2 text-2xl font-bold text-slate-900 font-mono tabular-nums">
               {state.trainingVideos.length}
@@ -1169,8 +1169,8 @@ export default function AdminDashboard({
                 onClick={() => handleSelectAdminTab(tab.id)}
                 className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 border transition-colors ${
                   active
-                    ? 'bg-[#2b5278] border-[#2b5278] text-white shadow-sm'
-                    : 'bg-white border-[#d5e0ec] text-slate-600 hover:text-[#2b5278] hover:bg-[#e8eff5]'
+                    ? 'bg-[#9E0B32] border-[#9E0B32] text-white shadow-sm'
+                    : 'bg-white border-zinc-200 text-slate-600 hover:text-[#9E0B32] hover:bg-[#FDF2F4]'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
@@ -1179,7 +1179,7 @@ export default function AdminDashboard({
                   <span
                     className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
                       active
-                        ? 'bg-white text-[#2b5278]'
+                        ? 'bg-white text-[#9E0B32]'
                         : 'bg-amber-100 text-amber-800'
                     }`}
                   >
@@ -1194,7 +1194,7 @@ export default function AdminDashboard({
         {/* Main Workspace */}
         <div className="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-6 items-start">
           {/* Desktop Sidebar */}
-          <aside className="hidden lg:block sticky top-24 rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-2.5 space-y-1">
+          <aside className="hidden lg:block sticky top-24 rounded-2xl bg-white border border-zinc-200 shadow-sm p-2.5 space-y-1">
             {ADMIN_TABS.map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
@@ -1212,14 +1212,14 @@ export default function AdminDashboard({
                   onClick={() => handleSelectAdminTab(tab.id)}
                   className={`w-full text-left min-h-[46px] px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 transition-colors ${
                     active
-                      ? 'bg-[#e8eff5] border border-[#b8c7d9] text-[#1e293b]'
-                      : 'border border-transparent text-slate-700 hover:bg-[#f4f7fa] hover:text-slate-900'
+                      ? 'bg-[#FDF2F4] border border-[#F3C6D0] text-zinc-900'
+                      : 'border border-transparent text-slate-700 hover:bg-[#f5f5f7] hover:text-slate-900'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <Icon
                       className={`w-4 h-4 shrink-0 ${
-                        active ? 'text-[#2b5278]' : 'text-slate-400'
+                        active ? 'text-[#9E0B32]' : 'text-slate-400'
                       }`}
                     />
                     <div className="min-w-0">
@@ -1228,7 +1228,7 @@ export default function AdminDashboard({
                       </p>
                       <p
                         className={`text-[10.5px] truncate mt-0.5 ${
-                          active ? 'text-[#2b5278]' : 'text-slate-500'
+                          active ? 'text-[#9E0B32]' : 'text-slate-500'
                         }`}
                       >
                         {tab.labelEn}
@@ -1249,10 +1249,10 @@ export default function AdminDashboard({
           <main className="space-y-6 min-w-0">
             {/* TAB 1: PROMO BANNER */}
             {activeTab === 'promo' && (
-              <section className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-5 sm:p-6 space-y-5">
-                <div className="flex items-center justify-between gap-3 border-b border-[#e2e8f0] pb-4">
+              <section className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-5 sm:p-6 space-y-5">
+                <div className="flex items-center justify-between gap-3 border-b border-zinc-200 pb-4">
                   <div className="flex items-center gap-2.5">
-                    <Sparkles className="w-5 h-5 text-[#2b5278]" />
+                    <Sparkles className="w-5 h-5 text-[#9E0B32]" />
                     <div>
                       <h2 className="text-base font-bold text-slate-900">
                         កំណត់បដាប្រូម៉ូសិនទំព័រដើម (Promo Banner CMS)
@@ -1276,7 +1276,7 @@ export default function AdminDashboard({
                         onChange={(e) =>
                           setPromoForm({ ...promoForm, badgeKm: e.target.value })
                         }
-                        className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs text-slate-900"
+                        className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs text-slate-900"
                       />
                     </div>
                     <div className="space-y-1.5">
@@ -1292,7 +1292,7 @@ export default function AdminDashboard({
                             multiplierBadgeKm: e.target.value,
                           })
                         }
-                        className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
+                        className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
                       />
                     </div>
                   </div>
@@ -1307,7 +1307,7 @@ export default function AdminDashboard({
                       onChange={(e) =>
                         setPromoForm({ ...promoForm, titleKm: e.target.value })
                       }
-                      className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs font-bold text-slate-900"
+                      className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs font-bold text-slate-900"
                     />
                   </div>
 
@@ -1321,7 +1321,7 @@ export default function AdminDashboard({
                       onChange={(e) =>
                         setPromoForm({ ...promoForm, subtitleKm: e.target.value })
                       }
-                      className="w-full rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs text-slate-900"
+                      className="w-full rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs text-slate-900"
                     />
                   </div>
 
@@ -1338,7 +1338,7 @@ export default function AdminDashboard({
                           dateRangeKm: e.target.value,
                         })
                       }
-                      className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs text-slate-900"
+                      className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs text-slate-900"
                     />
                   </div>
 
@@ -1346,7 +1346,7 @@ export default function AdminDashboard({
                     <button
                       type="submit"
                       disabled={isSavingPromo}
-                      className="min-h-[42px] px-4 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60"
+                      className="min-h-[42px] px-4 py-2 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60"
                     >
                       {isSavingPromo ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -1364,11 +1364,11 @@ export default function AdminDashboard({
             {activeTab === 'models' && (
               <div className="space-y-6">
                 {/* Excel / CSV Bulk Upload, Preview & Sync Card */}
-                <section className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-5 sm:p-6 space-y-4">
+                <section className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-5 sm:p-6 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-[#e8eff5] border border-[#b8c7d9] flex items-center justify-center shrink-0">
-                        <FileSpreadsheet className="w-5 h-5 text-[#2b5278]" />
+                      <div className="w-10 h-10 rounded-xl bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center shrink-0">
+                        <FileSpreadsheet className="w-5 h-5 text-[#9E0B32]" />
                       </div>
                       <div>
                         <h2 className="text-sm sm:text-base font-bold text-slate-900">
@@ -1393,7 +1393,7 @@ export default function AdminDashboard({
                         onClick={() => excelFileInputRef.current?.click()}
                         onDoubleClick={() => scrollMainViewToTop()}
                         disabled={isImportingExcel}
-                        className="touch-manipulation min-h-[44px] px-4 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60 shadow-xs whitespace-nowrap"
+                        className="touch-manipulation min-h-[44px] px-4 py-2 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60 shadow-xs whitespace-nowrap"
                       >
                         <Upload className="w-4 h-4 shrink-0" />
                         <span>
@@ -1411,7 +1411,7 @@ export default function AdminDashboard({
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <div className="text-slate-700 font-semibold">
                           ឯកសារ៖{' '}
-                          <span className="font-mono text-[#2b5278]">
+                          <span className="font-mono text-[#9E0B32]">
                             {parsedPreview.fileName}
                           </span>{' '}
                           <span className="text-slate-400 font-normal">
@@ -1446,11 +1446,11 @@ export default function AdminDashboard({
                             {parsedPreview.existingModelsToUpdate.length}
                           </p>
                         </div>
-                        <div className="rounded-xl bg-[#e8eff5]/70 border border-[#b8c7d9] px-3 py-2.5">
-                          <p className="text-[11px] text-[#2b5278]">
+                        <div className="rounded-xl bg-[#FDF2F4]/70 border border-[#F3C6D0] px-3 py-2.5">
+                          <p className="text-[11px] text-[#9E0B32]">
                             ម៉ូដែលថ្មី (New Models)
                           </p>
-                          <p className="text-base font-bold text-[#2b5278] font-mono tabular-nums">
+                          <p className="text-base font-bold text-[#9E0B32] font-mono tabular-nums">
                             {parsedPreview.newModelsToCreate.length}
                           </p>
                         </div>
@@ -1513,7 +1513,7 @@ export default function AdminDashboard({
                               setAutoCreateMissingModels(e.target.checked)
                             }
                             disabled={isImportingExcel}
-                            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#2b5278] focus:ring-[#2b5278]"
+                            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#9E0B32] focus:ring-[#9E0B32]"
                           />
                           <span>
                             <span className="font-semibold text-slate-900">
@@ -1583,7 +1583,7 @@ export default function AdminDashboard({
                                   .slice(0, 50)
                                   .map((m) => (
                                     <tr key={m.code} className="hover:bg-slate-50/80">
-                                      <td className="py-2 px-3 font-mono font-semibold text-[#2b5278]">
+                                      <td className="py-2 px-3 font-mono font-semibold text-[#9E0B32]">
                                         {m.code}
                                       </td>
                                       <td className="py-2 px-3 text-slate-900 truncate max-w-[160px]">
@@ -1604,7 +1604,7 @@ export default function AdminDashboard({
                                             Update (Preserve ID)
                                           </span>
                                         ) : autoCreateMissingModels ? (
-                                          <span className="text-[#2b5278] font-semibold">
+                                          <span className="text-[#9E0B32] font-semibold">
                                             Insert New
                                           </span>
                                         ) : (
@@ -1664,7 +1664,7 @@ export default function AdminDashboard({
                                     <td className="py-2 px-3 font-mono font-semibold text-slate-900">
                                       {row.serialNumber}
                                     </td>
-                                    <td className="py-2 px-3 font-mono text-[#2b5278]">
+                                    <td className="py-2 px-3 font-mono text-[#9E0B32]">
                                       {row.modelCode}
                                     </td>
                                     <td className="py-2 px-3 text-slate-600 hidden sm:table-cell truncate max-w-[180px]">
@@ -1679,7 +1679,7 @@ export default function AdminDashboard({
                                         <span
                                           className={
                                             autoCreateMissingModels
-                                              ? 'text-[#2b5278] font-semibold'
+                                              ? 'text-[#9E0B32] font-semibold'
                                               : 'text-amber-700 font-semibold'
                                           }
                                         >
@@ -1710,7 +1710,7 @@ export default function AdminDashboard({
                       {isImportingExcel && syncProgress && (
                         <div className="space-y-1.5">
                           <div className="flex items-center justify-between text-xs">
-                            <span className="font-semibold text-[#2b5278] inline-flex items-center gap-1.5">
+                            <span className="font-semibold text-[#9E0B32] inline-flex items-center gap-1.5">
                               <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                               <span>{syncProgress.message}</span>
                             </span>
@@ -1721,7 +1721,7 @@ export default function AdminDashboard({
                           </div>
                           <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden">
                             <div
-                              className="h-full bg-[#2b5278] transition-all duration-200"
+                              className="h-full bg-[#9E0B32] transition-all duration-200"
                               style={{ width: `${syncProgress.percent}%` }}
                             />
                           </div>
@@ -1747,7 +1747,7 @@ export default function AdminDashboard({
                           onClick={() => void handleConfirmExcelImport()}
                           onDoubleClick={() => scrollMainViewToTop()}
                           disabled={isImportingExcel}
-                          className="touch-manipulation min-h-[44px] px-4 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60 shadow-xs"
+                          className="touch-manipulation min-h-[44px] px-4 py-2 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60 shadow-xs"
                         >
                           {isImportingExcel ? (
                             <Loader2 className="w-4 h-4 animate-spin shrink-0" />
@@ -1810,8 +1810,8 @@ export default function AdminDashboard({
                 </section>
 
                 {/* Add / Edit RAC Model Form & Connected List */}
-                <section className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-5 sm:p-6 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e2e8f0] pb-3">
+                <section className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-5 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 pb-3">
                     <h3 className="text-sm font-bold text-slate-900">
                       {editingModelId
                         ? 'កែប្រែម៉ូដែលម៉ាស៊ីនត្រជាក់'
@@ -1836,7 +1836,7 @@ export default function AdminDashboard({
                         }
                         onDoubleClick={() => scrollMainViewToTop()}
                         disabled={isRefreshingModels}
-                        className="touch-manipulation min-h-[36px] px-3 py-1 rounded-lg border border-[#d5e0ec] hover:bg-[#e8eff5] text-[#2b5278] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-60"
+                        className="touch-manipulation min-h-[36px] px-3 py-1 rounded-lg border border-zinc-200 hover:bg-[#FDF2F4] text-[#9E0B32] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-60"
                       >
                         <RefreshCw
                           className={`w-3.5 h-3.5 ${
@@ -1860,7 +1860,7 @@ export default function AdminDashboard({
                           onChange={(e) => setModelCode(e.target.value)}
                           placeholder="IEQ13E / HS-12IPX3"
                           required
-                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
                         />
                       </div>
                       <div className="space-y-1">
@@ -1873,7 +1873,7 @@ export default function AdminDashboard({
                           onChange={(e) => setModelName(e.target.value)}
                           placeholder="LG DualCool Inverter 1.5HP"
                           required
-                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs text-slate-900"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs text-slate-900"
                         />
                       </div>
                       <div className="space-y-1">
@@ -1885,7 +1885,7 @@ export default function AdminDashboard({
                           value={modelDisplayName}
                           onChange={(e) => setModelDisplayName(e.target.value)}
                           placeholder="ឈ្មោះបង្ហាញក្នុង App"
-                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs text-slate-900"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs text-slate-900"
                         />
                       </div>
                     </div>
@@ -1899,7 +1899,7 @@ export default function AdminDashboard({
                           type="text"
                           value={modelSeries}
                           onChange={(e) => setModelSeries(e.target.value)}
-                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs text-slate-900"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs text-slate-900"
                         />
                       </div>
                       <div className="space-y-1">
@@ -1910,7 +1910,7 @@ export default function AdminDashboard({
                           type="text"
                           value={modelCapacity}
                           onChange={(e) => setModelCapacity(e.target.value)}
-                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs text-slate-900"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs text-slate-900"
                         />
                       </div>
                       <div className="space-y-1">
@@ -1923,7 +1923,7 @@ export default function AdminDashboard({
                           min="0"
                           value={modelBasePts}
                           onChange={(e) => setModelBasePts(e.target.value)}
-                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs font-mono tabular-nums text-slate-900"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs font-mono tabular-nums text-slate-900"
                         />
                       </div>
                       <div className="space-y-1">
@@ -1936,7 +1936,7 @@ export default function AdminDashboard({
                           min="0"
                           value={modelBonusPts}
                           onChange={(e) => setModelBonusPts(e.target.value)}
-                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs font-mono tabular-nums text-slate-900"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs font-mono tabular-nums text-slate-900"
                         />
                       </div>
                     </div>
@@ -1950,7 +1950,7 @@ export default function AdminDashboard({
                           type="text"
                           value={modelPrefix}
                           onChange={(e) => setModelPrefix(e.target.value)}
-                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
                         />
                       </div>
 
@@ -1958,7 +1958,7 @@ export default function AdminDashboard({
                         type="submit"
                         disabled={isSavingModel}
                         onDoubleClick={() => scrollMainViewToTop()}
-                        className="touch-manipulation min-h-[44px] px-4 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60"
+                        className="touch-manipulation min-h-[44px] px-4 py-2 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60"
                       >
                         {isSavingModel ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
@@ -1973,7 +1973,7 @@ export default function AdminDashboard({
                   </form>
 
                   {/* Models List with Linked product_serials Count */}
-                  <div className="divide-y divide-[#e2e8f0] border-t border-[#e2e8f0] pt-3">
+                  <div className="divide-y divide-zinc-200 border-t border-zinc-200 pt-3">
                     {displayedRacModels.length === 0 ? (
                       <div className="py-6 text-center text-xs text-slate-500">
                         មិនទាន់មានម៉ូដែលនៅក្នុង <code className="font-mono">rac_models</code> ទេ — សូមបន្ថែមខាងលើ ឬ Import ពី Excel / CSV។
@@ -2018,8 +2018,8 @@ export default function AdminDashboard({
                                 className={`touch-manipulation min-h-[36px] px-2.5 py-1 rounded-lg border text-[11px] font-mono tabular-nums font-semibold inline-flex items-center gap-1 transition-colors ${
                                   selectedModelFilter === m.id ||
                                   selectedModelFilter === m.code
-                                    ? 'bg-[#2b5278] border-[#2b5278] text-white'
-                                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-[#e8eff5]'
+                                    ? 'bg-[#9E0B32] border-[#9E0B32] text-white'
+                                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-[#FDF2F4]'
                                 }`}
                                 title="Filter product_serials by this model"
                               >
@@ -2030,7 +2030,7 @@ export default function AdminDashboard({
                                 type="button"
                                 onClick={() => handleEditModel(m)}
                                 onDoubleClick={() => scrollMainViewToTop()}
-                                className="touch-manipulation min-h-[36px] min-w-[36px] p-2 rounded-lg border border-[#d5e0ec] hover:bg-[#e8eff5] text-[#2b5278] inline-flex items-center justify-center"
+                                className="touch-manipulation min-h-[36px] min-w-[36px] p-2 rounded-lg border border-zinc-200 hover:bg-[#FDF2F4] text-[#9E0B32] inline-flex items-center justify-center"
                                 title="Edit model"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
@@ -2053,7 +2053,7 @@ export default function AdminDashboard({
                 </section>
 
                 {/* Product Serials Inventory (`product_serials` linked to `rac_models`) */}
-                <section className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-5 sm:p-6 space-y-4">
+                <section className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-5 sm:p-6 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h3 className="text-sm font-bold text-slate-900">
@@ -2119,13 +2119,13 @@ export default function AdminDashboard({
                         value={inventoryQuery}
                         onChange={(e) => setInventoryQuery(e.target.value)}
                         placeholder="ស្វែងរក Serial ឬ Model Code..."
-                        className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none pl-8 pr-3 py-1.5 text-xs text-slate-900"
+                        className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none pl-8 pr-3 py-1.5 text-xs text-slate-900"
                       />
                     </div>
                     <select
                       value={selectedModelFilter}
                       onChange={(e) => setSelectedModelFilter(e.target.value)}
-                      className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-1.5 text-xs text-slate-900"
+                      className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-1.5 text-xs text-slate-900"
                     >
                       <option value="all">
                         ម៉ូដែលទាំងអស់ (All Models — {displayedProductSerials.length})
@@ -2182,7 +2182,7 @@ export default function AdminDashboard({
                                   <td className="py-2 px-3 font-mono font-semibold text-slate-900">
                                     {ps.serialNumber}
                                   </td>
-                                  <td className="py-2 px-3 font-mono text-[#2b5278]">
+                                  <td className="py-2 px-3 font-mono text-[#9E0B32]">
                                     {ps.modelCode || '—'}
                                   </td>
                                   <td className="py-2 px-3 text-slate-600 hidden sm:table-cell truncate max-w-[200px]">
@@ -2218,7 +2218,7 @@ export default function AdminDashboard({
                 </section>
 
                 {/* Claimed Serial Numbers / Installations Audit */}
-                <section className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-5 sm:p-6 space-y-4">
+                <section className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-5 sm:p-6 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <h3 className="text-sm font-bold text-slate-900">
                       ប្រវត្តិស្កេន Serial Numbers ({filteredSerials.length})
@@ -2230,12 +2230,12 @@ export default function AdminDashboard({
                         value={serialQuery}
                         onChange={(e) => setSerialQuery(e.target.value)}
                         placeholder="ស្វែងរក Serial ឬ ឈ្មោះជាង..."
-                        className="w-full min-h-[38px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none pl-8 pr-3 py-1.5 text-xs text-slate-900"
+                        className="w-full min-h-[38px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none pl-8 pr-3 py-1.5 text-xs text-slate-900"
                       />
                     </div>
                   </div>
 
-                  <div className="divide-y divide-[#e2e8f0]">
+                  <div className="divide-y divide-zinc-200">
                     {filteredSerials.map((inst) => (
                       <div
                         key={inst.id}
@@ -2244,7 +2244,7 @@ export default function AdminDashboard({
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-slate-900 font-mono truncate">
                             {inst.serialNumber}{' '}
-                            <span className="text-[#2b5278]">({inst.modelCode})</span>
+                            <span className="text-[#9E0B32]">({inst.modelCode})</span>
                           </p>
                           <p className="text-[11px] text-slate-500 mt-0.5">
                             ជាង៖ {inst.technicianName} • {inst.installedAt} • +{formatPointsValue(inst.totalPoints)} Pts
@@ -2294,8 +2294,8 @@ export default function AdminDashboard({
             {/* TAB 3: REWARDS & REDEMPTIONS */}
             {activeTab === 'rewards' && (
               <div className="space-y-6">
-                <section className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-5 sm:p-6 space-y-4">
-                  <div className="flex items-center justify-between border-b border-[#e2e8f0] pb-3">
+                <section className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
                     <h2 className="text-sm font-bold text-slate-900">
                       {editingRewardId ? 'កែប្រែរង្វាន់' : 'បន្ថែមរង្វាន់ថ្មី (Reward CMS)'}
                     </h2>
@@ -2322,7 +2322,7 @@ export default function AdminDashboard({
                           value={rewTitleKm}
                           onChange={(e) => setRewTitleKm(e.target.value)}
                           required
-                          className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs text-slate-900"
+                          className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs text-slate-900"
                         />
                       </div>
                       <div className="space-y-1">
@@ -2336,7 +2336,7 @@ export default function AdminDashboard({
                               e.target.value as 'apparel' | 'voucher' | 'gear'
                             )
                           }
-                          className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs text-slate-900"
+                          className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs text-slate-900"
                         >
                           <option value="gear">Gear / Tool</option>
                           <option value="voucher">Voucher / Top-up</option>
@@ -2354,7 +2354,7 @@ export default function AdminDashboard({
                           type="number"
                           value={rewPoints}
                           onChange={(e) => setRewPoints(e.target.value)}
-                          className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
+                          className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
                         />
                       </div>
                       <div className="space-y-1">
@@ -2365,7 +2365,7 @@ export default function AdminDashboard({
                           type="number"
                           value={rewStock}
                           onChange={(e) => setRewStock(e.target.value)}
-                          className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
+                          className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
                         />
                       </div>
                     </div>
@@ -2378,7 +2378,7 @@ export default function AdminDashboard({
                         type="text"
                         value={rewDescKm}
                         onChange={(e) => setRewDescKm(e.target.value)}
-                        className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs text-slate-900"
+                        className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs text-slate-900"
                       />
                     </div>
 
@@ -2397,7 +2397,7 @@ export default function AdminDashboard({
                         <button
                           type="button"
                           onClick={() => rewardFileInputRef.current?.click()}
-                          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#e8eff5] border border-[#b8c7d9] text-xs font-semibold text-[#2b5278] inline-flex items-center gap-1.5"
+                          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#FDF2F4] border border-[#F3C6D0] text-xs font-semibold text-[#9E0B32] inline-flex items-center gap-1.5"
                         >
                           <ImagePlus className="w-4 h-4" />
                           <span>ជ្រើសរូបភាព</span>
@@ -2410,7 +2410,7 @@ export default function AdminDashboard({
                             setRewImagePreview(e.target.value);
                           }}
                           placeholder="https://..."
-                          className="flex-1 min-w-[200px] min-h-[38px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-1.5 text-xs font-mono text-slate-900"
+                          className="flex-1 min-w-[200px] min-h-[38px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-1.5 text-xs font-mono text-slate-900"
                         />
                         {rewImagePreview && (
                           <Image
@@ -2420,7 +2420,7 @@ export default function AdminDashboard({
                             height={40}
                             unoptimized
                             referrerPolicy="no-referrer"
-                            className="w-10 h-10 rounded-lg object-cover border border-[#d5e0ec]"
+                            className="w-10 h-10 rounded-lg object-cover border border-zinc-200"
                           />
                         )}
                       </div>
@@ -2433,7 +2433,7 @@ export default function AdminDashboard({
                       <button
                         type="submit"
                         disabled={isSavingReward}
-                        className="min-h-[42px] px-4 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60"
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60"
                       >
                         {isSavingReward ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
@@ -2445,7 +2445,7 @@ export default function AdminDashboard({
                     </div>
                   </form>
 
-                  <div className="divide-y divide-[#e2e8f0] border-t border-[#e2e8f0] pt-3">
+                  <div className="divide-y divide-zinc-200 border-t border-zinc-200 pt-3">
                     {state.rewards.map((rew) => {
                       const thumbSrc = resolveRewardImageString(rew.image);
                       return (
@@ -2454,7 +2454,7 @@ export default function AdminDashboard({
                           className="py-3 flex items-center justify-between gap-3"
                         >
                           <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-10 h-10 rounded-lg bg-[#e8eff5] border border-[#b8c7d9] overflow-hidden shrink-0 flex items-center justify-center">
+                            <div className="w-10 h-10 rounded-lg bg-[#FDF2F4] border border-[#F3C6D0] overflow-hidden shrink-0 flex items-center justify-center">
                               {thumbSrc ? (
                                 <Image
                                   src={thumbSrc}
@@ -2466,7 +2466,7 @@ export default function AdminDashboard({
                                   className="w-10 h-10 object-cover"
                                 />
                               ) : (
-                                <Gift className="w-4 h-4 text-[#2b5278]" />
+                                <Gift className="w-4 h-4 text-[#9E0B32]" />
                               )}
                             </div>
                             <div className="min-w-0">
@@ -2482,7 +2482,7 @@ export default function AdminDashboard({
                             <button
                               type="button"
                               onClick={() => handleEditReward(rew)}
-                              className="p-2 rounded-lg border border-[#d5e0ec] hover:bg-[#e8eff5] text-[#2b5278]"
+                              className="p-2 rounded-lg border border-zinc-200 hover:bg-[#FDF2F4] text-[#9E0B32]"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
@@ -2501,11 +2501,11 @@ export default function AdminDashboard({
                 </section>
 
                 {/* Redemption Requests */}
-                <section className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-5 sm:p-6 space-y-4">
+                <section className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-5 sm:p-6 space-y-4">
                   <h3 className="text-sm font-bold text-slate-900">
                     សំណើដោះដូររង្វាន់ ({state.redemptions.length})
                   </h3>
-                  <div className="divide-y divide-[#e2e8f0]">
+                  <div className="divide-y divide-zinc-200">
                     {state.redemptions.map((red) => (
                       <div
                         key={red.id}
@@ -2514,7 +2514,7 @@ export default function AdminDashboard({
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-slate-900 truncate">
                             {red.rewardTitle}{' '}
-                            <span className="font-mono text-[#2b5278]">
+                            <span className="font-mono text-[#9E0B32]">
                               ({red.referenceCode})
                             </span>
                           </p>
@@ -2524,7 +2524,7 @@ export default function AdminDashboard({
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
-                          <span className="px-2 py-0.5 rounded-md border border-[#d5e0ec] text-[10.5px] font-semibold text-slate-700">
+                          <span className="px-2 py-0.5 rounded-md border border-zinc-200 text-[10.5px] font-semibold text-slate-700">
                             {red.status}
                           </span>
                           {red.status !== 'approved' && (
@@ -2561,10 +2561,10 @@ export default function AdminDashboard({
             {activeTab === 'tech' && (
               <div className="space-y-6">
                 {/* Training Videos CMS */}
-                <section className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-5 sm:p-6 space-y-4">
-                  <div className="flex items-center justify-between border-b border-[#e2e8f0] pb-3">
+                <section className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
                     <div className="flex items-center gap-2">
-                      <Video className="w-5 h-5 text-[#2b5278]" />
+                      <Video className="w-5 h-5 text-[#9E0B32]" />
                       <h2 className="text-sm font-bold text-slate-900">
                         គ្រប់គ្រងវីដេអូបង្រៀនបច្ចេកទេស (Training Video CMS)
                       </h2>
@@ -2604,7 +2604,7 @@ export default function AdminDashboard({
                           type="number"
                           value={vidEpisode}
                           onChange={(e) => setVidEpisode(e.target.value)}
-                          className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
+                          className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
                         />
                       </div>
                       <div className="space-y-1 sm:col-span-2">
@@ -2616,7 +2616,7 @@ export default function AdminDashboard({
                           value={vidTitleKm}
                           onChange={(e) => setVidTitleKm(e.target.value)}
                           required
-                          className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs text-slate-900"
+                          className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs text-slate-900"
                         />
                       </div>
                       <div className="space-y-1">
@@ -2627,7 +2627,7 @@ export default function AdminDashboard({
                           type="text"
                           value={vidDuration}
                           onChange={(e) => setVidDuration(e.target.value)}
-                          className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs text-slate-900"
+                          className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs text-slate-900"
                         />
                       </div>
                     </div>
@@ -2645,7 +2645,7 @@ export default function AdminDashboard({
                         }}
                         placeholder="https://www.youtube.com/watch?v=..."
                         required
-                        className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
+                        className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
                       />
                       {vidUrlError && (
                         <p className="text-xs text-rose-600">{vidUrlError}</p>
@@ -2660,7 +2660,7 @@ export default function AdminDashboard({
                         type="text"
                         value={vidSummaryKm}
                         onChange={(e) => setVidSummaryKm(e.target.value)}
-                        className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs text-slate-900"
+                        className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs text-slate-900"
                       />
                     </div>
 
@@ -2668,7 +2668,7 @@ export default function AdminDashboard({
                       <button
                         type="submit"
                         disabled={isSavingVideo}
-                        className="min-h-[40px] px-4 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60"
+                        className="min-h-[40px] px-4 py-2 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60"
                       >
                         {isSavingVideo ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
@@ -2680,7 +2680,7 @@ export default function AdminDashboard({
                     </div>
                   </form>
 
-                  <div className="divide-y divide-[#e2e8f0] border-t border-[#e2e8f0] pt-3">
+                  <div className="divide-y divide-zinc-200 border-t border-zinc-200 pt-3">
                     {state.trainingVideos.map((vid) => (
                       <div
                         key={vid.id}
@@ -2698,7 +2698,7 @@ export default function AdminDashboard({
                           <button
                             type="button"
                             onClick={() => handleEditVideo(vid)}
-                            className="p-2 rounded-lg border border-[#d5e0ec] hover:bg-[#e8eff5] text-[#2b5278]"
+                            className="p-2 rounded-lg border border-zinc-200 hover:bg-[#FDF2F4] text-[#9E0B32]"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
@@ -2721,10 +2721,10 @@ export default function AdminDashboard({
                 </section>
 
                 {/* Installation Checklist CMS */}
-                <section className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-5 sm:p-6 space-y-4">
-                  <div className="flex items-center justify-between border-b border-[#e2e8f0] pb-3">
+                <section className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
                     <div className="flex items-center gap-2">
-                      <ClipboardCheck className="w-5 h-5 text-[#2b5278]" />
+                      <ClipboardCheck className="w-5 h-5 text-[#9E0B32]" />
                       <h2 className="text-sm font-bold text-slate-900">
                         បញ្ជីត្រួតពិនិត្យស្តង់ដារដំឡើង (Checklist CMS)
                       </h2>
@@ -2749,21 +2749,21 @@ export default function AdminDashboard({
                         onChange={(e) => setCheckTextKm(e.target.value)}
                         placeholder="ចំណុចត្រួតពិនិត្យ..."
                         required
-                        className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs text-slate-900"
+                        className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs text-slate-900"
                       />
                       <input
                         type="text"
                         value={checkSpecNote}
                         onChange={(e) => setCheckSpecNote(e.target.value)}
                         placeholder="កំណត់សម្គាល់បច្ចេកទេស..."
-                        className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none px-3 py-2 text-xs text-slate-900"
+                        className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs text-slate-900"
                       />
                     </div>
                     <div className="flex justify-end">
                       <button
                         type="submit"
                         disabled={isSavingChecklist}
-                        className="min-h-[40px] px-4 py-2 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60"
+                        className="min-h-[40px] px-4 py-2 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60"
                       >
                         {isSavingChecklist ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
@@ -2775,7 +2775,7 @@ export default function AdminDashboard({
                     </div>
                   </form>
 
-                  <div className="divide-y divide-[#e2e8f0] border-t border-[#e2e8f0] pt-3">
+                  <div className="divide-y divide-zinc-200 border-t border-zinc-200 pt-3">
                     {state.checklistItems.map((item) => (
                       <div
                         key={item.id}
@@ -2793,7 +2793,7 @@ export default function AdminDashboard({
                           <button
                             type="button"
                             onClick={() => handleEditChecklist(item)}
-                            className="p-2 rounded-lg border border-[#d5e0ec] hover:bg-[#e8eff5] text-[#2b5278]"
+                            className="p-2 rounded-lg border border-zinc-200 hover:bg-[#FDF2F4] text-[#9E0B32]"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
@@ -2846,7 +2846,7 @@ export default function AdminDashboard({
                       </h2>
                     </div>
 
-                    <div className="divide-y divide-[#e2e8f0]">
+                    <div className="divide-y divide-zinc-200">
                       {pendingTechnicians.map((tech) => (
                         <div
                           key={tech.id}
@@ -2893,8 +2893,8 @@ export default function AdminDashboard({
                 )}
 
                 {/* Approved Technicians Directory */}
-                <section className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-5 sm:p-6 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2e8f0] pb-4">
+                <section className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-5 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-4">
                     <div>
                       <h2 className="text-sm font-bold text-slate-900">
                         បញ្ជីគណនីជាងបច្ចេកទេស ({filteredTechnicians.length})
@@ -2912,14 +2912,14 @@ export default function AdminDashboard({
                           value={techSearch}
                           onChange={(e) => setTechSearch(e.target.value)}
                           placeholder="ស្វែងរកឈ្មោះ ឬ លេខ..."
-                          className="w-full min-h-[38px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none pl-8 pr-3 py-1.5 text-xs text-slate-900"
+                          className="w-full min-h-[38px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none pl-8 pr-3 py-1.5 text-xs text-slate-900"
                         />
                       </div>
 
                       <button
                         type="button"
                         onClick={() => setShowAddTechForm((prev) => !prev)}
-                        className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                        className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold inline-flex items-center gap-1.5"
                       >
                         <UserPlus className="w-3.5 h-3.5" />
                         <span>បន្ថែមជាង</span>
@@ -2930,7 +2930,7 @@ export default function AdminDashboard({
                   {showAddTechForm && (
                     <form
                       onSubmit={handleCreateTechnicianSubmit}
-                      className="rounded-xl bg-[#f8fafc] border border-[#d5e0ec] p-4 space-y-3"
+                      className="rounded-xl bg-[#f5f5f7] border border-zinc-200 p-4 space-y-3"
                     >
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <input
@@ -2985,7 +2985,7 @@ export default function AdminDashboard({
                         <button
                           type="submit"
                           disabled={isCreatingTech}
-                          className="min-h-[38px] px-4 py-1.5 rounded-xl bg-[#2b5278] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+                          className="min-h-[38px] px-4 py-1.5 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
                         >
                           {isCreatingTech && (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2996,7 +2996,7 @@ export default function AdminDashboard({
                     </form>
                   )}
 
-                  <div className="divide-y divide-[#e2e8f0]">
+                  <div className="divide-y divide-zinc-200">
                     {filteredTechnicians.map((tech) => {
                       const draftPts =
                         pointsDrafts[tech.id] ?? String(tech.points);
@@ -3011,7 +3011,7 @@ export default function AdminDashboard({
                               <p className="text-xs font-bold text-slate-900 truncate">
                                 {tech.displayName}
                               </p>
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[#b8c7d9] text-[10px] font-bold text-[#2b5278]">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[#F3C6D0] text-[10px] font-bold text-[#9E0B32]">
                                 <Award className="w-3 h-3" />
                                 {tech.tierName}
                               </span>
@@ -3019,7 +3019,7 @@ export default function AdminDashboard({
                                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold ${
                                   tech.status === 'active'
                                     ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                                    : 'bg-[#e8eff5] border-[#b8c7d9] text-[#2b5278]'
+                                    : 'bg-[#FDF2F4] border-[#F3C6D0] text-[#9E0B32]'
                                 }`}
                               >
                                 {tech.status === 'active' ? 'Active' : 'Approved'}
@@ -3057,7 +3057,7 @@ export default function AdminDashboard({
                                 })
                               }
                               onDoubleClick={() => scrollMainViewToTop()}
-                              className="touch-manipulation min-h-[36px] px-3 py-1 rounded-xl bg-[#e8eff5] hover:bg-[#dce6f0] border border-[#b8c7d9] text-xs font-bold text-[#2b5278]"
+                              className="touch-manipulation min-h-[36px] px-3 py-1 rounded-xl bg-[#FDF2F4] hover:bg-[#FCE7EC] border border-[#F3C6D0] text-xs font-bold text-[#9E0B32]"
                             >
                               Save Pts
                             </button>

@@ -587,10 +587,10 @@ export default function CameraScanTab({
       {/* Step 1A: Live HTML5 Camera / Telegram QR & Barcode Scanner Viewport */}
       <section
         aria-label="Barcode camera scanner viewport"
-        className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-4 space-y-3.5"
+        className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-4 space-y-3.5"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#e8eff5] border border-[#b8c7d9] text-[11px] font-bold text-[#1e293b]">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#FDF2F4] border border-[#F3C6D0] text-[11px] font-bold text-zinc-900">
             <span>ជំហានទី ១ · Step 1</span>
           </span>
           {isSerialValid && (
@@ -617,23 +617,23 @@ export default function CameraScanTab({
             }
           }}
           aria-label="បើកកាមេរ៉ាស្កេន LG Serial Number ស្វ័យប្រវត្តិ"
-          className="touch-manipulation relative h-52 rounded-xl bg-slate-900 border border-slate-800 overflow-hidden flex flex-col items-center justify-center text-center cursor-pointer hover:border-[#38bdf8]/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
+          className="touch-manipulation relative h-52 rounded-xl bg-zinc-950 border border-zinc-800 overflow-hidden flex flex-col items-center justify-center text-center cursor-pointer hover:border-[#FB7185]/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E0B32]"
         >
           <span
             aria-hidden="true"
-            className="pointer-events-none z-20 absolute top-3.5 left-3.5 w-6 h-6 border-t-2 border-l-2 border-[#7dd3fc] rounded-tl-md"
+            className="pointer-events-none z-20 absolute top-3.5 left-3.5 w-6 h-6 border-t-2 border-l-2 border-[#FB7185] rounded-tl-md"
           />
           <span
             aria-hidden="true"
-            className="pointer-events-none z-20 absolute top-3.5 right-3.5 w-6 h-6 border-t-2 border-r-2 border-[#7dd3fc] rounded-tr-md"
+            className="pointer-events-none z-20 absolute top-3.5 right-3.5 w-6 h-6 border-t-2 border-r-2 border-[#FB7185] rounded-tr-md"
           />
           <span
             aria-hidden="true"
-            className="pointer-events-none z-20 absolute bottom-3.5 left-3.5 w-6 h-6 border-b-2 border-l-2 border-[#7dd3fc] rounded-bl-md"
+            className="pointer-events-none z-20 absolute bottom-3.5 left-3.5 w-6 h-6 border-b-2 border-l-2 border-[#FB7185] rounded-bl-md"
           />
           <span
             aria-hidden="true"
-            className="pointer-events-none z-20 absolute bottom-3.5 right-3.5 w-6 h-6 border-b-2 border-r-2 border-[#7dd3fc] rounded-br-md"
+            className="pointer-events-none z-20 absolute bottom-3.5 right-3.5 w-6 h-6 border-b-2 border-r-2 border-[#FB7185] rounded-br-md"
           />
 
           <div
@@ -643,7 +643,7 @@ export default function CameraScanTab({
             }`}
           >
             <div className="h-full w-full relative">
-              <div className="animate-scan-beam h-[2px] w-full bg-[#38bdf8] shadow-[0_0_12px_#38bdf8]" />
+              <div className="animate-scan-beam h-[2px] w-full bg-[#E11D48] shadow-[0_0_12px_#E11D48]" />
             </div>
           </div>
 
@@ -651,8 +651,8 @@ export default function CameraScanTab({
             <div
               className={`w-12 h-12 rounded-2xl flex items-center justify-center border transition-colors ${
                 isScanningPhoto
-                  ? 'bg-[#2b5278]/40 border-[#7dd3fc]/60 text-[#7dd3fc]'
-                  : 'bg-slate-800 border-slate-700 text-slate-200'
+                  ? 'bg-[#9E0B32]/40 border-[#FB7185]/60 text-[#FB7185]'
+                  : 'bg-zinc-800 border-zinc-700 text-zinc-200'
               }`}
             >
               {isScanningPhoto ? (
@@ -692,7 +692,7 @@ export default function CameraScanTab({
             onClick={handleOpenCameraScan}
             onDoubleClick={() => scrollMainViewToTop()}
             disabled={isScanningPhoto}
-            className="touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white shadow-sm text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
+            className="touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white shadow-sm text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E0B32]"
           >
             <Camera className="w-4 h-4 shrink-0" />
             <span>ស្កេន Barcode / Serial ផ្ទាល់</span>
@@ -706,16 +706,16 @@ export default function CameraScanTab({
             }}
             onDoubleClick={() => scrollMainViewToTop()}
             disabled={isScanningPhoto}
-            className="touch-manipulation w-full min-h-[46px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#e8eff5] border border-[#b8c7d9] text-[#1e293b] text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
+            className="touch-manipulation w-full min-h-[46px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#FDF2F4] border border-[#F3C6D0] text-zinc-900 text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E0B32]"
           >
             {isScanningPhoto ? (
               <>
-                <Loader2 className="w-4 h-4 text-[#2b5278] animate-spin shrink-0" />
+                <Loader2 className="w-4 h-4 text-[#9E0B32] animate-spin shrink-0" />
                 <span>កំពុងអានរូបភាព...</span>
               </>
             ) : (
               <>
-                <ImageUp className="w-4 h-4 text-[#2b5278] shrink-0" />
+                <ImageUp className="w-4 h-4 text-[#9E0B32] shrink-0" />
                 <span>ស្កេនពីរូបភាព (Scan Photo)</span>
               </>
             )}
@@ -726,7 +726,7 @@ export default function CameraScanTab({
       {/* Step 1B + Step 2 + Step 3: Serial Entry, Reference Photo Capture & Submit */}
       <form
         onSubmit={handleSubmit}
-        className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-4 space-y-4"
+        className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-4 space-y-4"
       >
         <div className="space-y-1.5">
           <label
@@ -743,7 +743,7 @@ export default function CameraScanTab({
                 setSelectedModelCode(e.target.value);
                 setErrorMessage(null);
               }}
-              className="w-full min-h-[46px] appearance-none rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none focus:ring-1 focus:ring-[#2b5278] pl-3.5 pr-10 py-2.5 text-xs font-medium text-slate-900 transition-colors"
+              className="w-full min-h-[46px] appearance-none rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none focus:ring-1 focus:ring-[#9E0B32] pl-3.5 pr-10 py-2.5 text-xs font-medium text-slate-900 transition-colors"
             >
               <option
                 value={AUTO_SELECT_VALUE}
@@ -763,7 +763,7 @@ export default function CameraScanTab({
             </select>
             <ChevronDown
               aria-hidden="true"
-              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#2b5278]"
+              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9E0B32]"
             />
           </div>
 
@@ -776,7 +776,7 @@ export default function CameraScanTab({
                     : 'Auto Select: វាយ ឬ Scan S/N ដើម្បីរកម៉ូដែលស្វ័យប្រវត្តិ'
                   : selectedModel.name}
               </span>
-              <span className="px-2 py-0.5 rounded-md bg-[#e8eff5] border border-[#b8c7d9] font-mono font-bold text-[#1e293b] tabular-nums">
+              <span className="px-2 py-0.5 rounded-md bg-[#FDF2F4] border border-[#F3C6D0] font-mono font-bold text-zinc-900 tabular-nums">
                 +{PENDING_VERIFICATION_POINTS} Pts
               </span>
             </div>
@@ -808,7 +808,7 @@ export default function CameraScanTab({
               className={`w-full min-h-[46px] rounded-xl bg-slate-50 border pl-3.5 pr-11 py-2.5 text-sm font-mono uppercase tracking-wide text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-1 transition-colors ${
                 errorMessage || isDuplicatePreview
                   ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500'
-                  : 'border-slate-300 focus:border-[#2b5278] focus:ring-[#2b5278]'
+                  : 'border-slate-300 focus:border-[#9E0B32] focus:ring-[#9E0B32]'
               }`}
             />
             {serialNumber && (
@@ -823,7 +823,7 @@ export default function CameraScanTab({
                 }}
                 onDoubleClick={() => scrollMainViewToTop()}
                 aria-label="Clear serial number"
-                className="touch-manipulation absolute right-1 min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-[#2b5278] transition-colors"
+                className="touch-manipulation absolute right-1 min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-[#9E0B32] transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -853,11 +853,11 @@ export default function CameraScanTab({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="rounded-xl bg-[#e8eff5] border border-[#b8c7d9] p-3.5 space-y-3"
+              className="rounded-xl bg-[#FDF2F4] border border-[#F3C6D0] p-3.5 space-y-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className="text-xs font-bold text-[#1e293b]">
+                  <p className="text-xs font-bold text-zinc-900">
                     ជំហានទី ២ · រូបភាពបញ្ជាក់ទីតាំង (Reference Photo)
                   </p>
                   <p className="text-[11px] text-slate-600 mt-0.5">
@@ -881,7 +881,7 @@ export default function CameraScanTab({
                     referenceCaptureInputRef.current?.click();
                   }}
                   onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-[#2b5278] text-[#2b5278] text-xs font-bold flex items-center justify-center gap-2 shadow-2xs active:scale-[0.98] transition-all disabled:opacity-60"
+                  className="touch-manipulation w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-[#9E0B32] text-[#9E0B32] text-xs font-bold flex items-center justify-center gap-2 shadow-2xs active:scale-[0.98] transition-all disabled:opacity-60"
                 >
                   {isCompressingPhoto ? (
                     <>
@@ -896,12 +896,12 @@ export default function CameraScanTab({
                   )}
                 </button>
               ) : (
-                <div className="rounded-xl bg-white border border-[#d5e0ec] p-2.5 flex items-center gap-3">
+                <div className="rounded-xl bg-white border border-zinc-200 p-2.5 flex items-center gap-3">
                   <button
                     type="button"
                     onClick={() => setLightboxImageUrl(referencePreviewUrl)}
                     onDoubleClick={() => scrollMainViewToTop()}
-                    className="touch-manipulation relative w-16 h-16 rounded-lg overflow-hidden border border-[#b8c7d9] shrink-0 bg-slate-100"
+                    className="touch-manipulation relative w-16 h-16 rounded-lg overflow-hidden border border-[#F3C6D0] shrink-0 bg-slate-100"
                     aria-label="Preview captured reference photo"
                   >
                     <Image
@@ -934,9 +934,9 @@ export default function CameraScanTab({
                       referenceCaptureInputRef.current?.click();
                     }}
                     onDoubleClick={() => scrollMainViewToTop()}
-                    className="touch-manipulation min-h-[36px] px-3 py-1.5 rounded-lg bg-[#e8eff5] hover:bg-[#dce6f0] border border-[#b8c7d9] text-[#1e293b] text-[11px] font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                    className="touch-manipulation min-h-[36px] px-3 py-1.5 rounded-lg bg-[#FDF2F4] hover:bg-[#FCE7EC] border border-[#F3C6D0] text-zinc-900 text-[11px] font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors"
                   >
-                    <RefreshCw className="w-3.5 h-3.5 text-[#2b5278]" />
+                    <RefreshCw className="w-3.5 h-3.5 text-[#9E0B32]" />
                     <span>Retake</span>
                   </button>
                 </div>
@@ -966,7 +966,7 @@ export default function CameraScanTab({
             !selectedModel
           }
           onDoubleClick={() => scrollMainViewToTop()}
-          className="touch-manipulation w-full min-h-[50px] px-4 py-3 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] active:scale-[0.98] transition-all text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md shadow-[#2b5278]/20 disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-white focus-visible:ring-[#2b5278]"
+          className="touch-manipulation w-full min-h-[50px] px-4 py-3 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] active:scale-[0.98] transition-all text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md shadow-[#9E0B32]/20 disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-white focus-visible:ring-[#9E0B32]"
         >
           {isSubmitting ? (
             <>
@@ -982,13 +982,13 @@ export default function CameraScanTab({
       {/* Recent Submission History UI ("ប្រវត្តិដំឡើងចុងក្រោយ") */}
       <section
         aria-label="Recent submission history"
-        className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-4 space-y-3"
+        className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-4 space-y-3"
       >
-        <div className="flex items-center justify-between gap-2 border-b border-[#e2e8f0] pb-2.5">
+        <div className="flex items-center justify-between gap-2 border-b border-zinc-200 pb-2.5">
           <h3 className="text-[15px] font-bold text-slate-900">
             ប្រវត្តិដំឡើងចុងក្រោយ
           </h3>
-          <span className="px-2.5 py-0.5 rounded-md bg-[#e8eff5] border border-[#b8c7d9] text-[11px] font-bold text-[#1e293b] tabular-nums">
+          <span className="px-2.5 py-0.5 rounded-md bg-[#FDF2F4] border border-[#F3C6D0] text-[11px] font-bold text-zinc-900 tabular-nums">
             {installations.length} កំណត់ត្រា
           </span>
         </div>
@@ -1003,7 +1003,7 @@ export default function CameraScanTab({
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-[#e2e8f0]">
+          <div className="divide-y divide-zinc-200">
             {installations.map((item) => {
               const isSuccessed =
                 item.status === 'successed' || item.status === 'verified';
@@ -1028,7 +1028,7 @@ export default function CameraScanTab({
                         }
                         onDoubleClick={() => scrollMainViewToTop()}
                         aria-label={`View reference photo for ${item.serialNumber}`}
-                        className="touch-manipulation relative w-12 h-12 rounded-xl overflow-hidden bg-[#e8eff5] border border-[#b8c7d9] shrink-0"
+                        className="touch-manipulation relative w-12 h-12 rounded-xl overflow-hidden bg-[#FDF2F4] border border-[#F3C6D0] shrink-0"
                       >
                         <Image
                           src={item.referenceImageUrl}
@@ -1041,9 +1041,9 @@ export default function CameraScanTab({
                         />
                       </button>
                     ) : (
-                      <div className="w-12 h-12 rounded-xl bg-[#e8eff5] border border-[#b8c7d9] flex items-center justify-center shrink-0">
+                      <div className="w-12 h-12 rounded-xl bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center shrink-0">
                         <AirVent
-                          className="w-5 h-5 text-[#2b5278]"
+                          className="w-5 h-5 text-[#9E0B32]"
                           strokeWidth={1.8}
                         />
                       </div>
@@ -1120,7 +1120,7 @@ export default function CameraScanTab({
               role="dialog"
               aria-modal="true"
               aria-labelledby="claim-success-title"
-              className="w-full max-w-sm rounded-3xl bg-white border border-[#d5e0ec] p-5 shadow-2xl space-y-4"
+              className="w-full max-w-sm rounded-3xl bg-white border border-zinc-200 p-5 shadow-2xl space-y-4"
             >
               <div className="flex flex-col items-center text-center">
                 <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-300 flex items-center justify-center shadow-xs">
@@ -1137,7 +1137,7 @@ export default function CameraScanTab({
                 </p>
               </div>
 
-              <div className="rounded-2xl bg-[#e8eff5] border border-[#b8c7d9] p-3.5 space-y-2.5 text-xs">
+              <div className="rounded-2xl bg-[#FDF2F4] border border-[#F3C6D0] p-3.5 space-y-2.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-600">ម៉ូដែល (Model)</span>
                   <span className="font-mono font-semibold text-slate-900">
@@ -1150,9 +1150,9 @@ export default function CameraScanTab({
                     {confirmedClaim.record.serialNumber}
                   </span>
                 </div>
-                <div className="border-t border-[#b8c7d9] pt-2.5 flex items-center justify-between gap-2">
+                <div className="border-t border-[#F3C6D0] pt-2.5 flex items-center justify-between gap-2">
                   <span className="text-slate-700 font-medium inline-flex items-center gap-1">
-                    <Sparkles className="w-3.5 h-3.5 text-[#2b5278]" />
+                    <Sparkles className="w-3.5 h-3.5 text-[#9E0B32]" />
                     <span>ពិន្ទុរង់ចាំអនុម័ត</span>
                   </span>
                   <span className="font-mono text-base font-bold text-amber-700 tabular-nums">
@@ -1161,7 +1161,7 @@ export default function CameraScanTab({
                 </div>
                 <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600">
                   <span>ពិន្ទុអាចប្រើបានបច្ចុប្បន្ន</span>
-                  <span className="font-mono font-bold text-[#2b5278] tabular-nums">
+                  <span className="font-mono font-bold text-[#9E0B32] tabular-nums">
                     {confirmedClaim.newBalance.toLocaleString('en-US')} Pts
                   </span>
                 </div>
@@ -1172,7 +1172,7 @@ export default function CameraScanTab({
                   type="button"
                   onClick={() => setConfirmedClaim(null)}
                   onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation min-h-[44px] px-3 py-2.5 rounded-xl bg-[#e8eff5] hover:bg-[#dce6f0] border border-[#b8c7d9] text-[#1e293b] text-xs font-bold transition-all"
+                  className="touch-manipulation min-h-[44px] px-3 py-2.5 rounded-xl bg-[#FDF2F4] hover:bg-[#FCE7EC] border border-[#F3C6D0] text-zinc-900 text-xs font-bold transition-all"
                 >
                   ស្កេនបន្ថែម
                 </button>
@@ -1183,7 +1183,7 @@ export default function CameraScanTab({
                     onNavigateHome();
                   }}
                   onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation min-h-[44px] px-3 py-2.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold shadow-sm transition-all"
+                  className="touch-manipulation min-h-[44px] px-3 py-2.5 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold shadow-sm transition-all"
                 >
                   ទៅទំព័រដើម
                 </button>
@@ -1208,9 +1208,9 @@ export default function CameraScanTab({
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
               onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-md rounded-2xl bg-white border border-[#d5e0ec] overflow-hidden shadow-2xl"
+              className="relative w-full max-w-md rounded-2xl bg-white border border-zinc-200 overflow-hidden shadow-2xl"
             >
-              <div className="px-4 py-2.5 border-b border-[#e2e8f0] flex items-center justify-between">
+              <div className="px-4 py-2.5 border-b border-zinc-200 flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-900">
                   រូបភាពកន្លែងលាងម៉ាស៊ីនត្រជាក់
                 </span>
@@ -1224,7 +1224,7 @@ export default function CameraScanTab({
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="relative w-full aspect-[4/3] bg-slate-900">
+              <div className="relative w-full aspect-[4/3] bg-zinc-900">
                 <Image
                   src={lightboxImageUrl}
                   alt="Reference Cleaning Photo"

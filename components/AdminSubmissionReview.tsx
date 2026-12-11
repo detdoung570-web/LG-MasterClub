@@ -191,9 +191,9 @@ export default function AdminSubmissionReview({
 
   return (
     <div className="space-y-5">
-      <section className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-5 sm:p-6 space-y-4">
+      <section className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-5 sm:p-6 space-y-4">
         {/* Header & Search */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2e8f0] pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-4">
           <div className="flex items-start gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0 mt-0.5">
               <ShieldCheck className="w-5 h-5 text-emerald-700" />
@@ -215,7 +215,7 @@ export default function AdminSubmissionReview({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="ស្វែងរក Serial, ម៉ូដែល, ជាង, ទូរស័ព្ទ..."
-              className="w-full min-h-[38px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none pl-8 pr-3 py-1.5 text-xs text-slate-900"
+              className="w-full min-h-[38px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none pl-8 pr-3 py-1.5 text-xs text-slate-900"
             />
           </div>
         </div>
@@ -233,16 +233,16 @@ export default function AdminSubmissionReview({
                   onDoubleClick={() => scrollMainViewToTop()}
                   className={`touch-manipulation min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 transition-colors ${
                     active
-                      ? 'bg-[#2b5278] border-[#2b5278] text-white shadow-2xs'
-                      : 'bg-[#f4f7fa] border-[#d5e0ec] text-slate-700 hover:bg-[#e8eff5]'
+                      ? 'bg-[#9E0B32] border-[#9E0B32] text-white shadow-2xs'
+                      : 'bg-[#f5f5f7] border-zinc-200 text-slate-700 hover:bg-[#FDF2F4]'
                   }`}
                 >
                   <span>{tab.label}</span>
                   <span
                     className={`px-1.5 py-0.2 rounded-md text-[10.5px] font-mono tabular-nums ${
                       active
-                        ? 'bg-white text-[#2b5278]'
-                        : 'bg-white border border-[#d5e0ec] text-slate-600'
+                        ? 'bg-white text-[#9E0B32]'
+                        : 'bg-white border border-zinc-200 text-slate-600'
                     }`}
                   >
                     {tab.count}
@@ -273,14 +273,14 @@ export default function AdminSubmissionReview({
 
         {/* Verified Audit History List */}
         {filteredSubmissions.length === 0 ? (
-          <div className="py-10 text-center text-xs text-slate-500 border border-dashed border-[#d5e0ec] rounded-2xl bg-[#f4f7fa] space-y-1.5">
+          <div className="py-10 text-center text-xs text-slate-500 border border-dashed border-zinc-200 rounded-2xl bg-[#f5f5f7] space-y-1.5">
             <Camera className="w-6 h-6 text-slate-400 mx-auto" />
             <p className="font-semibold text-slate-700">
               មិនមានកំណត់ត្រាស្កេន &amp; រូបភាពយោងនៅក្នុងប្រភេទនេះទេ។
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-[#e2e8f0]">
+          <div className="divide-y divide-zinc-200">
             {filteredSubmissions.map((item) => {
               const tech = technicianById.get(item.technicianId);
               const isBusy = deletingId === item.id;
@@ -305,7 +305,7 @@ export default function AdminSubmissionReview({
                         }}
                         onDoubleClick={() => scrollMainViewToTop()}
                         aria-label={`Inspect photo for ${item.serialNumber}`}
-                        className="touch-manipulation group relative w-20 h-20 rounded-xl overflow-hidden bg-[#e8eff5] border border-[#b8c7d9] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
+                        className="touch-manipulation group relative w-20 h-20 rounded-xl overflow-hidden bg-[#FDF2F4] border border-[#F3C6D0] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E0B32]"
                       >
                         <Image
                           src={primaryPhoto}
@@ -321,7 +321,7 @@ export default function AdminSubmissionReview({
                         </span>
                       </button>
                     ) : (
-                      <div className="w-20 h-20 rounded-xl bg-[#f4f7fa] border border-[#d5e0ec] flex flex-col items-center justify-center text-slate-400 shrink-0 text-[10px] gap-1">
+                      <div className="w-20 h-20 rounded-xl bg-[#f5f5f7] border border-zinc-200 flex flex-col items-center justify-center text-slate-400 shrink-0 text-[10px] gap-1">
                         <CameraOff className="w-5 h-5" />
                         <span>No Photo</span>
                       </div>
@@ -332,7 +332,7 @@ export default function AdminSubmissionReview({
                         <p className="text-sm font-bold text-slate-900 font-mono">
                           {item.serialNumber}
                         </p>
-                        <span className="px-2 py-0.5 rounded-md bg-[#e8eff5] border border-[#b8c7d9] text-[10.5px] font-mono font-bold text-[#1e293b]">
+                        <span className="px-2 py-0.5 rounded-md bg-[#FDF2F4] border border-[#F3C6D0] text-[10.5px] font-mono font-bold text-zinc-900">
                           {item.modelCode}
                         </span>
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10.5px] font-bold text-emerald-700">
@@ -343,7 +343,7 @@ export default function AdminSubmissionReview({
 
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
                         <span className="inline-flex items-center gap-1 font-semibold text-slate-800">
-                          <User className="w-3.5 h-3.5 text-[#2b5278]" />
+                          <User className="w-3.5 h-3.5 text-[#9E0B32]" />
                           <span>{item.technicianName}</span>
                         </span>
                         {tech?.phone && (
@@ -374,9 +374,9 @@ export default function AdminSubmissionReview({
                           setInspectItem(item);
                         }}
                         onDoubleClick={() => scrollMainViewToTop()}
-                        className="touch-manipulation min-h-[36px] px-3 py-1.5 rounded-xl bg-[#e8eff5] hover:bg-[#dce6f0] border border-[#b8c7d9] text-[#1e293b] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                        className="touch-manipulation min-h-[36px] px-3 py-1.5 rounded-xl bg-[#FDF2F4] hover:bg-[#FCE7EC] border border-[#F3C6D0] text-zinc-900 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                       >
-                        <ZoomIn className="w-3.5 h-3.5 text-[#2b5278]" />
+                        <ZoomIn className="w-3.5 h-3.5 text-[#9E0B32]" />
                         <span>Inspect Photo</span>
                       </button>
                     )}
@@ -425,9 +425,9 @@ export default function AdminSubmissionReview({
                 role="dialog"
                 aria-modal="true"
                 aria-label="Inspect AC Cleaning Reference Photo"
-                className="w-full max-w-2xl rounded-2xl bg-white border border-[#d5e0ec] overflow-hidden shadow-2xl flex flex-col max-h-[90vh]"
+                className="w-full max-w-2xl rounded-2xl bg-white border border-zinc-200 overflow-hidden shadow-2xl flex flex-col max-h-[90vh]"
               >
-                <div className="px-4 py-3 border-b border-[#e2e8f0] flex items-center justify-between gap-3">
+                <div className="px-4 py-3 border-b border-zinc-200 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="text-sm font-bold text-slate-900 font-mono truncate">
@@ -448,16 +448,16 @@ export default function AdminSubmissionReview({
                       type="button"
                       onClick={() => setIsZoomed((prev) => !prev)}
                       onDoubleClick={() => scrollMainViewToTop()}
-                      className="touch-manipulation min-h-[34px] px-2.5 py-1 rounded-lg bg-[#e8eff5] border border-[#b8c7d9] text-xs font-bold text-[#1e293b] inline-flex items-center gap-1"
+                      className="touch-manipulation min-h-[34px] px-2.5 py-1 rounded-lg bg-[#FDF2F4] border border-[#F3C6D0] text-xs font-bold text-zinc-900 inline-flex items-center gap-1"
                     >
                       {isZoomed ? (
                         <>
-                          <ZoomOut className="w-3.5 h-3.5 text-[#2b5278]" />
+                          <ZoomOut className="w-3.5 h-3.5 text-[#9E0B32]" />
                           <span>1x</span>
                         </>
                       ) : (
                         <>
-                          <ZoomIn className="w-3.5 h-3.5 text-[#2b5278]" />
+                          <ZoomIn className="w-3.5 h-3.5 text-[#9E0B32]" />
                           <span>2x Zoom</span>
                         </>
                       )}
@@ -475,7 +475,7 @@ export default function AdminSubmissionReview({
                 </div>
 
                 {inspectItem.serialPhotoUrl && (
-                  <div className="px-4 py-2 bg-[#f4f7fa] border-b border-[#e2e8f0] flex items-center gap-2">
+                  <div className="px-4 py-2 bg-[#f5f5f7] border-b border-zinc-200 flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => {
@@ -485,8 +485,8 @@ export default function AdminSubmissionReview({
                       onDoubleClick={() => scrollMainViewToTop()}
                       className={`touch-manipulation px-3 py-1 rounded-lg text-xs font-bold transition-colors ${
                         inspectPhotoTab === 'reference'
-                          ? 'bg-[#2b5278] text-white'
-                          : 'bg-white border border-[#d5e0ec] text-slate-700'
+                          ? 'bg-[#9E0B32] text-white'
+                          : 'bg-white border border-zinc-200 text-slate-700'
                       }`}
                     >
                       Work Site Photo
@@ -500,8 +500,8 @@ export default function AdminSubmissionReview({
                       onDoubleClick={() => scrollMainViewToTop()}
                       className={`touch-manipulation px-3 py-1 rounded-lg text-xs font-bold transition-colors ${
                         inspectPhotoTab === 'serial'
-                          ? 'bg-[#2b5278] text-white'
-                          : 'bg-white border border-[#d5e0ec] text-slate-700'
+                          ? 'bg-[#9E0B32] text-white'
+                          : 'bg-white border border-zinc-200 text-slate-700'
                       }`}
                     >
                       Serial Sticker Photo
@@ -536,7 +536,7 @@ export default function AdminSubmissionReview({
                   </div>
                 </div>
 
-                <div className="px-4 py-3 bg-[#f4f7fa] border-t border-[#e2e8f0] flex flex-wrap items-center justify-between gap-2">
+                <div className="px-4 py-3 bg-[#f5f5f7] border-t border-zinc-200 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold text-emerald-700 inline-flex items-center gap-1.5">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>
@@ -561,7 +561,7 @@ export default function AdminSubmissionReview({
                       type="button"
                       onClick={() => setInspectItem(null)}
                       onDoubleClick={() => scrollMainViewToTop()}
-                      className="touch-manipulation min-h-[36px] px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-[#d5e0ec] text-slate-700 text-xs font-bold"
+                      className="touch-manipulation min-h-[36px] px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-zinc-200 text-slate-700 text-xs font-bold"
                     >
                       Close
                     </button>
@@ -588,7 +588,7 @@ export default function AdminSubmissionReview({
               exit={{ opacity: 0, y: 12, scale: 0.97 }}
               onClick={(e) => e.stopPropagation()}
               onSubmit={handleConfirmDelete}
-              className="w-full max-w-sm rounded-2xl bg-white border border-[#d5e0ec] p-5 shadow-2xl space-y-4"
+              className="w-full max-w-sm rounded-2xl bg-white border border-zinc-200 p-5 shadow-2xl space-y-4"
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -617,12 +617,12 @@ export default function AdminSubmissionReview({
                 (+{formatPointsValue(getCreditedPoints(deleteTarget))} pts) នឹងត្រូវលុបចេញពីប្រវត្តិ។
               </p>
 
-              <label className="flex items-start gap-2.5 rounded-xl bg-[#f4f7fa] border border-[#d5e0ec] p-3 cursor-pointer">
+              <label className="flex items-start gap-2.5 rounded-xl bg-[#f5f5f7] border border-zinc-200 p-3 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={adjustBalanceAndSerial}
                   onChange={(e) => setAdjustBalanceAndSerial(e.target.checked)}
-                  className="mt-0.5 rounded border-slate-300 text-[#2b5278] focus:ring-[#2b5278]"
+                  className="mt-0.5 rounded border-slate-300 text-[#9E0B32] focus:ring-[#9E0B32]"
                 />
                 <span className="text-xs text-slate-700 leading-snug">
                   ដកពិន្ទុ -{formatPointsValue(getCreditedPoints(deleteTarget))} pts ពីជាងវិញ និងបើកលេខស៊េរី{' '}
@@ -639,7 +639,7 @@ export default function AdminSubmissionReview({
                   disabled={Boolean(deletingId)}
                   onClick={() => setDeleteTarget(null)}
                   onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation min-h-[40px] px-3 py-2 rounded-xl bg-[#e8eff5] hover:bg-[#dce6f0] border border-[#b8c7d9] text-xs font-bold text-[#1e293b]"
+                  className="touch-manipulation min-h-[40px] px-3 py-2 rounded-xl bg-[#FDF2F4] hover:bg-[#FCE7EC] border border-[#F3C6D0] text-xs font-bold text-zinc-900"
                 >
                   បោះបង់
                 </button>

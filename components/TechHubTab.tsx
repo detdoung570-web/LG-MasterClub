@@ -56,7 +56,7 @@ export default function TechHubTab({
     <div className="space-y-5">
       {/* Screen Header */}
       <div>
-        <h2 className="text-[17px] font-bold text-slate-900 leading-snug">
+        <h2 className="text-[17px] font-bold text-zinc-900 leading-snug">
           មជ្ឈមណ្ឌលបច្ចេកទេស &amp; វីដេអូបង្រៀន
         </h2>
       </div>
@@ -68,22 +68,22 @@ export default function TechHubTab({
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Video className="w-4 h-4 text-[#2b5278]" />
-            <h3 className="text-[15px] font-bold text-slate-900">
+            <Video className="w-4 h-4 text-[#9E0B32]" />
+            <h3 className="text-[15px] font-bold text-zinc-900">
               LG RAC Video Training Season 1
             </h3>
           </div>
-          <span className="text-xs text-slate-500 tabular-nums">
+          <span className="text-xs text-zinc-500 tabular-nums">
             {trainingVideos.length} វីដេអូ
           </span>
         </div>
 
         {isSyncing && trainingVideos.length === 0 ? (
-          <div className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-6 text-center text-xs text-slate-500">
+          <div className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-6 text-center text-xs text-zinc-500">
             កំពុងទាញយកវីដេអូបង្រៀនពី Supabase... (Loading videos...)
           </div>
         ) : trainingVideos.length === 0 ? (
-          <div className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-6 text-center text-xs text-slate-500">
+          <div className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-6 text-center text-xs text-zinc-500">
             មិនទាន់មានវីដេអូបង្រៀននៅឡើយទេ
           </div>
         ) : (
@@ -99,12 +99,12 @@ export default function TechHubTab({
                 <article
                   key={video.id}
                   className={`rounded-2xl bg-white border shadow-sm overflow-hidden transition-colors ${
-                    isOpen ? 'border-[#2b5278]' : 'border-[#d5e0ec]'
+                    isOpen ? 'border-[#9E0B32]' : 'border-zinc-200'
                   }`}
                 >
                   {/* Embedded Responsive Player inside Active Card */}
                   {isOpen && (
-                    <div className="bg-slate-950 border-b border-slate-200">
+                    <div className="bg-zinc-950 border-b border-zinc-200">
                       {youtubeEmbed ? (
                         <div className="relative w-full aspect-video">
                           <iframe
@@ -138,12 +138,12 @@ export default function TechHubTab({
                           className="w-full aspect-video bg-black"
                         />
                       ) : (
-                        <div className="aspect-video flex flex-col items-center justify-center p-4 text-center bg-slate-50 text-slate-700">
+                        <div className="aspect-video flex flex-col items-center justify-center p-4 text-center bg-zinc-50 text-zinc-700">
                           <AlertCircle className="w-6 h-6 text-rose-600 mb-2" />
-                          <p className="text-xs font-semibold text-slate-900">
+                          <p className="text-xs font-semibold text-zinc-900">
                             មិនអាចបើកតំណភ្ជាប់វីដេអូនេះបានទេ
                           </p>
-                          <p className="text-[11px] text-slate-500 mt-1">
+                          <p className="text-[11px] text-zinc-500 mt-1">
                             {parsedSource.kind === 'invalid'
                               ? parsedSource.reason
                               : 'តំណភ្ជាប់វីដេអូមិនត្រឹមត្រូវទេ'}
@@ -165,7 +165,7 @@ export default function TechHubTab({
                           }}
                           onDoubleClick={() => scrollMainViewToTop()}
                           aria-label={`Play ${video.titleKm}`}
-                          className="touch-manipulation relative w-24 h-16 rounded-xl overflow-hidden border border-[#8da4bc]/60 bg-slate-900 shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b5278]"
+                          className="touch-manipulation relative w-24 h-16 rounded-xl overflow-hidden border border-zinc-200 bg-zinc-900 shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E0B32]"
                         >
                           {thumbnailSrc ? (
                             <Image
@@ -178,12 +178,12 @@ export default function TechHubTab({
                               className="object-cover group-hover:scale-105 transition-transform"
                             />
                           ) : (
-                            <div className="w-full h-full flex items-center justify-center text-slate-400">
+                            <div className="w-full h-full flex items-center justify-center text-zinc-400">
                               <Film className="w-6 h-6" />
                             </div>
                           )}
-                          <div className="absolute inset-0 bg-slate-900/30 flex items-center justify-center">
-                            <span className="w-8 h-8 rounded-full bg-[#2b5278] text-white flex items-center justify-center shadow-md">
+                          <div className="absolute inset-0 bg-zinc-950/30 flex items-center justify-center">
+                            <span className="w-8 h-8 rounded-full bg-[#9E0B32] text-white flex items-center justify-center shadow-md">
                               <Play className="w-3.5 h-3.5 fill-white ml-0.5" />
                             </span>
                           </div>
@@ -199,7 +199,7 @@ export default function TechHubTab({
                               setPlayingVideoId(isOpen ? null : video.id);
                             }}
                             onDoubleClick={() => scrollMainViewToTop()}
-                            className="touch-manipulation text-left text-[13.5px] font-bold text-slate-900 hover:text-[#2b5278] leading-snug transition-colors"
+                            className="touch-manipulation text-left text-[13.5px] font-bold text-zinc-900 hover:text-[#9E0B32] leading-snug transition-colors"
                           >
                             {video.titleKm}
                           </button>
@@ -210,16 +210,16 @@ export default function TechHubTab({
                               onClick={() => setPlayingVideoId(null)}
                               onDoubleClick={() => scrollMainViewToTop()}
                               aria-label="Close video player"
-                              className="touch-manipulation min-w-[32px] min-h-[32px] rounded-lg bg-[#e8eff5] border border-[#b8c7d9] text-[#1e293b] hover:bg-[#dfe6ed] flex items-center justify-center shrink-0 transition-colors"
+                              className="touch-manipulation min-w-[32px] min-h-[32px] rounded-lg bg-zinc-100 border border-zinc-200 text-zinc-800 hover:bg-zinc-200 flex items-center justify-center shrink-0 transition-colors"
                             >
                               <X className="w-4 h-4" />
                             </button>
                           )}
                         </div>
 
-                        <div className="mt-1 flex items-center gap-2 text-[11.5px] text-slate-500">
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#e8eff5] border border-[#b8c7d9] text-[#1e293b] font-semibold text-[10.5px]">
-                            <Clock className="w-3 h-3 text-[#2b5278]" />
+                        <div className="mt-1 flex items-center gap-2 text-[11.5px] text-zinc-500">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-700 font-semibold text-[10.5px]">
+                            <Clock className="w-3 h-3 text-[#9E0B32]" />
                             <span>{video.durationLabel}</span>
                           </span>
                         </div>
@@ -227,7 +227,7 @@ export default function TechHubTab({
                     </div>
 
                     {video.summaryKm && (
-                      <p className="text-xs text-slate-600 leading-relaxed">
+                      <p className="text-xs text-zinc-600 leading-relaxed">
                         {video.summaryKm}
                       </p>
                     )}

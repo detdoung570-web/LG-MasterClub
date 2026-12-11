@@ -7,18 +7,30 @@
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
+:root {
+  --mc-bg: #F5F5F7;
+  --mc-surface: #FFFFFF;
+  --mc-surface-muted: #F4F4F5;
+  --mc-border: #E4E4E7;
+  --mc-charcoal: #18181B;
+  --mc-primary: #9E0B32;
+  --mc-primary-hover: #7F0827;
+  --mc-primary-soft: #FDF2F4;
+  --mc-primary-border: #F3C6D0;
+}
+
 @layer base {
   html {
-    background-color: #F8FAFC;
-    color: #0F172A;
+    background-color: var(--mc-bg);
+    color: var(--mc-charcoal);
     color-scheme: light;
     -webkit-tap-highlight-color: transparent;
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: #F8FAFC;
-    color: #0F172A;
+    background-color: var(--mc-bg);
+    color: var(--mc-charcoal);
     overflow-x: hidden;
   }
 
@@ -34,11 +46,11 @@
   }
 
   ::-webkit-scrollbar-track {
-    background: #F1F5F9;
+    background: #F4F4F5;
   }
 
   ::-webkit-scrollbar-thumb {
-    background: #CBD5E1;
+    background: #D4D4D8;
     border-radius: 9999px;
   }
 }

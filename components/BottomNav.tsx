@@ -30,7 +30,7 @@ export default function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
       aria-label="Primary navigation"
       className="fixed bottom-0 left-0 right-0 z-40"
     >
-      <div className="max-w-md mx-auto bg-white border-t border-[#d5e0ec] pb-safe shadow-sm">
+      <div className="max-w-md mx-auto bg-white border-t border-zinc-200 pb-safe shadow-sm">
         <div className="grid grid-cols-4 h-16">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -42,17 +42,17 @@ export default function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
                 onClick={() => onSelectTab(item.id)}
                 onDoubleClick={() => scrollMainViewToTop()}
                 aria-current={isActive ? 'page' : undefined}
-                className={`touch-manipulation relative flex flex-col items-center justify-center min-h-[48px] px-1 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2b5278] ${
+                className={`touch-manipulation relative flex flex-col items-center justify-center min-h-[48px] px-1 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#9E0B32] ${
                   isActive
-                    ? 'text-[#2b5278]'
-                    : 'text-slate-500 hover:text-[#2b5278]/80'
+                    ? 'text-[#9E0B32]'
+                    : 'text-zinc-500 hover:text-[#9E0B32]/80'
                 }`}
               >
                 {isActive && (
                   <motion.span
                     layoutId="bottom-nav-indicator"
                     transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                    className="absolute top-0 inset-x-4 h-[3px] rounded-b-full bg-[#2b5278]"
+                    className="absolute top-0 inset-x-4 h-[3px] rounded-b-full bg-[#9E0B32]"
                   />
                 )}
                 <Icon

@@ -307,12 +307,12 @@ export default function AdminUserApprovals({
   };
 
   return (
-    <section className="rounded-2xl bg-white border border-[#d5e0ec] shadow-sm p-5 sm:p-6 space-y-5">
+    <section className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-5 sm:p-6 space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2e8f0] pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-4">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#e8eff5] border border-[#b8c7d9] flex items-center justify-center shrink-0">
-            <UserCheck className="w-5 h-5 text-[#2b5278]" />
+          <div className="w-9 h-9 rounded-xl bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center shrink-0">
+            <UserCheck className="w-5 h-5 text-[#9E0B32]" />
           </div>
           <div>
             <h2 className="text-base font-bold text-slate-900">
@@ -328,7 +328,7 @@ export default function AdminUserApprovals({
           type="button"
           onClick={() => void fetchRegistrations()}
           disabled={isLoading}
-          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-[#e8eff5] border border-[#d5e0ec] text-xs font-semibold text-[#2b5278] inline-flex items-center gap-1.5"
+          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-[#FDF2F4] border border-zinc-200 text-xs font-semibold text-[#9E0B32] inline-flex items-center gap-1.5"
         >
           <RefreshCw
             className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`}
@@ -362,7 +362,7 @@ export default function AdminUserApprovals({
         <div
           role="tablist"
           aria-label="Filter user registrations"
-          className="inline-flex flex-wrap gap-1.5 p-1 rounded-xl bg-[#f4f7fa] border border-[#d5e0ec]"
+          className="inline-flex flex-wrap gap-1.5 p-1 rounded-xl bg-[#f5f5f7] border border-zinc-200"
         >
           {(
             [
@@ -382,7 +382,7 @@ export default function AdminUserApprovals({
                 onClick={() => setFilterTab(tab.id)}
                 className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-[#2b5278] text-white shadow-xs'
+                    ? 'bg-[#9E0B32] text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white'
                 }`}
               >
@@ -402,7 +402,7 @@ export default function AdminUserApprovals({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="ស្វែងរកឈ្មោះ លេខទូរស័ព្ទ ឬ ហាង..."
-            className="w-full min-h-[38px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#2b5278] focus:outline-none pl-8 pr-3 py-1.5 text-xs text-slate-900"
+            className="w-full min-h-[38px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none pl-8 pr-3 py-1.5 text-xs text-slate-900"
           />
         </div>
       </div>
@@ -410,11 +410,11 @@ export default function AdminUserApprovals({
       {/* Registrations List */}
       {isLoading && registrations.length === 0 ? (
         <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-500">
-          <Loader2 className="w-6 h-6 animate-spin text-[#2b5278]" />
+          <Loader2 className="w-6 h-6 animate-spin text-[#9E0B32]" />
           <p className="text-xs font-medium">កំពុងទាញទិន្នន័យការចុះឈ្មោះ...</p>
         </div>
       ) : filteredRegistrations.length === 0 ? (
-        <div className="rounded-xl bg-[#f4f7fa] border border-[#d5e0ec] py-10 px-4 text-center space-y-1.5">
+        <div className="rounded-xl bg-[#f5f5f7] border border-zinc-200 py-10 px-4 text-center space-y-1.5">
           <Users className="w-7 h-7 text-slate-400 mx-auto" />
           <p className="text-xs font-bold text-slate-700">
             មិនមានគណនីក្នុងប្រភេទនេះទេ
@@ -424,7 +424,7 @@ export default function AdminUserApprovals({
           </p>
         </div>
       ) : (
-        <div className="divide-y divide-[#e2e8f0] border border-[#e2e8f0] rounded-xl overflow-hidden">
+        <div className="divide-y divide-zinc-200 border border-zinc-200 rounded-xl overflow-hidden">
           {filteredRegistrations.map((reg) => {
             const isBusy = processingId === reg.id;
             const showEmail =
@@ -449,7 +449,7 @@ export default function AdminUserApprovals({
                         </span>
                       )}
                       {reg.status === 'approved' && !reg.passwordSet && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#e8eff5] border border-[#b8c7d9] text-[11px] font-bold text-[#2b5278]">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FDF2F4] border border-[#F3C6D0] text-[11px] font-bold text-[#9E0B32]">
                           <KeyRound className="w-3 h-3" />
                           <span>Approved · Waiting Password</span>
                         </span>
@@ -520,7 +520,7 @@ export default function AdminUserApprovals({
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleReview(reg, 'approved')}
-                          className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#2b5278] hover:bg-[#1e3a5f] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+                          className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
                         >
                           {isBusy ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -559,7 +559,7 @@ export default function AdminUserApprovals({
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
         >
-          <div className="w-full max-w-md rounded-2xl bg-white border border-[#d5e0ec] shadow-xl p-5 space-y-4">
+          <div className="w-full max-w-md rounded-2xl bg-white border border-zinc-200 shadow-xl p-5 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-slate-900">
                 បដិសេធការចុះឈ្មោះ (Reject User)
@@ -594,7 +594,7 @@ export default function AdminUserApprovals({
                 value={rejectionReason}
                 onChange={(e) => setRejectionReason(e.target.value)}
                 placeholder="ឧ. ព័ត៌មានមិនគ្រប់គ្រាន់ ឬ មិនមែនជាជាងដៃគូផ្លូវការ..."
-                className="w-full rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900 p-3 focus:bg-white focus:border-[#2b5278] focus:outline-none"
+                className="w-full rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900 p-3 focus:bg-white focus:border-[#9E0B32] focus:outline-none"
               />
             </div>
 
