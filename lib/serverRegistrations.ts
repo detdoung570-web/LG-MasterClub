@@ -26,7 +26,8 @@ function getFallbackRegistrationMap(): Map<string, RegistrationInternalRecord> {
 }
 
 function createServerClient(
-  useServiceRoleIfAvailable = true
+  useServiceRoleIfAvailable = true,
+  userAccessToken?: string
 ): SupabaseClient | null {
   const { url, isConfigured } = getSupabaseServerConfig();
   if (!isConfigured) return null;
@@ -37,11 +38,25 @@ function createServerClient(
   const key = serviceKey || getSupabaseServerConfig().key;
   if (!key) return null;
 
+  const cleanUserToken =
+    !serviceKey && userAccessToken && userAccessToken.trim()
+      ? userAccessToken.trim()
+      : undefined;
+
   return createClient(url, key, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
     },
+    ...(cleanUserToken
+      ? {
+          global: {
+            headers: {
+              Authorization: `Bearer ${cleanUserToken}`,
+            },
+          },
+        }
+      : {}),
   });
 }
 
@@ -579,10 +594,12 @@ export async function ensureTechnicianForRegistration(
   return { technicianId: resolvedTechId, changed };
 }
 
-export async function syncApprovedRegistrationsToTechnicians(): Promise<{
+export async function syncApprovedRegistrationsToTechnicians(
+  userAccessToken?: string
+): Promise<{
   syncedCount: number;
 }> {
-  const supabase = createServerClient(true);
+  const supabase = createServerClient(true, userAccessToken);
   if (!supabase) return { syncedCount: 0 };
 
   let syncedCount = 0;
@@ -970,12 +987,15 @@ export async function checkRegistrationStatusOnServer(
   return { found: true, record: toPublicRecord(found) };
 }
 
-export async function listUserRegistrationsForAdmin(): Promise<{
+export async function listUserRegistrationsForAdmin(
+  userAccessToken?: string
+): Promise<{
   registrations: UserRegistrationRecord[];
   syncedCount: number;
   error?: string;
 }> {
-  const { syncedCount } = await syncApprovedRegistrationsToTechnicians();
+  const { syncedCount } =
+    await syncApprovedRegistrationsToTechnicians(userAccessToken);
 
   const byId = new Map<string, UserRegistrationRecord>();
   const idByAlias = new Map<string, string>();
@@ -1027,8 +1047,9 @@ export async function listUserRegistrationsForAdmin(): Promise<{
     upsertUnique(toPublicRecord(rec), true);
   }
 
-  const supabase = createServerClient(true);
+  const supabase = createServerClient(true, userAccessToken);
   if (supabase) {
+    let loadedFromRegistrations = false;
     const { data, error } = await supabase
       .from('user_registrations')
       .select(
@@ -1036,13 +1057,31 @@ export async function listUserRegistrationsForAdmin(): Promise<{
       )
       .order('created_at', { ascending: false });
 
-    if (!error && Array.isArray(data)) {
+    if (!error && Array.isArray(data) && data.length > 0) {
+      loadedFromRegistrations = true;
       for (const row of data) {
         const mapped = mapRegistrationRow(row as Record<string, unknown>);
         upsertUnique(toPublicRecord(mapped), true);
       }
-    } else {
-      // Also surface pending/rejected/approved technicians if user_registrations table isn't created/readable yet
+    }
+
+    if (!loadedFromRegistrations) {
+      try {
+        const rpcRes = await supabase.rpc('admin_list_user_registrations');
+        if (!rpcRes.error && Array.isArray(rpcRes.data) && rpcRes.data.length > 0) {
+          loadedFromRegistrations = true;
+          for (const row of rpcRes.data) {
+            const mapped = mapRegistrationRow(row as Record<string, unknown>);
+            upsertUnique(toPublicRecord(mapped), true);
+          }
+        }
+      } catch {
+        // Optional migration RPC may not exist yet
+      }
+    }
+
+    if (!loadedFromRegistrations) {
+      // Surface technicians rows when user_registrations isn't created/readable or filtered by RLS
       const techRes = await supabase
         .from('technicians')
         .select('*')
@@ -1077,13 +1116,15 @@ export async function reviewUserRegistrationOnServer(params: {
   nextStatus: 'approved' | 'rejected';
   adminActor: string;
   rejectionReason?: string;
+  userAccessToken?: string;
 }): Promise<{
   ok: boolean;
   record?: UserRegistrationRecord;
   error?: string;
 }> {
-  const { registrationId, nextStatus, adminActor, rejectionReason } = params;
-  const supabase = createServerClient(true);
+  const { registrationId, nextStatus, adminActor, rejectionReason, userAccessToken } =
+    params;
+  const supabase = createServerClient(true, userAccessToken);
   const nowIso = new Date().toISOString();
 
   // Resolve target record by user_registrations.id, technician_id, or technicians.id
@@ -1133,7 +1174,7 @@ export async function reviewUserRegistrationOnServer(params: {
           techRes.data.length > 0
         ) {
           const rawRow = techRes.data[0] as Record<string, unknown>;
-          existingRecord = mapRegistrationRow({
+          const mappedTech = mapRegistrationRow({
             ...rawRow,
             technician_id: rawRow.id,
             full_name: rawRow.display_name ?? rawRow.name,
@@ -1141,6 +1182,27 @@ export async function reviewUserRegistrationOnServer(params: {
               rawRow.email ||
               `${normalizePhoneDigits(String(rawRow.phone || '')) || String(rawRow.id)}@partner.local`,
           });
+
+          // If user_registrations RLS blocked direct read, resolve real registration.id via SECURITY DEFINER RPC
+          const lookupCandidate = mappedTech.email || mappedTech.phone;
+          if (lookupCandidate) {
+            const rpcStatus = await supabase.rpc('check_registration_status', {
+              p_identifier: lookupCandidate,
+            });
+            if (
+              !rpcStatus.error &&
+              Array.isArray(rpcStatus.data) &&
+              rpcStatus.data.length > 0
+            ) {
+              existingRecord = mapRegistrationRow(
+                rpcStatus.data[0] as Record<string, unknown>
+              );
+            } else {
+              existingRecord = mappedTech;
+            }
+          } else {
+            existingRecord = mappedTech;
+          }
         }
       }
     }
@@ -1196,7 +1258,7 @@ export async function reviewUserRegistrationOnServer(params: {
             rejection_reason: rejectionReason?.trim() || null,
           };
 
-    if (hasServiceRoleKey() && isUuid(targetRegId)) {
+    if ((hasServiceRoleKey() || Boolean(userAccessToken)) && isUuid(targetRegId)) {
       await supabase
         .from('user_registrations')
         .update(richUpdate)

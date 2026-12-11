@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient, User } from '@supabase/supabase-js';
 import type { NextRequest, NextResponse } from 'next/server';
 import { DEFAULT_TECHNICIANS } from '@/lib/clubData';
 import {
@@ -228,6 +228,167 @@ export function readSessionFromRequest(req: NextRequest): AuthSession | null {
   }
   const cookieToken = req.cookies.get(SESSION_COOKIE_NAME)?.value;
   return verifySessionToken(cookieToken);
+}
+
+export interface ResolvedRequestSession {
+  session: AuthSession | null;
+  supabaseAccessToken?: string;
+  hasValidHmacCookie: boolean;
+  hasValidHmacBearer: boolean;
+}
+
+async function resolveSupabaseAuthUserSession(
+  supabase: SupabaseClient,
+  user: User
+): Promise<AuthSession | null> {
+  const email = (user.email ?? '').trim().toLowerCase();
+  const appRole =
+    typeof user.app_metadata?.role === 'string'
+      ? user.app_metadata.role.trim().toLowerCase()
+      : '';
+  const userRole =
+    typeof user.user_metadata?.role === 'string'
+      ? user.user_metadata.role.trim().toLowerCase()
+      : '';
+
+  const store = getAuthStore();
+  const configuredAdminEmail = (
+    process.env.ADMIN_EMAIL?.trim() ||
+    store.adminEmail ||
+    ''
+  )
+    .trim()
+    .toLowerCase();
+
+  let matchedTech: SupabaseTechnicianRow | null = null;
+  try {
+    const byAuthRes = await supabase
+      .from('technicians')
+      .select('*')
+      .eq('auth_user_id', user.id)
+      .limit(1);
+    if (
+      !byAuthRes.error &&
+      Array.isArray(byAuthRes.data) &&
+      byAuthRes.data.length > 0
+    ) {
+      matchedTech = byAuthRes.data[0] as SupabaseTechnicianRow;
+    }
+  } catch {
+    // auth_user_id column may not exist in older schemas
+  }
+
+  if (!matchedTech && email) {
+    matchedTech = await findSupabaseTechnician(supabase, email);
+  }
+
+  const isExplicitAdmin = appRole === 'admin';
+  const isExplicitTechnician =
+    appRole === 'technician' || userRole === 'technician';
+  const isAdminByEmail =
+    !isExplicitTechnician &&
+    Boolean(email) &&
+    ((configuredAdminEmail && email === configuredAdminEmail) ||
+      email === 'e.g.kai@deo.com' ||
+      (email.startsWith('admin@') && !matchedTech));
+
+  if (isExplicitAdmin || isAdminByEmail) {
+    const metaDisplayName =
+      typeof user.user_metadata?.display_name === 'string'
+        ? user.user_metadata.display_name.trim()
+        : '';
+    return {
+      role: 'admin',
+      email: user.email ?? undefined,
+      displayName:
+        metaDisplayName || user.email?.split('@')[0] || 'GGear Admin',
+    };
+  }
+
+  if (matchedTech) {
+    const techStatus = String(matchedTech.status ?? 'active').toLowerCase();
+    if (techStatus !== 'active' && techStatus !== 'approved') {
+      return null;
+    }
+    return {
+      role: 'technician',
+      technicianId: matchedTech.id ?? user.id,
+      phone: matchedTech.phone || undefined,
+      telegramId: extractTelegramIdString(matchedTech.telegram_id),
+      email: matchedTech.email || user.email || undefined,
+      displayName:
+        matchedTech.display_name ||
+        matchedTech.name ||
+        matchedTech.username ||
+        user.email?.split('@')[0] ||
+        'Technician',
+    };
+  }
+
+  return {
+    role: 'technician',
+    technicianId: user.id,
+    email: user.email ?? undefined,
+    displayName:
+      (typeof user.user_metadata?.display_name === 'string'
+        ? user.user_metadata.display_name.trim()
+        : '') ||
+      user.email?.split('@')[0] ||
+      'Technician',
+  };
+}
+
+export async function resolveSessionFromRequest(
+  req: NextRequest
+): Promise<ResolvedRequestSession> {
+  const authHeader = req.headers.get('authorization');
+  const bearerToken =
+    authHeader && authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7).trim()
+      : '';
+  const cookieToken = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+
+  const hmacBearer = bearerToken ? verifySessionToken(bearerToken) : null;
+  const hmacCookie = cookieToken ? verifySessionToken(cookieToken) : null;
+
+  if (hmacBearer || hmacCookie) {
+    return {
+      session: hmacBearer || hmacCookie,
+      hasValidHmacCookie: Boolean(hmacCookie),
+      hasValidHmacBearer: Boolean(hmacBearer),
+    };
+  }
+
+  if (bearerToken && bearerToken.split('.').length === 3) {
+    const supabase = createServerSupabaseClient();
+    if (supabase) {
+      try {
+        const { data, error } = await supabase.auth.getUser(bearerToken);
+        if (!error && data?.user) {
+          const mappedSession = await resolveSupabaseAuthUserSession(
+            supabase,
+            data.user
+          );
+          if (mappedSession) {
+            return {
+              session: mappedSession,
+              supabaseAccessToken: bearerToken,
+              hasValidHmacCookie: false,
+              hasValidHmacBearer: false,
+            };
+          }
+        }
+      } catch {
+        // Fall through to unauthenticated
+      }
+    }
+  }
+
+  return {
+    session: null,
+    hasValidHmacCookie: false,
+    hasValidHmacBearer: false,
+  };
 }
 
 function isHttpsRequest(req?: NextRequest): boolean {

@@ -17,7 +17,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { supabase } from '@/lib/supabaseClient';
+import { resolveAdminRequestHeaders, supabase } from '@/lib/supabaseClient';
 import type { UserRegistrationRecord } from '@/types/club';
 
 type ApprovalFilterTab = 'pending' | 'approved' | 'rejected' | 'all';
@@ -71,27 +71,56 @@ export default function AdminUserApprovals({
     useState<UserRegistrationRecord | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
 
-  const buildHeaders = useCallback((): Record<string, string> => {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'X-Requested-With': 'LGMasterClub',
-    };
-    if (authToken) {
-      headers.Authorization = `Bearer ${authToken}`;
-    }
-    return headers;
-  }, [authToken]);
+  const fetchWithAuthRetry = useCallback(
+    async (
+      url: string,
+      init: Omit<RequestInit, 'headers'>,
+      includeJsonContentType = true
+    ): Promise<Response> => {
+      const headers = await resolveAdminRequestHeaders(
+        authToken,
+        includeJsonContentType
+      );
+      const res = await fetch(url, {
+        ...init,
+        credentials: 'same-origin',
+        headers,
+      });
+
+      if (res.status === 401) {
+        const fallbackHeaders = await resolveAdminRequestHeaders(
+          null,
+          includeJsonContentType
+        );
+        if (
+          fallbackHeaders.Authorization &&
+          fallbackHeaders.Authorization !== headers.Authorization
+        ) {
+          return fetch(url, {
+            ...init,
+            credentials: 'same-origin',
+            headers: fallbackHeaders,
+          });
+        }
+      }
+
+      return res;
+    },
+    [authToken]
+  );
 
   const fetchRegistrations = useCallback(async () => {
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/admin/user-approvals', {
-        method: 'GET',
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers: buildHeaders(),
-      });
+      const res = await fetchWithAuthRetry(
+        '/api/admin/user-approvals',
+        {
+          method: 'GET',
+          cache: 'no-store',
+        },
+        false
+      );
       const data = (await res.json()) as {
         success?: boolean;
         registrations?: UserRegistrationRecord[];
@@ -113,16 +142,18 @@ export default function AdminUserApprovals({
     } finally {
       setIsLoading(false);
     }
-  }, [buildHeaders, onRegistrationReviewed]);
+  }, [fetchWithAuthRetry, onRegistrationReviewed]);
 
   useEffect(() => {
     let active = true;
-    void fetch('/api/admin/user-approvals', {
-      method: 'GET',
-      credentials: 'same-origin',
-      cache: 'no-store',
-      headers: buildHeaders(),
-    })
+    void fetchWithAuthRetry(
+      '/api/admin/user-approvals',
+      {
+        method: 'GET',
+        cache: 'no-store',
+      },
+      false
+    )
       .then(async (res) => {
         const data = (await res.json()) as {
           success?: boolean;
@@ -153,7 +184,7 @@ export default function AdminUserApprovals({
     return () => {
       active = false;
     };
-  }, [buildHeaders, onRegistrationReviewed]);
+  }, [fetchWithAuthRetry, onRegistrationReviewed]);
 
   // Realtime sync on user_registrations & technicians
   useEffect(() => {
@@ -231,16 +262,18 @@ export default function AdminUserApprovals({
     setErrorMsg(null);
     setSuccessMsg(null);
     try {
-      const res = await fetch('/api/admin/user-approvals', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: buildHeaders(),
-        body: JSON.stringify({
-          registrationId: target.id,
-          status: nextStatus,
-          rejectionReason: reason?.trim() || undefined,
-        }),
-      });
+      const res = await fetchWithAuthRetry(
+        '/api/admin/user-approvals',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            registrationId: target.id,
+            status: nextStatus,
+            rejectionReason: reason?.trim() || undefined,
+          }),
+        },
+        true
+      );
       const data = (await res.json()) as {
         success?: boolean;
         record?: UserRegistrationRecord;

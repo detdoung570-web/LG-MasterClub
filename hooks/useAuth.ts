@@ -189,8 +189,11 @@ export function useAuth() {
       const tgUserId = getTelegramUserId();
       const explicitLogout = hasExplicitLogoutFlag();
 
-      const { session, authStatus: nextStatus } =
-        await fetchAuthSession(storedToken);
+      const {
+        session,
+        authStatus: nextStatus,
+        token: refreshedToken,
+      } = await fetchAuthSession(storedToken);
 
       if (!isMounted) return;
       if (nextStatus) {
@@ -198,11 +201,12 @@ export function useAuth() {
       }
 
       if (session) {
+        const effectiveToken = refreshedToken || storedToken || null;
         if (session.role === 'technician') {
           writeStoredTechSession(session);
-          if (storedToken) {
-            writeStoredSessionToken(storedToken, true);
-            setAuthToken(storedToken);
+          if (effectiveToken) {
+            writeStoredSessionToken(effectiveToken, true);
+            setAuthToken(effectiveToken);
           }
           setCurrentUser(session);
 
@@ -223,10 +227,11 @@ export function useAuth() {
             }
           }
         } else {
-          setCurrentUser(session);
-          if (storedToken) {
-            setAuthToken(storedToken);
+          if (effectiveToken) {
+            writeStoredSessionToken(effectiveToken, false);
+            setAuthToken(effectiveToken);
           }
+          setCurrentUser(session);
         }
         return;
       }
@@ -331,16 +336,44 @@ export function useAuth() {
           }
 
           if (!active && !hasExplicitLogoutFlag()) {
-            const activeToken = readStoredSessionToken();
+            const activeToken =
+              readStoredSessionToken() || supaSession.access_token || null;
             void fetchAuthSession(activeToken).then(
-              ({ session, authStatus: nextStatus }) => {
+              ({ session, authStatus: nextStatus, token: refreshedToken }) => {
                 if (!isMounted) return;
                 if (nextStatus) setAuthStatus(nextStatus);
                 if (session) {
+                  const effectiveToken = refreshedToken || activeToken || null;
                   if (session.role === 'technician') {
                     writeStoredTechSession(session);
                   }
+                  if (effectiveToken) {
+                    writeStoredSessionToken(
+                      effectiveToken,
+                      session.role === 'technician'
+                    );
+                    setAuthToken(effectiveToken);
+                  }
                   setCurrentUser(session);
+                }
+              }
+            );
+          } else if (
+            active &&
+            supaSession.access_token &&
+            !readStoredSessionToken()
+          ) {
+            void fetchAuthSession(supaSession.access_token).then(
+              ({ token: refreshedToken }) => {
+                if (!isMounted) return;
+                const effectiveToken =
+                  refreshedToken || supaSession.access_token || null;
+                if (effectiveToken) {
+                  writeStoredSessionToken(
+                    effectiveToken,
+                    active.role === 'technician'
+                  );
+                  setAuthToken(effectiveToken);
                 }
               }
             );

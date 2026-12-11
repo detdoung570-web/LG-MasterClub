@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   createServerSupabaseClient,
-  readSessionFromRequest,
+  resolveSessionFromRequest,
   verifyCsrfOrigin,
 } from '@/lib/serverAuth';
 import { parsePointsValue } from '@/lib/pointsUtils';
@@ -410,8 +410,8 @@ async function upsertProductSerialBatch(
   return { ok: false, error: lastError };
 }
 
-function requireAdmin(req: NextRequest): NextResponse | null {
-  const session = readSessionFromRequest(req);
+async function requireAdmin(req: NextRequest): Promise<NextResponse | null> {
+  const { session } = await resolveSessionFromRequest(req);
   if (!session) {
     return NextResponse.json(
       { success: false, error: 'Authentication required.' },
@@ -429,7 +429,7 @@ function requireAdmin(req: NextRequest): NextResponse | null {
 
 export async function GET(req: NextRequest) {
   try {
-    const authErr = requireAdmin(req);
+    const authErr = await requireAdmin(req);
     if (authErr) return authErr;
 
     const client = createServerSupabaseClient();
@@ -517,7 +517,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const authErr = requireAdmin(req);
+    const authErr = await requireAdmin(req);
     if (authErr) return authErr;
 
     const client = createServerSupabaseClient();
@@ -940,7 +940,7 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
-    const authErr = requireAdmin(req);
+    const authErr = await requireAdmin(req);
     if (authErr) return authErr;
 
     const client = createServerSupabaseClient();

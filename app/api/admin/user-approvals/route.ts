@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { readSessionFromRequest, verifyCsrfOrigin } from '@/lib/serverAuth';
+import { resolveSessionFromRequest, verifyCsrfOrigin } from '@/lib/serverAuth';
 import {
   listUserRegistrationsForAdmin,
   reviewUserRegistrationOnServer,
@@ -7,7 +7,7 @@ import {
 
 export async function GET(req: NextRequest) {
   try {
-    const session = readSessionFromRequest(req);
+    const { session, supabaseAccessToken } = await resolveSessionFromRequest(req);
     if (!session) {
       return NextResponse.json(
         { success: false, error: 'Authentication required.' },
@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const result = await listUserRegistrationsForAdmin();
+    const result = await listUserRegistrationsForAdmin(supabaseAccessToken);
     return NextResponse.json(
       {
         success: true,
@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const session = readSessionFromRequest(req);
+    const { session, supabaseAccessToken } = await resolveSessionFromRequest(req);
     if (!session) {
       return NextResponse.json(
         { success: false, error: 'Authentication required.' },
@@ -110,6 +110,7 @@ export async function POST(req: NextRequest) {
       nextStatus: status,
       adminActor: session.email || session.displayName || 'Admin',
       rejectionReason,
+      userAccessToken: supabaseAccessToken,
     });
 
     if (!result.ok || !result.record) {

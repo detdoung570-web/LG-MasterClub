@@ -664,16 +664,18 @@ export async function fetchAuthSession(
 ): Promise<{
   session: AuthSession | null;
   authStatus: AuthConfigStatus | null;
+  token?: string | null;
 }> {
   let serverSession: AuthSession | null = null;
+  let serverToken: string | null = null;
   let authStatus: AuthConfigStatus | null = null;
 
-  try {
+  const queryServerSession = async (tokenToSend?: string | null) => {
     const headers: Record<string, string> = {
       'X-Requested-With': 'LGMasterClub',
     };
-    if (bearerToken) {
-      headers.Authorization = `Bearer ${bearerToken}`;
+    if (tokenToSend) {
+      headers.Authorization = `Bearer ${tokenToSend}`;
     }
 
     const res = await fetch('/api/auth/session', {
@@ -682,12 +684,19 @@ export async function fetchAuthSession(
       cache: 'no-store',
       headers,
     });
-    if (res.ok) {
-      const data = (await res.json()) as {
-        session?: AuthSession | null;
-        authStatus?: AuthConfigStatus | null;
-      };
+    if (!res.ok) return null;
+    return (await res.json()) as {
+      session?: AuthSession | null;
+      token?: string | null;
+      authStatus?: AuthConfigStatus | null;
+    };
+  };
+
+  try {
+    const data = await queryServerSession(bearerToken);
+    if (data) {
       serverSession = data.session ?? null;
+      serverToken = data.token ?? null;
       authStatus = data.authStatus ?? null;
     }
   } catch {
@@ -695,13 +704,37 @@ export async function fetchAuthSession(
   }
 
   if (serverSession) {
-    return { session: serverSession, authStatus };
+    return {
+      session: serverSession,
+      authStatus,
+      token: serverToken ?? bearerToken ?? null,
+    };
   }
 
   if (supabase) {
     try {
       const { data } = await supabase.auth.getSession();
+      const supaAccessToken = data.session?.access_token ?? null;
       const supaUser = data.session?.user;
+
+      if (supaAccessToken) {
+        try {
+          const exchanged = await queryServerSession(supaAccessToken);
+          if (exchanged?.authStatus) {
+            authStatus = exchanged.authStatus;
+          }
+          if (exchanged?.session) {
+            return {
+              session: exchanged.session,
+              authStatus,
+              token: exchanged.token ?? supaAccessToken,
+            };
+          }
+        } catch {
+          // Fall back to client Supabase session mapping when server is unreachable
+        }
+      }
+
       if (supaUser) {
         const supaEmail = (supaUser.email ?? '').trim().toLowerCase();
         const metaRole =
@@ -754,6 +787,7 @@ export async function fetchAuthSession(
             displayName,
           },
           authStatus,
+          token: supaAccessToken,
         };
       }
     } catch {
@@ -761,7 +795,7 @@ export async function fetchAuthSession(
     }
   }
 
-  return { session: null, authStatus };
+  return { session: null, authStatus, token: null };
 }
 
 export async function signInTechnician(params: {
@@ -1859,13 +1893,30 @@ export async function deleteRacModelFromSupabase(
   return { success: true };
 }
 
-function buildAdminRequestHeaders(authToken?: string | null): Record<string, string> {
+export async function resolveAdminRequestHeaders(
+  authToken?: string | null,
+  includeJsonContentType = true
+): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
     'X-Requested-With': 'LGMasterClub',
   };
+  if (includeJsonContentType) {
+    headers['Content-Type'] = 'application/json';
+  }
   if (authToken) {
     headers.Authorization = `Bearer ${authToken}`;
+    return headers;
+  }
+  if (supabase) {
+    try {
+      const { data } = await supabase.auth.getSession();
+      const accessToken = data.session?.access_token;
+      if (accessToken) {
+        headers.Authorization = `Bearer ${accessToken}`;
+      }
+    } catch {
+      // Ignore Supabase session lookup errors
+    }
   }
   return headers;
 }
@@ -1877,7 +1928,7 @@ export async function clearProductSerialsInSupabase(
     const res = await fetch('/api/admin/product-serials', {
       method: 'DELETE',
       credentials: 'same-origin',
-      headers: buildAdminRequestHeaders(authToken),
+      headers: await resolveAdminRequestHeaders(authToken),
     });
     const data = (await res.json()) as { success?: boolean; error?: string };
     if (!res.ok || !data.success) {
@@ -1922,7 +1973,7 @@ export async function syncParsedSerialImport(
     }
   }
 
-  const headers = buildAdminRequestHeaders(options.authToken);
+  const headers = await resolveAdminRequestHeaders(options.authToken);
 
   try {
     if (options.clearExisting && parsed.hasSerials) {

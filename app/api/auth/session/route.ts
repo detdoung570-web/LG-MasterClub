@@ -1,19 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  attachSessionCookie,
   clearSessionCookie,
   getAuthConfigurationStatus,
-  readSessionFromRequest,
+  resolveSessionFromRequest,
+  signSessionToken,
   verifyActiveSession,
 } from '@/lib/serverAuth';
 
 export async function GET(req: NextRequest) {
-  const rawSession = readSessionFromRequest(req);
-  const session = await verifyActiveSession(rawSession);
+  const resolved = await resolveSessionFromRequest(req);
+  const session = await verifyActiveSession(resolved.session);
   const authStatus = getAuthConfigurationStatus();
+
+  const refreshedToken = session ? signSessionToken(session) : null;
 
   const res = NextResponse.json(
     {
       session,
+      token: refreshedToken,
       authStatus,
     },
     {
@@ -24,7 +29,9 @@ export async function GET(req: NextRequest) {
     }
   );
 
-  if (rawSession && !session) {
+  if (session && refreshedToken && !resolved.hasValidHmacCookie) {
+    attachSessionCookie(res, refreshedToken, req);
+  } else if (resolved.session && !session) {
     clearSessionCookie(res, req);
   }
 

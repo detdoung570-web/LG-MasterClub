@@ -48,6 +48,7 @@ import {
 import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import {
   clearProductSerialsInSupabase,
+  resolveAdminRequestHeaders,
   syncParsedSerialImport,
   uploadRewardImageToSupabase,
   type MutationResult,
@@ -327,12 +328,7 @@ export default function AdminDashboard({
     setIsRefreshingModels(true);
     try {
       await onRefreshData();
-      const headers: Record<string, string> = {
-        'X-Requested-With': 'LGMasterClub',
-      };
-      if (authToken) {
-        headers.Authorization = `Bearer ${authToken}`;
-      }
+      const headers = await resolveAdminRequestHeaders(authToken, false);
       const res = await fetch('/api/admin/product-serials', {
         method: 'GET',
         credentials: 'same-origin',
@@ -362,18 +358,15 @@ export default function AdminDashboard({
   useEffect(() => {
     if (activeTab !== 'models') return;
     let cancelled = false;
-    const headers: Record<string, string> = {
-      'X-Requested-With': 'LGMasterClub',
-    };
-    if (authToken) {
-      headers.Authorization = `Bearer ${authToken}`;
-    }
-    void fetch('/api/admin/product-serials', {
-      method: 'GET',
-      credentials: 'same-origin',
-      cache: 'no-store',
-      headers,
-    })
+    void resolveAdminRequestHeaders(authToken, false)
+      .then((headers) =>
+        fetch('/api/admin/product-serials', {
+          method: 'GET',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers,
+        })
+      )
       .then(async (res) => {
         if (!res.ok || cancelled) return;
         const data = (await res.json()) as {
@@ -399,12 +392,7 @@ export default function AdminDashboard({
 
   const syncApprovedUsersToTechnicians = useCallback(async () => {
     try {
-      const headers: Record<string, string> = {
-        'X-Requested-With': 'LGMasterClub',
-      };
-      if (authToken) {
-        headers.Authorization = `Bearer ${authToken}`;
-      }
+      const headers = await resolveAdminRequestHeaders(authToken, false);
       const res = await fetch('/api/admin/user-approvals', {
         method: 'GET',
         credentials: 'same-origin',

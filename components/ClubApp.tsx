@@ -43,6 +43,7 @@ import {
   isSupabaseConfigured,
   redeemReward,
   resetChecklistForTechnicianState,
+  resolveAdminRequestHeaders,
   saveChecklistItemToSupabase,
   savePromoBannerToSupabase,
   saveRacModelToSupabase,
@@ -792,13 +793,7 @@ export default function ClubApp() {
   ): Promise<MutationResult> => {
     if (status === 'approved' || status === 'rejected') {
       try {
-        const headers: Record<string, string> = {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'LGMasterClub',
-        };
-        if (authToken) {
-          headers.Authorization = `Bearer ${authToken}`;
-        }
+        const headers = await resolveAdminRequestHeaders(authToken, true);
         const apiRes = await fetch('/api/admin/user-approvals', {
           method: 'POST',
           credentials: 'same-origin',
