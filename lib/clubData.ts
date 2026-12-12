@@ -332,6 +332,7 @@ export const INITIAL_TRAINING_VIDEOS: TrainingVideo[] = [
 export function createInitialClubState(): ClubState {
   return {
     promoBanner: { ...DEFAULT_PROMO_BANNER },
+    promotions: [],
     racModels: LG_RAC_MODELS.map((m) => ({ ...m })),
     productSerials: [],
     installations: INITIAL_INSTALLATION_HISTORY.map((i) => ({ ...i })),

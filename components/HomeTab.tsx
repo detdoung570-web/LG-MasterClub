@@ -6,14 +6,12 @@ import {
   Calendar,
   Check,
   CheckCircle2,
-  ChevronRight,
   Clock,
   Copy,
   Gift,
   Hash,
   Layers,
   QrCode,
-  Sparkles,
   Wrench,
   X,
   XCircle,
@@ -23,13 +21,11 @@ import { formatPointsValue } from "@/lib/pointsUtils";
 import { scrollMainViewToTop } from "@/lib/scrollUtils";
 import type {
   InstallationRecord,
-  PromoBannerConfig,
   TechnicianProfile,
 } from "@/types/club";
 
 interface HomeTabProps {
   profile: TechnicianProfile;
-  promoBanner: PromoBannerConfig;
   installations: InstallationRecord[];
   onNavigateToScan: () => void;
   onNavigateToRewards: () => void;
@@ -37,7 +33,6 @@ interface HomeTabProps {
 
 export default function HomeTab({
   profile,
-  promoBanner,
   installations,
   onNavigateToScan,
   onNavigateToRewards,
@@ -56,71 +51,8 @@ export default function HomeTab({
     }
   };
 
-  const hasPromoContent = Boolean(
-    promoBanner.titleKm.trim() ||
-      promoBanner.subtitleKm.trim() ||
-      promoBanner.badgeKm.trim()
-  );
-
   return (
     <div className="space-y-5">
-      {/* Dynamic Admin-Managed Double Points Promo Banner (hidden when empty) */}
-      {hasPromoContent && (
-        <section
-          aria-label="Double Points Promotion"
-          className="relative overflow-hidden rounded-2xl bg-white border border-zinc-200 p-4 shadow-sm"
-        >
-          <div className="relative space-y-2.5">
-            {(promoBanner.badgeKm.trim() ||
-              promoBanner.multiplierBadgeKm.trim()) && (
-              <div className="flex items-center justify-between gap-2">
-                {promoBanner.badgeKm.trim() ? (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#9E0B32] text-[11px] font-semibold text-white tracking-wide shadow-xs">
-                    <Sparkles className="w-3 h-3 text-white shrink-0" />
-                    <span>{promoBanner.badgeKm}</span>
-                  </span>
-                ) : (
-                  <span />
-                )}
-                {promoBanner.multiplierBadgeKm.trim() && (
-                  <span className="px-2 py-0.5 rounded-md bg-[#FDF2F4] border border-[#F3C6D0] text-[11px] font-bold text-[#9E0B32] font-mono tabular-nums whitespace-nowrap shadow-2xs">
-                    {promoBanner.multiplierBadgeKm}
-                  </span>
-                )}
-              </div>
-            )}
-
-            <div>
-              {promoBanner.titleKm.trim() && (
-                <h2 className="text-lg font-bold text-zinc-900 leading-snug text-balance">
-                  {promoBanner.titleKm}
-                </h2>
-              )}
-              {promoBanner.subtitleKm.trim() && (
-                <p className="mt-1 text-[13px] text-zinc-700 leading-relaxed">
-                  {promoBanner.subtitleKm}
-                </p>
-              )}
-            </div>
-
-            <div className="pt-2 border-t border-zinc-200 flex items-center justify-between gap-2 text-[11.5px] text-zinc-700">
-              <span className="inline-flex items-center gap-1.5 font-medium">
-                <Calendar className="w-3.5 h-3.5 text-[#9E0B32] shrink-0" />
-                <span>{promoBanner.dateRangeKm}</span>
-              </span>
-              <button
-                type="button"
-                onClick={onNavigateToScan}
-                onDoubleClick={() => scrollMainViewToTop()}
-                className="touch-manipulation inline-flex items-center gap-0.5 text-[11.5px] font-bold text-[#9E0B32] hover:text-[#7F0827] transition-colors whitespace-nowrap"
-              >
-                <span>ស្កេនឥឡូវនេះ</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        </section>
-      )}
 
       {/* Primary Action CTA Button */}
       <button

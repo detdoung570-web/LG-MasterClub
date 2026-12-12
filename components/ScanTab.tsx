@@ -21,6 +21,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import type { Html5Qrcode } from 'html5-qrcode';
 import { formatPointsValue, sumPointsValue } from '@/lib/pointsUtils';
+import { resolveActivePromotionForModel } from '@/lib/promoUtils';
 import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import {
   lookupProductSerialModelInSupabase,
@@ -30,6 +31,7 @@ import type {
   InstallationRecord,
   InstallationStatus,
   ProductSerialRecord,
+  PromotionRecord,
   RacModel,
 } from '@/types/club';
 
@@ -37,6 +39,7 @@ export interface ScanTabProps {
   technicianId?: string;
   racModels?: RacModel[];
   productSerials?: ProductSerialRecord[];
+  promotions?: PromotionRecord[];
   existingSerials: string[];
   installations?: InstallationRecord[];
   onClaimSerial: (payload: {
@@ -220,6 +223,7 @@ export default function ScanTab({
   technicianId,
   racModels = [],
   productSerials = [],
+  promotions,
   existingSerials,
   installations = [],
   onClaimSerial,
@@ -227,6 +231,7 @@ export default function ScanTab({
   onHapticImpact,
   onNavigateHome,
 }: ScanTabProps) {
+  const [promoClockMs, setPromoClockMs] = useState<number>(() => Date.now());
   const [serialNumber, setSerialNumber] = useState<string>('');
   const [isCameraActive, setIsCameraActive] = useState<boolean>(false);
   const [isStartingCamera, setIsStartingCamera] = useState<boolean>(false);
@@ -391,9 +396,61 @@ export default function ScanTab({
     !isDuplicateSerial &&
     !isCheckingRemote;
 
+  useEffect(() => {
+    if (!promotions || promotions.length === 0) return;
+    const nowMs = Date.now();
+    let nearestDeltaMs: number | null = null;
+
+    for (const promo of promotions) {
+      if (promo.status === 'ended' || promo.status === 'expired') continue;
+      const startMs = Date.parse(promo.startDate);
+      const endMs = Date.parse(promo.endDate);
+      if (promo.status === 'scheduled' && Number.isFinite(startMs)) {
+        const delta = startMs - nowMs;
+        if (delta <= 0) {
+          nearestDeltaMs = 50;
+          break;
+        }
+        if (nearestDeltaMs === null || delta < nearestDeltaMs) nearestDeltaMs = delta;
+      }
+      if (Number.isFinite(endMs)) {
+        const delta = endMs - nowMs;
+        if (delta <= 0) {
+          nearestDeltaMs = 50;
+          break;
+        }
+        if (nearestDeltaMs === null || delta < nearestDeltaMs) nearestDeltaMs = delta;
+      }
+    }
+
+    if (nearestDeltaMs === null) return;
+    const delay = Math.min(2_000_000_000, Math.max(50, nearestDeltaMs + 250));
+    const timer = window.setTimeout(() => {
+      setPromoClockMs(Date.now());
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [promotions]);
+
+  const activePromoResolution = useMemo(() => {
+    if (!resolvedModel || !promotions) return null;
+    return resolveActivePromotionForModel(
+      promotions,
+      resolvedModel.code,
+      promoClockMs
+    );
+  }, [resolvedModel, promotions, promoClockMs]);
+
+  const effectiveBonusPoints = useMemo(() => {
+    if (!resolvedModel) return 0;
+    if (promotions !== undefined) {
+      return activePromoResolution?.bonusPoints ?? 0;
+    }
+    return resolvedModel.bonusPoints;
+  }, [resolvedModel, promotions, activePromoResolution]);
+
   const totalPreviewPoints =
     isSerialValid && resolvedModel
-      ? sumPointsValue(resolvedModel.basePoints, resolvedModel.bonusPoints)
+      ? sumPointsValue(resolvedModel.basePoints, effectiveBonusPoints)
       : 0;
   const formattedPreviewPoints = formatPointsValue(totalPreviewPoints);
 
@@ -545,6 +602,7 @@ export default function ScanTab({
   const applyScannedValue = useCallback(
     (rawValue: string) => {
       const parsedSerial = extractSerialNumber(rawValue);
+      setPromoClockMs(Date.now());
       setSerialNumber(parsedSerial);
       setScanAttemptFailed(false);
       setErrorMessage(null);
@@ -897,7 +955,7 @@ export default function ScanTab({
         `${resolvedModel.series} ${resolvedModel.capacity}`.trim()
       : matchedProductSerial?.modelName || 'LG RAC Unit';
     const basePoints = resolvedModel?.basePoints ?? 0;
-    const bonusPoints = resolvedModel?.bonusPoints ?? 0;
+    const bonusPoints = effectiveBonusPoints;
     const creditedPoints = sumPointsValue(basePoints, bonusPoints);
 
     setIsSubmitting(true);
@@ -1189,6 +1247,8 @@ export default function ScanTab({
                     ? ` · ${resolvedModel.displayName || resolvedModel.name}`
                     : ''}{' '}
                   · +{formattedPreviewPoints} Pts
+                  {effectiveBonusPoints > 0 &&
+                    ` (${formatPointsValue(resolvedModel.basePoints)} + ${formatPointsValue(effectiveBonusPoints)} Promo)`}
                 </p>
               )}
             </div>

@@ -18,6 +18,8 @@ import type {
   InstallationStatus,
   ProductSerialRecord,
   PromoBannerConfig,
+  PromotionRecord,
+  PromotionStatus,
   RacModel,
   RedemptionRecord,
   RedemptionStatus,
@@ -28,6 +30,10 @@ import type {
   TrainingVideo,
 } from '@/types/club';
 import { parsePointsValue, sumPointsValue } from '@/lib/pointsUtils';
+import {
+  buildPromotionSummaryKm,
+  computeEffectivePromotionStatus,
+} from '@/lib/promoUtils';
 import {
   parseRacSerialSpreadsheet,
   type ParsedSpreadsheetResult,
@@ -49,6 +55,7 @@ export const supabase: SupabaseClient | null = hasValidSupabaseEnv
 export const REALTIME_TABLES = [
   'training_videos',
   'promo_banners',
+  'promotions',
   'rewards',
   'rac_models',
   'product_serials',
@@ -69,6 +76,7 @@ export function createEmptyClubState(): ClubState {
       dateRangeKm: '',
       multiplierBadgeKm: '',
     },
+    promotions: [],
     racModels: [],
     productSerials: [],
     installations: [],
@@ -162,6 +170,48 @@ function mapPromoBannerRow(row: DbRow): PromoBannerConfig {
     subtitleKm: strVal(row, 'subtitle_km', 'subtitle'),
     dateRangeKm: strVal(row, 'date_range_km', 'date_range'),
     multiplierBadgeKm: strVal(row, 'multiplier_badge_km', 'multiplier_badge'),
+  };
+}
+
+function mapPromotionRowClient(row: DbRow): PromotionRecord {
+  const rawStatus = strVal(row, 'status').toLowerCase();
+  const status: PromotionStatus =
+    rawStatus === 'scheduled' ||
+    rawStatus === 'active' ||
+    rawStatus === 'expired' ||
+    rawStatus === 'ended'
+      ? rawStatus
+      : 'active';
+
+  const bonusPoints = parsePointsValue(row.bonus_points ?? row.bonusPoints, 0);
+  const modelCodes = Array.isArray(row.model_codes)
+    ? row.model_codes.map((c) => String(c ?? '').trim().toUpperCase()).filter(Boolean)
+    : [];
+  const modelIds = Array.isArray(row.model_ids)
+    ? row.model_ids.map((c) => String(c ?? '').trim()).filter(Boolean)
+    : [];
+  const multiplierBadgeKm = strVal(row, 'multiplier_badge_km', 'multiplierBadgeKm');
+
+  return {
+    id: String(row.id ?? ''),
+    badgeKm: strVal(row, 'badge_km', 'badgeKm'),
+    titleKm: strVal(row, 'title_km', 'titleKm'),
+    subtitleKm: strVal(row, 'subtitle_km', 'subtitleKm'),
+    multiplierBadgeKm,
+    bonusPoints,
+    modelCodes,
+    modelIds,
+    startDate: strVal(row, 'start_date', 'startDate'),
+    endDate: strVal(row, 'end_date', 'endDate'),
+    timezone: strVal(row, 'timezone') || 'Asia/Phnom_Penh',
+    status,
+    summaryKm:
+      strVal(row, 'summary_km', 'summaryKm') ||
+      buildPromotionSummaryKm(modelCodes, bonusPoints, multiplierBadgeKm),
+    createdBy: strVal(row, 'created_by', 'createdBy') || undefined,
+    endedAt: strVal(row, 'ended_at', 'endedAt') || undefined,
+    createdAt: strVal(row, 'created_at', 'createdAt') || new Date().toISOString(),
+    updatedAt: strVal(row, 'updated_at', 'updatedAt') || undefined,
   };
 }
 
@@ -458,6 +508,8 @@ export interface LiveFetchResult {
   syncedAt: string;
 }
 
+let lastAutoPromoSyncAt = 0;
+
 export async function fetchLiveClubState(
   existingCheckedChecklist: Record<string, string[]> = {}
 ): Promise<LiveFetchResult> {
@@ -479,6 +531,7 @@ export async function fetchLiveClubState(
   const [
     videosRes,
     promoRes,
+    promotionsRes,
     rewardsRes,
     modelsRes,
     serialsRes,
@@ -492,6 +545,10 @@ export async function fetchLiveClubState(
       .select('*')
       .order('episode', { ascending: false }),
     supabase.from('promo_banners').select('*').limit(1),
+    supabase
+      .from('promotions')
+      .select('*')
+      .order('created_at', { ascending: false }),
     supabase.from('rewards').select('*'),
     supabase.from('rac_models').select('*'),
     fetchAllProductSerialRowsClient(supabase),
@@ -529,6 +586,9 @@ export async function fetchLiveClubState(
   }
 
   if (promoRes.error) errors.push(`promo_banners: ${promoRes.error.message}`);
+  if (promotionsRes.error && !isMissingRelationError(promotionsRes.error)) {
+    errors.push(`promotions: ${promotionsRes.error.message}`);
+  }
   if (rewardsRes.error) errors.push(`rewards: ${rewardsRes.error.message}`);
   if (modelsRes.error) errors.push(`rac_models: ${modelsRes.error.message}`);
   if (serialsRes.error) errors.push(`product_serials: ${serialsRes.error}`);
@@ -553,11 +613,52 @@ export async function fetchLiveClubState(
       ? mapPromoBannerRow(promoRows[0])
       : createEmptyClubState().promoBanner;
 
+  let promotions: PromotionRecord[] = promotionsRes.error
+    ? []
+    : ((promotionsRes.data ?? []) as DbRow[]).map(mapPromotionRowClient);
+
+  let rawModelRows = (modelsRes.data ?? []) as DbRow[];
+
+  // If any promotion crossed its startDate or endDate, ask server to sync status & reset bonus_points
+  const nowMs = Date.now();
+  const hasLifecycleDrift = promotions.some(
+    (promo) => computeEffectivePromotionStatus(promo, nowMs) !== promo.status
+  );
+  if (
+    hasLifecycleDrift &&
+    typeof window !== 'undefined' &&
+    nowMs - lastAutoPromoSyncAt > 3000
+  ) {
+    lastAutoPromoSyncAt = nowMs;
+    try {
+      const syncRes = await fetch('/api/promotions/sync', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'LGMasterClub' },
+      });
+      if (syncRes.ok) {
+        const syncJson = (await syncRes.json()) as {
+          success?: boolean;
+          promotions?: PromotionRecord[];
+        };
+        if (syncJson.success && Array.isArray(syncJson.promotions)) {
+          promotions = syncJson.promotions;
+          const refreshedModels = await supabase.from('rac_models').select('*');
+          if (!refreshedModels.error && Array.isArray(refreshedModels.data)) {
+            rawModelRows = refreshedModels.data as DbRow[];
+          }
+        }
+      }
+    } catch {
+      // Non-fatal: UI & server claim still validate startDate/endDate strictly
+    }
+  }
+
   const trainingVideos = videoRows
     .map(mapTrainingVideoRow)
     .sort((a, b) => b.episodeNumber - a.episodeNumber);
 
-  const rawRacModels = ((modelsRes.data ?? []) as DbRow[]).map(mapRacModelRow);
+  const rawRacModels = rawModelRows.map(mapRacModelRow);
   const modelByIdMap = new Map(
     rawRacModels.map((m) => [m.id, { code: m.code, name: m.name }])
   );
@@ -600,6 +701,7 @@ export async function fetchLiveClubState(
   return {
     state: {
       promoBanner,
+      promotions,
       racModels,
       productSerials,
       installations,
@@ -1240,18 +1342,12 @@ export async function lookupProductSerialModelInSupabase(
 }
 
 /**
- * Claims a product serial for the calling technician.
- *
- * Auto-credit behavior (per product spec):
- * - Points are credited IMMEDIATELY on successful submission.
- * - The installation row is saved with `status: 'verified'`.
- * - The product_serials row is marked `is_claimed: true`.
- * - The optional reference photo is stored as `reference_image_url`, but it
- *   does NOT gate approval or hold points — it is audit metadata only.
- * - No Admin approval step, no `pending` status, no "approved" lock.
+ * Claims a product serial via the authoritative server endpoint `/api/installations/claim`.
+ * Server enforces active promotion time-window validation (`status = 'active'` AND
+ * `current_time BETWEEN start_date AND end_date`), single-use serial checks, and immediate points credit.
  */
 export async function claimSerialNumber(
-  state: ClubState,
+  _state: ClubState,
   payload: {
     technicianId: string;
     modelCode: string;
@@ -1264,17 +1360,14 @@ export async function claimSerialNumber(
     serialPhotoUrl?: string;
     pendingPoints?: number;
     submissionStatus?: InstallationStatus;
-  }
+  },
+  authToken?: string | null
 ): Promise<{
   success: boolean;
   error?: string;
   record?: InstallationRecord;
   newBalance?: number;
 }> {
-  if (!supabase) {
-    return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
-  }
-
   const normalizedSerial = payload.serialNumber.trim().toUpperCase();
   if (normalizedSerial.length < 6) {
     return {
@@ -1284,314 +1377,55 @@ export async function claimSerialNumber(
     };
   }
 
-  // Duplicate guard #1: block if any non-rejected installation row exists for this serial
-  const { data: existingRows, error: dupErr } = await supabase
-    .from('installations')
-    .select('id, status')
-    .eq('serial_number', normalizedSerial);
+  try {
+    const headers = await resolveAdminRequestHeaders(authToken, true);
+    const res = await fetch('/api/installations/claim', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers,
+      body: JSON.stringify({
+        technicianId: payload.technicianId,
+        modelCode: payload.modelCode,
+        modelName: payload.modelName,
+        serialNumber: normalizedSerial,
+        basePoints: payload.basePoints,
+        bonusPoints: payload.bonusPoints,
+        referencePhotoUrl: payload.referencePhotoUrl ?? payload.referenceImageUrl,
+        referenceImageUrl: payload.referenceImageUrl ?? payload.referencePhotoUrl,
+        serialPhotoUrl: payload.serialPhotoUrl,
+      }),
+    });
 
-  if (dupErr) {
-    return {
-      success: false,
-      error: `[DB Read -> installations] Supabase error: ${dupErr.message}`,
+    const data = (await res.json()) as {
+      success?: boolean;
+      error?: string;
+      record?: InstallationRecord;
+      newBalance?: number;
     };
-  }
-  const activeExisting = (existingRows ?? []).filter(
-    (r) => String((r as DbRow).status ?? '').toLowerCase().trim() !== 'rejected'
-  );
-  if (activeExisting.length > 0) {
-    return {
-      success: false,
-      error: `លេខស៊េរី ${normalizedSerial} ត្រូវបានស្កេន និង អនុម័តរួចហើយ! (Serial already claimed / approved).`,
-    };
-  }
 
-  // Duplicate & company serial guard #2: verify serial exists in product_serials and is unclaimed
-  const { data: psExistingRows, error: psCheckErr } = await supabase
-    .from('product_serials')
-    .select('*')
-    .eq('serial_number', normalizedSerial)
-    .limit(1);
-
-  if (psCheckErr && !isMissingRelationError(psCheckErr)) {
-    return {
-      success: false,
-      error: `[DB Read -> product_serials] Supabase error: ${psCheckErr.message}`,
-    };
-  }
-
-  let matchedPsRow: DbRow | null = null;
-  if (!psCheckErr) {
-    if (!psExistingRows || psExistingRows.length === 0) {
+    if (!res.ok || !data.success || !data.record) {
       return {
         success: false,
-        error: `ខុសលេខស៊េរី — លេខស៊េរី ${normalizedSerial} មិនមានក្នុងបញ្ជីក្រុមហ៊ុនទេ (Serial not found in product_serials).`,
+        error:
+          data.error ??
+          `មិនអាចបញ្ជូនលេខស៊េរីបានទេ (HTTP ${res.status}).`,
       };
     }
-    matchedPsRow = psExistingRows[0] as DbRow;
-    const psStatus = strVal(matchedPsRow, 'status').toLowerCase().trim();
-    if (matchedPsRow.is_claimed === true || psStatus === 'claimed') {
-      return {
-        success: false,
-        error: `លេខស៊េរី ${normalizedSerial} ត្រូវបានស្កេនរួចហើយ! (Serial already claimed in product_serials).`,
-      };
-    }
-  }
 
-  const tech = state.technicians.find((t) => t.id === payload.technicianId);
-  if (!tech) {
+    return {
+      success: true,
+      record: data.record,
+      newBalance: data.newBalance,
+    };
+  } catch (err) {
     return {
       success: false,
       error:
-        '[DB Lookup -> technicians] រកមិនឃើញគណនីជាងក្នុង Supabase ទេ (Technician not found).',
+        err instanceof Error
+          ? err.message
+          : 'មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ (Network error).',
     };
   }
-
-  // Resolve exact model points from matched rac_models record (base_points + bonus_points)
-  let authoritativeModel: RacModel | undefined;
-  if (matchedPsRow) {
-    const psModelId = strVal(matchedPsRow, 'model_id', 'rac_model_id') || undefined;
-    const psModelCode = strVal(matchedPsRow, 'model_code', 'code').trim().toUpperCase();
-    authoritativeModel = state.racModels.find(
-      (m) =>
-        (psModelId && m.id === psModelId) ||
-        (psModelCode && m.code.trim().toUpperCase() === psModelCode)
-    );
-    if (!authoritativeModel) {
-      const lookup = await lookupProductSerialModelInSupabase(normalizedSerial);
-      if (lookup?.racModel) {
-        authoritativeModel = lookup.racModel;
-      }
-    }
-  } else {
-    const codeUpper = payload.modelCode.trim().toUpperCase();
-    authoritativeModel = state.racModels.find(
-      (m) => m.code.trim().toUpperCase() === codeUpper
-    );
-  }
-
-  const resolvedReferencePhotoUrl =
-    payload.referencePhotoUrl?.trim() ||
-    payload.referenceImageUrl?.trim() ||
-    null;
-  const resolvedSerialPhotoUrl = payload.serialPhotoUrl?.trim() || null;
-
-  // Strict decimal-safe points strictly from matched model's base_points + bonus_points
-  const cleanBase = parsePointsValue(
-    authoritativeModel ? authoritativeModel.basePoints : payload.basePoints,
-    0
-  );
-  const cleanBonus = parsePointsValue(
-    authoritativeModel ? authoritativeModel.bonusPoints : payload.bonusPoints,
-    0
-  );
-  const combinedPts = sumPointsValue(cleanBase, cleanBonus);
-  const resolvedModelCode =
-    authoritativeModel?.code ||
-    (matchedPsRow ? strVal(matchedPsRow, 'model_code', 'code').trim().toUpperCase() : '') ||
-    payload.modelCode;
-  const resolvedModelName =
-    authoritativeModel?.displayName ||
-    authoritativeModel?.name ||
-    payload.modelName;
-
-  // Auto-complete immediately as 'successed' (falls back to 'verified' if legacy constraint)
-  const targetStatus: InstallationStatus = 'successed';
-
-  const insertPayload: Record<string, unknown> = {
-    technician_id: tech.id,
-    model_code: resolvedModelCode,
-    model_name: resolvedModelName,
-    serial_number: normalizedSerial,
-    base_points: cleanBase,
-    bonus_points: cleanBonus,
-    total_points: combinedPts,
-    pending_points: combinedPts,
-    reference_image_url: resolvedReferencePhotoUrl,
-    status: targetStatus,
-  };
-  if (resolvedSerialPhotoUrl) {
-    insertPayload.serial_photo_url = resolvedSerialPhotoUrl;
-  }
-
-  let { data: insertedRow, error: insertErr } = await supabase
-    .from('installations')
-    .insert(insertPayload)
-    .select()
-    .single();
-
-  // Graceful fallback if optional migration columns or 'successed' status constraint do not exist yet
-  if (insertErr) {
-    const errLower = insertErr.message.toLowerCase();
-    const hasMissingOptionalColumn =
-      errLower.includes('pending_points') ||
-      errLower.includes('reference_image_url') ||
-      errLower.includes('serial_photo_url');
-    const isStatusCheckError =
-      errLower.includes('check') && errLower.includes('status');
-
-    if (hasMissingOptionalColumn || isStatusCheckError) {
-      const fallbackPayload: Record<string, unknown> = {
-        technician_id: tech.id,
-        model_code: payload.modelCode,
-        model_name: payload.modelName,
-        serial_number: normalizedSerial,
-        base_points: cleanBase,
-        bonus_points: cleanBonus,
-        total_points: combinedPts,
-        status: isStatusCheckError ? 'verified' : targetStatus,
-      };
-      if (!errLower.includes('pending_points')) {
-        fallbackPayload.pending_points = combinedPts;
-      }
-      if (!errLower.includes('reference_image_url')) {
-        fallbackPayload.reference_image_url = resolvedReferencePhotoUrl;
-      }
-      if (!errLower.includes('serial_photo_url') && resolvedSerialPhotoUrl) {
-        fallbackPayload.serial_photo_url = resolvedSerialPhotoUrl;
-      }
-      const retry = await supabase
-        .from('installations')
-        .insert(fallbackPayload)
-        .select()
-        .single();
-      insertedRow = retry.data;
-      insertErr = retry.error;
-    }
-  }
-
-  if (insertErr || !insertedRow) {
-    const errMsg = insertErr?.message ?? 'Unknown error';
-    if (errMsg.toLowerCase().includes('invalid input syntax for type integer')) {
-      return {
-        success: false,
-        error:
-          '[DB Write -> installations] Database schema still uses INTEGER for point columns. Run the decimal NUMERIC(10, 2) migration before saving fractional points (e.g. 0.5).',
-      };
-    }
-    return {
-      success: false,
-      error: `[DB Write -> installations] មិនអាចរក្សាទុកលេខស៊េរីទៅ Supabase បានទេ: ${errMsg}`,
-    };
-  }
-
-  // Mark the product_serials row claimed (handles schemas with or without `is_claimed`)
-  if (psExistingRows && psExistingRows.length > 0) {
-    const nowIso = new Date().toISOString();
-    const fullSerialPatch: Record<string, unknown> = {
-      is_claimed: true,
-      claimed_by: tech.id,
-      claimed_at: nowIso,
-      status: 'claimed',
-    };
-
-    let { error: psUpdateErr } = await supabase
-      .from('product_serials')
-      .update(fullSerialPatch)
-      .eq('serial_number', normalizedSerial);
-
-    if (psUpdateErr) {
-      const psErrLower = psUpdateErr.message.toLowerCase();
-      const missingSerialCol =
-        psErrLower.includes('is_claimed') ||
-        psErrLower.includes('claimed_by') ||
-        psErrLower.includes('claimed_at') ||
-        psErrLower.includes('status');
-
-      if (missingSerialCol) {
-        const fallbackSerialPatch: Record<string, unknown> = {};
-        if (!psErrLower.includes('is_claimed')) {
-          fallbackSerialPatch.is_claimed = true;
-        }
-        if (!psErrLower.includes('claimed_by')) {
-          fallbackSerialPatch.claimed_by = tech.id;
-        }
-        if (!psErrLower.includes('claimed_at')) {
-          fallbackSerialPatch.claimed_at = nowIso;
-        }
-        if (!psErrLower.includes('status')) {
-          fallbackSerialPatch.status = 'claimed';
-        }
-        if (Object.keys(fallbackSerialPatch).length > 0) {
-          const psRetry = await supabase
-            .from('product_serials')
-            .update(fallbackSerialPatch)
-            .eq('serial_number', normalizedSerial);
-          psUpdateErr = psRetry.error;
-        } else {
-          psUpdateErr = null;
-        }
-      }
-    }
-
-    if (psUpdateErr && !isMissingRelationError(psUpdateErr)) {
-      return {
-        success: false,
-        error: `[DB Write -> product_serials] មិនអាចកត់ត្រាស្ថានភាពលេខស៊េរីបានទេ: ${psUpdateErr.message}`,
-      };
-    }
-  }
-
-  // Credit points IMMEDIATELY using live technician row — no approval step, decimal-safe
-  const { data: liveTechRow, error: techReadErr } = await supabase
-    .from('technicians')
-    .select('points, total_installations')
-    .eq('id', tech.id)
-    .maybeSingle();
-
-  if (techReadErr) {
-    return {
-      success: false,
-      error: `[DB Read -> technicians] មិនអាចអានពិន្ទុបច្ចុប្បន្នបានទេ: ${techReadErr.message}`,
-    };
-  }
-
-  const currentPoints = liveTechRow
-    ? parsePointsValue((liveTechRow as DbRow).points, tech.points)
-    : parsePointsValue(tech.points, 0);
-  const currentInstallCount = liveTechRow
-    ? Math.max(
-        0,
-        Math.trunc(
-          Number((liveTechRow as DbRow).total_installations) ||
-            tech.totalInstallations ||
-            0
-        )
-      )
-    : tech.totalInstallations;
-
-  const totalEarned = combinedPts;
-  const nextPoints = sumPointsValue(currentPoints, totalEarned);
-  const nextInstallCount = currentInstallCount + 1;
-
-  const { error: techErr } = await supabase
-    .from('technicians')
-    .update({
-      points: nextPoints,
-      total_installations: nextInstallCount,
-    })
-    .eq('id', tech.id);
-
-  if (techErr) {
-    if (techErr.message.toLowerCase().includes('invalid input syntax for type integer')) {
-      return {
-        success: false,
-        error:
-          '[DB Write -> technicians] Database schema still uses INTEGER for technicians.points. Run the decimal NUMERIC(12, 2) migration before crediting fractional points (e.g. 0.5).',
-      };
-    }
-    return {
-      success: false,
-      error: `[DB Write -> technicians] បានកត់ត្រាលេខស៊េរី ប៉ុន្តែមិនអាចបូកពិន្ទុបានទេ: ${techErr.message}`,
-    };
-  }
-
-  const record = mapInstallationRow(
-    insertedRow as DbRow,
-    new Map([[tech.id, tech.displayName]])
-  );
-
-  return { success: true, record, newBalance: nextPoints };
 }
 
 export async function redeemReward(
@@ -2877,4 +2711,237 @@ export function resetChecklistForTechnicianState(
       [technicianId]: [],
     },
   };
+}
+
+// ============================================================================
+// Promotion Management API Helpers (Admin CMS + Auto-Expiration Sync)
+// ============================================================================
+
+export interface SavePromotionPayload {
+  id?: string | null;
+  badgeKm: string;
+  titleKm: string;
+  subtitleKm: string;
+  multiplierBadgeKm: string;
+  bonusPoints?: number;
+  modelCodes: string[];
+  startDate: string;
+  endDate: string;
+  timezone?: string;
+}
+
+export async function syncPromotionsViaApi(): Promise<{
+  success: boolean;
+  promotions?: PromotionRecord[];
+  expiredCount?: number;
+  activatedCount?: number;
+  error?: string;
+}> {
+  try {
+    const res = await fetch('/api/promotions/sync', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'X-Requested-With': 'LGMasterClub',
+      },
+    });
+    const data = (await res.json()) as {
+      success?: boolean;
+      promotions?: PromotionRecord[];
+      expiredCount?: number;
+      activatedCount?: number;
+      error?: string;
+    };
+    if (!res.ok || !data.success) {
+      return { success: false, error: data.error };
+    }
+    return {
+      success: true,
+      promotions: data.promotions ?? [],
+      expiredCount: data.expiredCount ?? 0,
+      activatedCount: data.activatedCount ?? 0,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'Network error syncing promotions.',
+    };
+  }
+}
+
+export async function fetchAdminPromotions(
+  authToken?: string | null
+): Promise<{
+  success: boolean;
+  promotions: PromotionRecord[];
+  racModels?: RacModel[];
+  warning?: string;
+  error?: string;
+}> {
+  try {
+    const headers = await resolveAdminRequestHeaders(authToken, false);
+    const res = await fetch('/api/admin/promotions', {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers,
+    });
+    const data = (await res.json()) as {
+      success?: boolean;
+      promotions?: PromotionRecord[];
+      racModels?: RacModel[];
+      warning?: string;
+      error?: string;
+    };
+    if (!res.ok || !data.success) {
+      return {
+        success: false,
+        promotions: [],
+        error: data.error ?? `Failed to load promotions (HTTP ${res.status}).`,
+      };
+    }
+    return {
+      success: true,
+      promotions: data.promotions ?? [],
+      racModels: data.racModels,
+      warning: data.warning,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      promotions: [],
+      error: err instanceof Error ? err.message : 'Network error loading promotions.',
+    };
+  }
+}
+
+export async function savePromotionViaApi(
+  payload: SavePromotionPayload,
+  authToken?: string | null
+): Promise<
+  MutationResult<{
+    promotion?: PromotionRecord;
+    promotions: PromotionRecord[];
+    racModels?: RacModel[];
+  }>
+> {
+  try {
+    const headers = await resolveAdminRequestHeaders(authToken, true);
+    const res = await fetch('/api/admin/promotions', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    const data = (await res.json()) as {
+      success?: boolean;
+      promotion?: PromotionRecord;
+      promotions?: PromotionRecord[];
+      racModels?: RacModel[];
+      error?: string;
+    };
+    if (!res.ok || !data.success) {
+      return {
+        success: false,
+        error: data.error ?? `Failed to save promotion (HTTP ${res.status}).`,
+      };
+    }
+    return {
+      success: true,
+      data: {
+        promotion: data.promotion,
+        promotions: data.promotions ?? [],
+        racModels: data.racModels,
+      },
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'Network error saving promotion.',
+    };
+  }
+}
+
+export async function endPromotionEarlyViaApi(
+  promotionId: string,
+  authToken?: string | null
+): Promise<
+  MutationResult<{ promotions: PromotionRecord[]; racModels?: RacModel[] }>
+> {
+  try {
+    const headers = await resolveAdminRequestHeaders(authToken, true);
+    const res = await fetch('/api/admin/promotions', {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers,
+      body: JSON.stringify({ id: promotionId, action: 'end_early' }),
+    });
+    const data = (await res.json()) as {
+      success?: boolean;
+      promotions?: PromotionRecord[];
+      racModels?: RacModel[];
+      error?: string;
+    };
+    if (!res.ok || !data.success) {
+      return {
+        success: false,
+        error: data.error ?? `Failed to end promotion (HTTP ${res.status}).`,
+      };
+    }
+    return {
+      success: true,
+      data: {
+        promotions: data.promotions ?? [],
+        racModels: data.racModels,
+      },
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'Network error ending promotion.',
+    };
+  }
+}
+
+export async function deletePromotionViaApi(
+  promotionId: string,
+  authToken?: string | null
+): Promise<
+  MutationResult<{ promotions: PromotionRecord[]; racModels?: RacModel[] }>
+> {
+  try {
+    const headers = await resolveAdminRequestHeaders(authToken, true);
+    const res = await fetch(
+      `/api/admin/promotions?id=${encodeURIComponent(promotionId)}`,
+      {
+        method: 'DELETE',
+        credentials: 'same-origin',
+        headers,
+      }
+    );
+    const data = (await res.json()) as {
+      success?: boolean;
+      promotions?: PromotionRecord[];
+      racModels?: RacModel[];
+      error?: string;
+    };
+    if (!res.ok || !data.success) {
+      return {
+        success: false,
+        error: data.error ?? `Failed to delete promotion (HTTP ${res.status}).`,
+      };
+    }
+    return {
+      success: true,
+      data: {
+        promotions: data.promotions ?? [],
+        racModels: data.racModels,
+      },
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'Network error deleting promotion.',
+    };
+  }
 }

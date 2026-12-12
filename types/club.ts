@@ -63,6 +63,28 @@ export interface PromoBannerConfig {
   multiplierBadgeKm: string;
 }
 
+export type PromotionStatus = 'scheduled' | 'active' | 'expired' | 'ended';
+
+export interface PromotionRecord {
+  id: string;
+  badgeKm: string;
+  titleKm: string;
+  subtitleKm: string;
+  multiplierBadgeKm: string;
+  bonusPoints: number;
+  modelCodes: string[];
+  modelIds: string[];
+  startDate: string;
+  endDate: string;
+  timezone: string;
+  status: PromotionStatus;
+  summaryKm?: string;
+  createdBy?: string;
+  endedAt?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export interface TechnicianProfile {
   id: string;
   authUserId?: string;
@@ -178,6 +200,7 @@ export interface TrainingVideo {
 
 export interface ClubState {
   promoBanner: PromoBannerConfig;
+  promotions: PromotionRecord[];
   racModels: RacModel[];
   productSerials: ProductSerialRecord[];
   installations: InstallationRecord[];

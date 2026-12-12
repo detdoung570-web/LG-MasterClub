@@ -45,13 +45,13 @@ import {
   resetChecklistForTechnicianState,
   resolveAdminRequestHeaders,
   saveChecklistItemToSupabase,
-  savePromoBannerToSupabase,
   saveRacModelToSupabase,
   saveRewardToSupabase,
   saveTrainingVideoToSupabase,
   signInAdmin,
   signInTechnician,
   subscribeToClubRealtime,
+  syncPromotionsViaApi,
   toggleChecklistForTechnicianState,
   updateInstallationStatusInSupabase,
   updateRedemptionStatusInSupabase,
@@ -64,7 +64,6 @@ import type {
   ChecklistItem,
   ClubState,
   InstallationStatus,
-  PromoBannerConfig,
   RacModel,
   RedemptionStatus,
   RewardItem,
@@ -235,6 +234,52 @@ export default function ClubApp() {
       unsubscribe();
     };
   }, [refreshLiveData]);
+
+  // Schedule an automatic promotion expiration/activation sync when a promotion boundary approaches
+  useEffect(() => {
+    const promos = clubState.promotions;
+    if (!promos || promos.length === 0) return;
+
+    const nowMs = Date.now();
+    let nearestDeltaMs: number | null = null;
+
+    for (const promo of promos) {
+      if (promo.status === 'ended' || promo.status === 'expired') continue;
+      const startMs = Date.parse(promo.startDate);
+      const endMs = Date.parse(promo.endDate);
+
+      if (promo.status === 'scheduled' && Number.isFinite(startMs)) {
+        const delta = startMs - nowMs;
+        if (delta <= 0) {
+          nearestDeltaMs = 250;
+          break;
+        }
+        if (nearestDeltaMs === null || delta < nearestDeltaMs) {
+          nearestDeltaMs = delta;
+        }
+      }
+
+      if (Number.isFinite(endMs)) {
+        const delta = endMs - nowMs;
+        if (delta <= 0) {
+          nearestDeltaMs = 250;
+          break;
+        }
+        if (nearestDeltaMs === null || delta < nearestDeltaMs) {
+          nearestDeltaMs = delta;
+        }
+      }
+    }
+
+    if (nearestDeltaMs === null) return;
+    const clampedDelay = Math.min(2_000_000_000, Math.max(250, nearestDeltaMs + 400));
+
+    const timer = window.setTimeout(() => {
+      void syncPromotionsViaApi().then(() => refreshLiveData());
+    }, clampedDelay);
+
+    return () => window.clearTimeout(timer);
+  }, [clubState.promotions, refreshLiveData]);
 
   // Active profile strictly matched by authenticated user id / authUserId / email — never falls back to technicians[0]
   const activeTechnician: TechnicianProfile = useMemo(() => {
@@ -487,17 +532,21 @@ export default function ClubApp() {
     const resolvedReferenceUrl =
       payload.referencePhotoUrl ?? payload.referenceImageUrl;
 
-    const result = await claimSerialNumber(clubState, {
-      technicianId: activeTechnician.id,
-      modelCode: payload.modelCode,
-      modelName: payload.modelName,
-      serialNumber: payload.serialNumber,
-      basePoints: payload.basePoints,
-      bonusPoints: payload.bonusPoints,
-      referencePhotoUrl: resolvedReferenceUrl,
-      referenceImageUrl: resolvedReferenceUrl,
-      serialPhotoUrl: payload.serialPhotoUrl,
-    });
+    const result = await claimSerialNumber(
+      clubState,
+      {
+        technicianId: activeTechnician.id,
+        modelCode: payload.modelCode,
+        modelName: payload.modelName,
+        serialNumber: payload.serialNumber,
+        basePoints: payload.basePoints,
+        bonusPoints: payload.bonusPoints,
+        referencePhotoUrl: resolvedReferenceUrl,
+        referenceImageUrl: resolvedReferenceUrl,
+        serialPhotoUrl: payload.serialPhotoUrl,
+      },
+      authToken
+    );
 
     if (!result.success || !result.record) {
       hapticNotification('error');
@@ -566,19 +615,6 @@ export default function ClubApp() {
   };
 
   // --- Admin CMS Handlers (Direct Supabase CRUD) ---
-  const handleUpdatePromoBanner = async (
-    banner: PromoBannerConfig
-  ): Promise<MutationResult> => {
-    const res = await savePromoBannerToSupabase(banner);
-    if (!res.success) {
-      pushToast('error', 'មិនអាចរក្សាទុកប្រូម៉ូសិនបានទេ', res.error);
-      return { success: false, error: res.error };
-    }
-    await refreshLiveData();
-    pushToast('success', 'បានរក្សាទុកប្រូម៉ូសិនទៅ Supabase!', 'Synced live');
-    return { success: true };
-  };
-
   const handleUpsertRacModel = async (
     model: Omit<RacModel, 'id'> & { id?: string | null }
   ): Promise<MutationResult> => {
@@ -910,7 +946,6 @@ export default function ClubApp() {
           isSyncing={isSyncing}
           syncErrors={syncErrors}
           onRefreshData={refreshLiveData}
-          onUpdatePromoBanner={handleUpdatePromoBanner}
           onUpsertRacModel={handleUpsertRacModel}
           onDeleteRacModel={handleDeleteRacModel}
           onUpdateInstallationStatus={handleUpdateInstallationStatus}
@@ -989,7 +1024,6 @@ export default function ClubApp() {
               {activeTab === 'home' && (
                 <HomeTab
                   profile={activeTechnician}
-                  promoBanner={clubState.promoBanner}
                   installations={technicianInstallations}
                   onNavigateToScan={() => handleTabChange('scan')}
                   onNavigateToRewards={() => handleTabChange('rewards')}
@@ -1001,6 +1035,7 @@ export default function ClubApp() {
                   technicianId={activeTechnician.id}
                   racModels={clubState.racModels}
                   productSerials={clubState.productSerials}
+                  promotions={clubState.promotions}
                   existingSerials={clubState.installations
                     .filter((i) => i.status !== 'rejected')
                     .map((i) => i.serialNumber)}

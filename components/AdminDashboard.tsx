@@ -6,12 +6,15 @@ import {
   AlertCircle,
   AlertTriangle,
   Award,
+  Calendar,
   Camera,
   CheckCircle2,
   ClipboardCheck,
   Clock,
   Database,
+  Download,
   Edit3,
+  Eye,
   FileSpreadsheet,
   Gift,
   ImagePlus,
@@ -20,6 +23,7 @@ import {
   Loader2,
   LogOut,
   Plus,
+  PowerOff,
   RefreshCw,
   Save,
   Search,
@@ -38,7 +42,17 @@ import {
 import Image from 'next/image';
 import AdminSubmissionReview from '@/components/AdminSubmissionReview';
 import AdminUserApprovals from '@/components/AdminUserApprovals';
+import PromoModelSelector from '@/components/PromoModelSelector';
 import { formatPointsValue, parsePointsValue } from '@/lib/pointsUtils';
+import {
+  buildPromotionSummaryKm,
+  computeEffectivePromotionStatus,
+  extractBonusPointsFromBadge,
+  formatPhnomPenhDateRange,
+  formatPhnomPenhDateTime,
+  fromPhnomPenhInputValue,
+  toPhnomPenhInputValue,
+} from '@/lib/promoUtils';
 import {
   parseRacSerialSpreadsheet,
   type ParsedSpreadsheetResult,
@@ -48,8 +62,13 @@ import {
 import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import {
   clearProductSerialsInSupabase,
+  deletePromotionViaApi,
+  endPromotionEarlyViaApi,
+  fetchAdminPromotions,
   resolveAdminRequestHeaders,
+  savePromotionViaApi,
   syncParsedSerialImport,
+  syncPromotionsViaApi,
   uploadRewardImageToSupabase,
   type MutationResult,
 } from '@/lib/supabaseClient';
@@ -61,7 +80,8 @@ import type {
   ClubState,
   InstallationStatus,
   ProductSerialRecord,
-  PromoBannerConfig,
+  PromotionRecord,
+  PromotionStatus,
   RacModel,
   RedemptionStatus,
   RewardItem,
@@ -79,7 +99,6 @@ interface AdminDashboardProps {
   isSyncing: boolean;
   syncErrors: string[];
   onRefreshData: () => Promise<void>;
-  onUpdatePromoBanner: (banner: PromoBannerConfig) => Promise<MutationResult>;
   onUpsertRacModel: (
     model: Omit<RacModel, 'id'> & { id?: string | null }
   ) => Promise<MutationResult>;
@@ -208,7 +227,6 @@ export default function AdminDashboard({
   isSyncing,
   syncErrors,
   onRefreshData,
-  onUpdatePromoBanner,
   onUpsertRacModel,
   onDeleteRacModel,
   onUpdateInstallationStatus,
@@ -228,11 +246,34 @@ export default function AdminDashboard({
 }: AdminDashboardProps) {
   const [activeTab, setActiveTab] = useState<AdminTabId>('promo');
 
-  // --- Tab 1: Promo Banner Form State ---
-  const [promoDraft, setPromoDraft] = useState<PromoBannerConfig | null>(null);
-  const promoForm = promoDraft ?? state.promoBanner;
-  const setPromoForm = (next: PromoBannerConfig) => setPromoDraft(next);
+  // --- Tab 1: Promotion Setup & Promotion History State ---
+  const [editingPromoId, setEditingPromoId] = useState<string | null>(null);
+  const [promoBadgeKm, setPromoBadgeKm] = useState('ប្រូម៉ូសិនពិសេស');
+  const [promoMultiplierBadgeKm, setPromoMultiplierBadgeKm] = useState('15ពិន្ទុបន្ថែម');
+  const [promoSelectedModels, setPromoSelectedModels] = useState<string[]>([]);
+  const [promoTitleKm, setPromoTitleKm] = useState('');
+  const [promoSubtitleKm, setPromoSubtitleKm] = useState('');
+  const [promoStartLocal, setPromoStartLocal] = useState(() =>
+    toPhnomPenhInputValue(new Date())
+  );
+  const [promoEndLocal, setPromoEndLocal] = useState(() =>
+    toPhnomPenhInputValue(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000))
+  );
   const [isSavingPromo, setIsSavingPromo] = useState(false);
+  const [livePromotionsSnapshot, setLivePromotionsSnapshot] = useState<
+    PromotionRecord[] | null
+  >(null);
+  const [isLoadingPromotions, setIsLoadingPromotions] = useState(false);
+  const [viewingPromotion, setViewingPromotion] =
+    useState<PromotionRecord | null>(null);
+  const [confirmDeletePromoId, setConfirmDeletePromoId] = useState<string | null>(
+    null
+  );
+  const [promoActionId, setPromoActionId] = useState<string | null>(null);
+  const [promoAlert, setPromoAlert] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
 
   // --- Tab 2: RAC Models, Excel Bulk Import & Serials State ---
   const [editingModelId, setEditingModelId] = useState<string | null>(null);
@@ -242,7 +283,7 @@ export default function AdminDashboard({
   const [modelSeries, setModelSeries] = useState('VM Series');
   const [modelCapacity, setModelCapacity] = useState('1.0 HP');
   const [modelBasePts, setModelBasePts] = useState('150');
-  const [modelBonusPts, setModelBonusPts] = useState('150');
+  const [modelBonusPts, setModelBonusPts] = useState('0');
   const [modelPrefix, setModelPrefix] = useState('LG-VM');
   const [serialQuery, setSerialQuery] = useState('');
   const [isSavingModel, setIsSavingModel] = useState(false);
@@ -390,6 +431,48 @@ export default function AdminDashboard({
     };
   }, [activeTab, authToken]);
 
+  const fetchAuthoritativePromotions = useCallback(async () => {
+    setIsLoadingPromotions(true);
+    try {
+      const res = await fetchAdminPromotions(authToken);
+      if (res.success) {
+        setLivePromotionsSnapshot(res.promotions);
+        if (res.racModels) {
+          setLiveModelsSnapshot((prev) => ({
+            racModels: res.racModels!,
+            productSerials: prev?.productSerials ?? state.productSerials,
+          }));
+        }
+        if (res.warning) {
+          setPromoAlert({ type: 'error', message: res.warning });
+        }
+      }
+    } finally {
+      setIsLoadingPromotions(false);
+    }
+  }, [authToken, state.productSerials]);
+
+  useEffect(() => {
+    if (activeTab !== 'promo') return;
+    let cancelled = false;
+    void fetchAdminPromotions(authToken).then((res) => {
+      if (cancelled || !res.success) return;
+      setLivePromotionsSnapshot(res.promotions);
+      if (res.racModels) {
+        setLiveModelsSnapshot((prev) => ({
+          racModels: res.racModels!,
+          productSerials: prev?.productSerials ?? state.productSerials,
+        }));
+      }
+      if (res.warning) {
+        setPromoAlert({ type: 'error', message: res.warning });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, authToken, state.productSerials]);
+
   const syncApprovedUsersToTechnicians = useCallback(async () => {
     try {
       const headers = await resolveAdminRequestHeaders(authToken, false);
@@ -419,7 +502,9 @@ export default function AdminDashboard({
 
   const handleSelectAdminTab = (nextTab: AdminTabId) => {
     setActiveTab(nextTab);
-    if (nextTab === 'models') {
+    if (nextTab === 'promo') {
+      void fetchAuthoritativePromotions().then(() => onRefreshData());
+    } else if (nextTab === 'models') {
       void fetchAuthoritativeModelsAndSerials();
     } else if (nextTab === 'technicians') {
       void syncApprovedUsersToTechnicians().then(() => onRefreshData());
@@ -428,9 +513,62 @@ export default function AdminDashboard({
     }
   };
 
+  const displayedPromotions = livePromotionsSnapshot ?? state.promotions;
   const displayedRacModels = liveModelsSnapshot?.racModels ?? state.racModels;
   const displayedProductSerials =
     liveModelsSnapshot?.productSerials ?? state.productSerials;
+
+  // Auto-sync when an active or scheduled promotion hits its start or expiration timestamp
+  useEffect(() => {
+    const nowMs = Date.now();
+    let nearestBoundaryMs: number | null = null;
+
+    for (const promo of displayedPromotions) {
+      if (promo.status === 'ended' || promo.status === 'expired') continue;
+      const startMs = Date.parse(promo.startDate);
+      const endMs = Date.parse(promo.endDate);
+
+      if (promo.status === 'scheduled' && Number.isFinite(startMs)) {
+        const delta = startMs - nowMs;
+        if (delta <= 0) {
+          nearestBoundaryMs = 250;
+          break;
+        }
+        if (nearestBoundaryMs === null || delta < nearestBoundaryMs) {
+          nearestBoundaryMs = delta;
+        }
+      }
+
+      if (Number.isFinite(endMs)) {
+        const delta = endMs - nowMs;
+        if (delta <= 0) {
+          nearestBoundaryMs = 250;
+          break;
+        }
+        if (nearestBoundaryMs === null || delta < nearestBoundaryMs) {
+          nearestBoundaryMs = delta;
+        }
+      }
+    }
+
+    if (nearestBoundaryMs === null) return;
+    // Clamp to max ~24 days to avoid 32-bit setTimeout overflow
+    const clampedDelay = Math.min(2_000_000_000, Math.max(250, nearestBoundaryMs + 400));
+
+    const timer = window.setTimeout(() => {
+      void syncPromotionsViaApi().then(async (syncRes) => {
+        if (syncRes.success && syncRes.promotions) {
+          setLivePromotionsSnapshot(syncRes.promotions);
+        }
+        await onRefreshData();
+        if (activeTab === 'models' || activeTab === 'promo') {
+          await fetchAuthoritativePromotions();
+        }
+      });
+    }, clampedDelay);
+
+    return () => window.clearTimeout(timer);
+  }, [displayedPromotions, activeTab, onRefreshData, fetchAuthoritativePromotions]);
 
   const modelSerialCounts = useMemo(() => {
     const byId = new Map<string, number>();
@@ -511,22 +649,236 @@ export default function AdminDashboard({
     );
   }, [state.technicians, techSearch]);
 
-  // --- Handlers: Tab 1 ---
+  // --- Handlers: Tab 1 (Promotions CRUD & bonus_points Sync) ---
+  const extractedPromoBonusPoints = useMemo(
+    () => extractBonusPointsFromBadge(promoMultiplierBadgeKm),
+    [promoMultiplierBadgeKm]
+  );
+
+  const previewPromoStartIso = useMemo(
+    () => fromPhnomPenhInputValue(promoStartLocal) ?? '',
+    [promoStartLocal]
+  );
+  const previewPromoEndIso = useMemo(
+    () => fromPhnomPenhInputValue(promoEndLocal) ?? '',
+    [promoEndLocal]
+  );
+
+  const previewPromoSummaryKm = useMemo(
+    () =>
+      buildPromotionSummaryKm(
+        promoSelectedModels,
+        extractedPromoBonusPoints,
+        promoMultiplierBadgeKm
+      ),
+    [promoSelectedModels, extractedPromoBonusPoints, promoMultiplierBadgeKm]
+  );
+
+  const resetPromoForm = () => {
+    setEditingPromoId(null);
+    setPromoBadgeKm('ប្រូម៉ូសិនពិសេស');
+    setPromoMultiplierBadgeKm('15ពិន្ទុបន្ថែម');
+    setPromoSelectedModels([]);
+    setPromoTitleKm('');
+    setPromoSubtitleKm('');
+    setPromoStartLocal(toPhnomPenhInputValue(new Date()));
+    setPromoEndLocal(
+      toPhnomPenhInputValue(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000))
+    );
+  };
+
+  const handleEditPromotion = (promo: PromotionRecord) => {
+    setPromoAlert(null);
+    setEditingPromoId(promo.id);
+    setPromoBadgeKm(promo.badgeKm);
+    setPromoMultiplierBadgeKm(
+      promo.multiplierBadgeKm || `${promo.bonusPoints}ពិន្ទុបន្ថែម`
+    );
+    setPromoSelectedModels(promo.modelCodes);
+    setPromoTitleKm(promo.titleKm);
+    setPromoSubtitleKm(promo.subtitleKm);
+    setPromoStartLocal(toPhnomPenhInputValue(promo.startDate));
+    setPromoEndLocal(toPhnomPenhInputValue(promo.endDate));
+    scrollMainViewToTop();
+  };
+
   const handleSavePromo = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSavingPromo(true);
-    const res = await onUpdatePromoBanner({
-      id: promoForm.id,
-      badgeKm: promoForm.badgeKm.trim(),
-      titleKm: promoForm.titleKm.trim(),
-      subtitleKm: promoForm.subtitleKm.trim(),
-      dateRangeKm: promoForm.dateRangeKm.trim(),
-      multiplierBadgeKm: promoForm.multiplierBadgeKm.trim(),
-    });
-    setIsSavingPromo(false);
-    if (res.success) {
-      setPromoDraft(null);
+    setPromoAlert(null);
+
+    if (promoSelectedModels.length === 0) {
+      setPromoAlert({
+        type: 'error',
+        message:
+          'សូមជ្រើសរើស ឬ បញ្ចូលលេខកូដម៉ូដែលយ៉ាងតិច ១ ម៉ូដែលជាមុនសិន។',
+      });
+      return;
     }
+
+    if (extractedPromoBonusPoints <= 0) {
+      setPromoAlert({
+        type: 'error',
+        message:
+          'សូមបញ្ចូលតម្លៃពិន្ទុបន្ថែមជាលេខធំជាង 0 ក្នុងប្រអប់ ស្លាកពិន្ទុបន្ថែម (Multiplier Badge) — ឧ. "15ពិន្ទុបន្ថែម" ឬ "15"។',
+      });
+      return;
+    }
+
+    const startIso = fromPhnomPenhInputValue(promoStartLocal);
+    const endIso = fromPhnomPenhInputValue(promoEndLocal);
+    if (!startIso || !endIso) {
+      setPromoAlert({
+        type: 'error',
+        message:
+          'សូមជ្រើសរើសកាលបរិច្ឆេទចាប់ផ្តើម និង បញ្ចប់ឱ្យបានត្រឹមត្រូវ (Asia/Phnom_Penh)។',
+      });
+      return;
+    }
+    if (Date.parse(endIso) <= Date.parse(startIso)) {
+      setPromoAlert({
+        type: 'error',
+        message:
+          'កាលបរិច្ឆេទបញ្ចប់ត្រូវតែក្រោយកាលបរិច្ឆេទចាប់ផ្តើម។',
+      });
+      return;
+    }
+
+    setIsSavingPromo(true);
+    const res = await savePromotionViaApi(
+      {
+        id: editingPromoId,
+        badgeKm: promoBadgeKm.trim(),
+        titleKm: promoTitleKm.trim() || previewPromoSummaryKm,
+        subtitleKm: promoSubtitleKm.trim(),
+        multiplierBadgeKm: promoMultiplierBadgeKm.trim(),
+        bonusPoints: extractedPromoBonusPoints,
+        modelCodes: promoSelectedModels,
+        startDate: startIso,
+        endDate: endIso,
+        timezone: 'Asia/Phnom_Penh',
+      },
+      authToken
+    );
+    setIsSavingPromo(false);
+
+    if (!res.success || !res.data) {
+      setPromoAlert({
+        type: 'error',
+        message: res.error ?? 'មិនអាចរក្សាទុកប្រូម៉ូសិនបានទេ។',
+      });
+      return;
+    }
+
+    setLivePromotionsSnapshot(res.data.promotions);
+    if (res.data.racModels) {
+      setLiveModelsSnapshot((prev) => ({
+        racModels: res.data!.racModels!,
+        productSerials: prev?.productSerials ?? state.productSerials,
+      }));
+    }
+    await onRefreshData();
+
+    setPromoAlert({
+      type: 'success',
+      message: editingPromoId
+        ? `បានកែប្រែប្រូម៉ូសិន និង Sync bonus_points (+${formatPointsValue(extractedPromoBonusPoints)} Pts) ដោយជោគជ័យ!`
+        : `បានរក្សាទុកប្រូម៉ូសិនថ្មី និង Sync bonus_points (+${formatPointsValue(extractedPromoBonusPoints)} Pts) ទៅលើ ${promoSelectedModels.length} ម៉ូដែលរួចរាល់!`,
+    });
+    resetPromoForm();
+  };
+
+  const handleEndPromotionEarly = async (promo: PromotionRecord) => {
+    setPromoAlert(null);
+    setPromoActionId(promo.id);
+    const res = await endPromotionEarlyViaApi(promo.id, authToken);
+    setPromoActionId(null);
+
+    if (!res.success || !res.data) {
+      setPromoAlert({
+        type: 'error',
+        message: res.error ?? 'មិនអាចបញ្ចប់ប្រូម៉ូសិនបានទេ។',
+      });
+      return;
+    }
+
+    setLivePromotionsSnapshot(res.data.promotions);
+    if (res.data.racModels) {
+      setLiveModelsSnapshot((prev) => ({
+        racModels: res.data!.racModels!,
+        productSerials: prev?.productSerials ?? state.productSerials,
+      }));
+    }
+    await onRefreshData();
+    setPromoAlert({
+      type: 'success',
+      message: `បានបញ្ចប់ប្រូម៉ូសិន និង Reset bonus_points ទៅ 0 សម្រាប់ ${promo.modelCodes.join(', ')} រួចរាល់!`,
+    });
+  };
+
+  const handleDeletePromotion = async (promo: PromotionRecord) => {
+    setPromoAlert(null);
+    setPromoActionId(promo.id);
+    const res = await deletePromotionViaApi(promo.id, authToken);
+    setPromoActionId(null);
+    setConfirmDeletePromoId(null);
+
+    if (!res.success || !res.data) {
+      setPromoAlert({
+        type: 'error',
+        message: res.error ?? 'មិនអាចលុបប្រូម៉ូសិនបានទេ។',
+      });
+      return;
+    }
+
+    if (editingPromoId === promo.id) {
+      resetPromoForm();
+    }
+    if (viewingPromotion?.id === promo.id) {
+      setViewingPromotion(null);
+    }
+
+    setLivePromotionsSnapshot(res.data.promotions);
+    if (res.data.racModels) {
+      setLiveModelsSnapshot((prev) => ({
+        racModels: res.data!.racModels!,
+        productSerials: prev?.productSerials ?? state.productSerials,
+      }));
+    }
+    await onRefreshData();
+    setPromoAlert({
+      type: 'success',
+      message: `បានលុបប្រូម៉ូសិន និង Reset bonus_points ទៅ 0 សម្រាប់ម៉ូដែលដែលពាក់ព័ន្ធរួចរាល់!`,
+    });
+  };
+
+  const handleExportModelsExcel = async () => {
+    const XLSX = await import('xlsx');
+    const rowsToExport = displayedRacModels.map((m) => ({
+      code: m.code,
+      name: m.name,
+      display_name: m.displayName ?? '',
+      series: m.series,
+      capacity: m.capacity,
+      base_points: m.basePoints,
+      bonus_points: m.bonusPoints,
+      serial_prefix: m.serialPrefix,
+      is_double_promo: m.bonusPoints > 0,
+    }));
+    const worksheet = XLSX.utils.json_to_sheet(rowsToExport);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'rac_models');
+    const buffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+    const blob = new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `lg-rac-models-points-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    URL.revokeObjectURL(url);
   };
 
   // --- Handlers: Tab 2 ---
@@ -538,7 +890,7 @@ export default function AdminDashboard({
     setModelSeries('VM Series');
     setModelCapacity('1.0 HP');
     setModelBasePts('150');
-    setModelBonusPts('150');
+    setModelBonusPts('0');
     setModelPrefix('LG-VM');
   };
 
@@ -1247,117 +1599,420 @@ export default function AdminDashboard({
 
           {/* Content Area */}
           <main className="space-y-6 min-w-0">
-            {/* TAB 1: PROMO BANNER */}
+            {/* TAB 1: PROMOTION SETUP & HISTORY */}
             {activeTab === 'promo' && (
-              <section className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-5 sm:p-6 space-y-5">
-                <div className="flex items-center justify-between gap-3 border-b border-zinc-200 pb-4">
-                  <div className="flex items-center gap-2.5">
-                    <Sparkles className="w-5 h-5 text-[#9E0B32]" />
+              <div className="space-y-6">
+                <section className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-5 sm:p-6 space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-4">
+                    <div className="flex items-center gap-2.5">
+                      <Sparkles className="w-5 h-5 text-[#9E0B32] shrink-0" />
+                      <div>
+                        <h2 className="text-base font-bold text-slate-900">
+                          {editingPromoId
+                            ? 'កែប្រែប្រូម៉ូសិនពិន្ទុបន្ថែម (Edit Promotion)'
+                            : 'បង្កើតប្រូម៉ូសិនពិន្ទុបន្ថែម (Promotion Setup CMS)'}
+                        </h2>
+                        <p className="text-xs text-slate-500">
+                          កំណត់ម៉ូដែល និង ពិន្ទុបន្ថែម (Sync ផ្ទាល់ទៅ{' '}
+                          <code className="font-mono">rac_models.bonus_points</code>) ជាមួយម៉ោង{' '}
+                          <code className="font-mono">Asia/Phnom_Penh</code>
+                        </p>
+                      </div>
+                    </div>
+
+                    {editingPromoId && (
+                      <button
+                        type="button"
+                        onClick={resetPromoForm}
+                        className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span>បោះបង់ការកែប្រែ</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {promoAlert && (
+                    <div
+                      role="alert"
+                      className={`rounded-xl px-3.5 py-2.5 text-xs font-medium border flex items-start gap-2 ${
+                        promoAlert.type === 'success'
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                          : 'bg-rose-50 border-rose-200 text-rose-800'
+                      }`}
+                    >
+                      {promoAlert.type === 'success' ? (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                      ) : (
+                        <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                      )}
+                      <span>{promoAlert.message}</span>
+                    </div>
+                  )}
+
+                  <form onSubmit={handleSavePromo} className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          ស្លាកកាលបរិច្ឆេទ / ព្រឹត្តិការណ៍ (Badge)
+                        </label>
+                        <input
+                          type="text"
+                          value={promoBadgeKm}
+                          onChange={(e) => setPromoBadgeKm(e.target.value)}
+                          placeholder="ឧ. ប្រូម៉ូសិនពិសេស / Double Points"
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs text-slate-900"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          ស្លាកពិន្ទុបន្ថែម (Multiplier Badge · Synced to bonus_points) *
+                        </label>
+                        <input
+                          type="text"
+                          value={promoMultiplierBadgeKm}
+                          onChange={(e) => setPromoMultiplierBadgeKm(e.target.value)}
+                          placeholder="ឧ. 15ពិន្ទុបន្ថែម ឬ 15"
+                          required
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
+                        />
+                        <p className="text-[11px] font-medium">
+                          {extractedPromoBonusPoints > 0 ? (
+                            <span className="text-emerald-700">
+                              ✓ តម្លៃ{' '}
+                              <code className="font-mono font-bold">
+                                bonus_points = +{formatPointsValue(extractedPromoBonusPoints)} Pts
+                              </code>{' '}
+                              នឹងត្រូវអនុវត្តលើម៉ូដែលដែលបានជ្រើសរើស
+                            </span>
+                          ) : (
+                            <span className="text-rose-600">
+                              សូមបញ្ចូលលេខពិន្ទុបន្ថែម (ឧ. 15 ឬ 15ពិន្ទុបន្ថែម)
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Multi-Select + Manual Input Model Selector */}
+                    <PromoModelSelector
+                      racModels={displayedRacModels}
+                      selectedCodes={promoSelectedModels}
+                      onChange={setPromoSelectedModels}
+                      disabled={isSavingPromo}
+                    />
+
+                    {/* Asia/Phnom_Penh Start & End Date/Time Pickers */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          ចាប់ផ្តើមប្រូម៉ូសិន (Start Date/Time · Asia/Phnom_Penh) *
+                        </label>
+                        <input
+                          type="datetime-local"
+                          value={promoStartLocal}
+                          onChange={(e) => setPromoStartLocal(e.target.value)}
+                          required
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          បញ្ចប់ប្រូម៉ូសិន (End Date/Time · Asia/Phnom_Penh) *
+                        </label>
+                        <input
+                          type="datetime-local"
+                          value={promoEndLocal}
+                          onChange={(e) => setPromoEndLocal(e.target.value)}
+                          required
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          ចំណងជើងធំ (Title · Optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={promoTitleKm}
+                          onChange={(e) => setPromoTitleKm(e.target.value)}
+                          placeholder={previewPromoSummaryKm}
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs font-bold text-slate-900"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          សេចក្តីពិពណ៌នា (Subtitle · Optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={promoSubtitleKm}
+                          onChange={(e) => setPromoSubtitleKm(e.target.value)}
+                          placeholder="កំណត់សម្គាល់ផ្ទៃក្នុង ឬ លក្ខខណ្ឌប្រូម៉ូសិន..."
+                          className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs text-slate-900"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Live Khmer Summary Preview */}
+                    <div className="rounded-xl bg-[#FDF2F4] border border-[#F3C6D0] p-3.5 space-y-1">
+                      <p className="text-[11px] font-bold text-[#9E0B32]">
+                        សេចក្តីសង្ខេបប្រូម៉ូសិន (Promotion Summary Preview)
+                      </p>
+                      <p className="text-xs font-bold text-slate-900">
+                        {previewPromoSummaryKm}
+                      </p>
+                      {previewPromoStartIso && previewPromoEndIso && (
+                        <p className="text-[11px] text-slate-600 font-mono flex items-center gap-1.5 pt-0.5">
+                          <Calendar className="w-3.5 h-3.5 text-[#9E0B32] shrink-0" />
+                          <span>
+                            {formatPhnomPenhDateRange(
+                              previewPromoStartIso,
+                              previewPromoEndIso
+                            )}
+                          </span>
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {editingPromoId && (
+                        <button
+                          type="button"
+                          onClick={resetPromoForm}
+                          disabled={isSavingPromo}
+                          className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors"
+                        >
+                          បោះបង់
+                        </button>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={isSavingPromo}
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60"
+                      >
+                        {isSavingPromo ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Save className="w-4 h-4" />
+                        )}
+                        <span>
+                          {editingPromoId
+                            ? 'រក្សាទុកការកែប្រែប្រូម៉ូសិន'
+                            : 'រក្សាទុកប្រូម៉ូសិន'}
+                        </span>
+                      </button>
+                    </div>
+                  </form>
+                </section>
+
+                {/* Promotion History Card */}
+                <section className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-5 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-3">
                     <div>
-                      <h2 className="text-base font-bold text-slate-900">
-                        កំណត់បដាប្រូម៉ូសិនទំព័រដើម (Promo Banner CMS)
-                      </h2>
+                      <h3 className="text-sm sm:text-base font-bold text-slate-900">
+                        ប្រវត្តិប្រូម៉ូសិន (Promotion History · {displayedPromotions.length})
+                      </h3>
                       <p className="text-xs text-slate-500">
-                        កែប្រែភ្លាមៗ និងបង្ហាញទៅកាន់ជាងបច្ចេកទេសទាំងអស់តាម Realtime
+                        ប្រូម៉ូសិនដែលផុតកំណត់នឹងត្រូវ Reset <code className="font-mono">bonus_points</code> ទៅ <code className="font-mono">0</code> ដោយស្វ័យប្រវត្តិ
                       </p>
                     </div>
-                  </div>
-                </div>
 
-                <form onSubmit={handleSavePromo} className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold text-slate-700">
-                        ស្លាកកាលបរិច្ឆេទ / ព្រឹត្តិការណ៍ (Badge)
-                      </label>
-                      <input
-                        type="text"
-                        value={promoForm.badgeKm}
-                        onChange={(e) =>
-                          setPromoForm({ ...promoForm, badgeKm: e.target.value })
-                        }
-                        className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs text-slate-900"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold text-slate-700">
-                        ស្លាកពិន្ទុបន្ថែម (Multiplier Badge)
-                      </label>
-                      <input
-                        type="text"
-                        value={promoForm.multiplierBadgeKm}
-                        onChange={(e) =>
-                          setPromoForm({
-                            ...promoForm,
-                            multiplierBadgeKm: e.target.value,
-                          })
-                        }
-                        className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      ចំណងជើងធំ (Title)
-                    </label>
-                    <input
-                      type="text"
-                      value={promoForm.titleKm}
-                      onChange={(e) =>
-                        setPromoForm({ ...promoForm, titleKm: e.target.value })
-                      }
-                      className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs font-bold text-slate-900"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      សេចក្តីពិពណ៌នា (Subtitle)
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={promoForm.subtitleKm}
-                      onChange={(e) =>
-                        setPromoForm({ ...promoForm, subtitleKm: e.target.value })
-                      }
-                      className="w-full rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs text-slate-900"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      កាលបរិច្ឆេទប្រូម៉ូសិន (Date Range)
-                    </label>
-                    <input
-                      type="text"
-                      value={promoForm.dateRangeKm}
-                      onChange={(e) =>
-                        setPromoForm({
-                          ...promoForm,
-                          dateRangeKm: e.target.value,
-                        })
-                      }
-                      className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs text-slate-900"
-                    />
-                  </div>
-
-                  <div className="flex justify-end">
                     <button
-                      type="submit"
-                      disabled={isSavingPromo}
-                      className="min-h-[42px] px-4 py-2 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-60"
+                      type="button"
+                      onClick={() => void fetchAuthoritativePromotions()}
+                      disabled={isLoadingPromotions}
+                      className="min-h-[36px] px-3 py-1.5 rounded-lg border border-zinc-200 hover:bg-[#FDF2F4] text-[#9E0B32] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-60"
                     >
-                      {isSavingPromo ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Save className="w-4 h-4" />
-                      )}
-                      <span>រក្សាទុកប្រូម៉ូសិន</span>
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 ${
+                          isLoadingPromotions ? 'animate-spin' : ''
+                        }`}
+                      />
+                      <span>Sync Status</span>
                     </button>
                   </div>
-                </form>
-              </section>
+
+                  {displayedPromotions.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-slate-200 py-8 px-4 text-center space-y-1.5">
+                      <p className="text-xs font-semibold text-slate-700">
+                        មិនទាន់មានប្រវត្តិប្រូម៉ូសិននៅឡើយទេ
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        សូមបង្កើតប្រូម៉ូសិនថ្មីខាងលើ ដើម្បីផ្តល់ពិន្ទុបន្ថែមលើម៉ូដែលដែលបានជ្រើសរើស។
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-zinc-200">
+                      {displayedPromotions.map((promo) => {
+                        const effectiveStatus: PromotionStatus =
+                          computeEffectivePromotionStatus(promo);
+                        const summaryText =
+                          promo.summaryKm ||
+                          buildPromotionSummaryKm(
+                            promo.modelCodes,
+                            promo.bonusPoints,
+                            promo.multiplierBadgeKm
+                          );
+                        const isBusy = promoActionId === promo.id;
+
+                        return (
+                          <div
+                            key={promo.id}
+                            className="py-4 first:pt-1 last:pb-1 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                          >
+                            <div className="space-y-1.5 min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                {effectiveStatus === 'active' ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-700">
+                                    <CheckCircle2 className="w-3 h-3" />
+                                    <span>សកម្ម (Active)</span>
+                                  </span>
+                                ) : effectiveStatus === 'scheduled' ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-800">
+                                    <Clock className="w-3 h-3" />
+                                    <span>កំណត់ពេល (Scheduled)</span>
+                                  </span>
+                                ) : effectiveStatus === 'ended' ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-700">
+                                    <PowerOff className="w-3 h-3" />
+                                    <span>បានបញ្ចប់មុន (Ended)</span>
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-100 border border-zinc-200 text-[11px] font-bold text-zinc-600">
+                                    <XCircle className="w-3 h-3" />
+                                    <span>ផុតកំណត់ (Expired)</span>
+                                  </span>
+                                )}
+
+                                <span className="px-2 py-0.5 rounded-md bg-[#FDF2F4] border border-[#F3C6D0] text-[11px] font-bold text-[#9E0B32] font-mono">
+                                  +{formatPointsValue(promo.bonusPoints)} Pts
+                                </span>
+
+                                {promo.badgeKm && (
+                                  <span className="text-[11px] font-semibold text-slate-600">
+                                    · {promo.badgeKm}
+                                  </span>
+                                )}
+                              </div>
+
+                              <p className="text-xs sm:text-sm font-bold text-slate-900">
+                                {summaryText}
+                              </p>
+
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {promo.modelCodes.slice(0, 6).map((code) => (
+                                  <span
+                                    key={code}
+                                    className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10.5px] font-mono font-semibold text-slate-800"
+                                  >
+                                    {code}
+                                  </span>
+                                ))}
+                                {promo.modelCodes.length > 6 && (
+                                  <span className="text-[10.5px] font-semibold text-slate-500">
+                                    +{promo.modelCodes.length - 6} more
+                                  </span>
+                                )}
+                              </div>
+
+                              <p className="text-[11px] text-slate-500 font-mono flex items-center gap-1.5">
+                                <Calendar className="w-3.5 h-3.5 text-[#9E0B32] shrink-0" />
+                                <span>
+                                  {formatPhnomPenhDateRange(
+                                    promo.startDate,
+                                    promo.endDate
+                                  )}
+                                </span>
+                              </p>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => setViewingPromotion(promo)}
+                                className="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-zinc-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>មើល</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleEditPromotion(promo)}
+                                className="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-zinc-200 hover:bg-[#FDF2F4] text-[#9E0B32] text-xs font-semibold inline-flex items-center gap-1 transition-colors disabled:opacity-50"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                                <span>កែប្រែ</span>
+                              </button>
+
+                              {(effectiveStatus === 'active' ||
+                                effectiveStatus === 'scheduled') && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleEndPromotionEarly(promo)}
+                                  className="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold inline-flex items-center gap-1 transition-colors disabled:opacity-50"
+                                >
+                                  {isBusy ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <PowerOff className="w-3.5 h-3.5" />
+                                  )}
+                                  <span>បញ្ចប់ភ្លាម</span>
+                                </button>
+                              )}
+
+                              {confirmDeletePromoId === promo.id ? (
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => void handleDeletePromotion(promo)}
+                                    className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1 disabled:opacity-50"
+                                  >
+                                    {isBusy ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    )}
+                                    <span>បញ្ជាក់លុប</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => setConfirmDeletePromoId(null)}
+                                    className="min-h-[36px] px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
+                                  >
+                                    ទេ
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => setConfirmDeletePromoId(promo.id)}
+                                  className="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 text-xs font-semibold inline-flex items-center gap-1 transition-colors disabled:opacity-50"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>លុប</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              </div>
             )}
 
             {/* TAB 2: RAC MODELS, EXCEL/CSV BULK IMPORT & PRODUCT SERIALS */}
@@ -1372,15 +2027,25 @@ export default function AdminDashboard({
                       </div>
                       <div>
                         <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                          Import បញ្ជី RAC Models &amp; Product Serials (.xlsx / .csv)
+                          Import / Export RAC Models &amp; Product Serials (.xlsx / .csv)
                         </h2>
                         <p className="text-xs text-slate-500">
-                          ភ្ជាប់ទិន្នន័យ <code className="font-mono">product_serials</code> ទៅ <code className="font-mono">rac_models</code> តាមរយៈ <code className="font-mono">model_code</code> និង <code className="font-mono">model_id</code>
+                          ភ្ជាប់ទិន្នន័យ <code className="font-mono">product_serials</code> ទៅ <code className="font-mono">rac_models</code> តាមរយៈ <code className="font-mono">model_code</code> និង <code className="font-mono">bonus_points</code>
                         </p>
                       </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleExportModelsExcel()}
+                        disabled={displayedRacModels.length === 0}
+                        className="touch-manipulation min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#FDF2F4] border border-[#F3C6D0] text-[#9E0B32] text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-50 shadow-2xs whitespace-nowrap"
+                      >
+                        <Download className="w-4 h-4 shrink-0" />
+                        <span>Export Excel (.xlsx)</span>
+                      </button>
+
                       <input
                         ref={excelFileInputRef}
                         type="file"
@@ -3072,6 +3737,192 @@ export default function AdminDashboard({
           </main>
         </div>
       </div>
+
+      {/* View Promotion Details Modal */}
+      {viewingPromotion && (() => {
+        const modalStatus: PromotionStatus =
+          computeEffectivePromotionStatus(viewingPromotion);
+        const modalSummary =
+          viewingPromotion.summaryKm ||
+          buildPromotionSummaryKm(
+            viewingPromotion.modelCodes,
+            viewingPromotion.bonusPoints,
+            viewingPromotion.multiplierBadgeKm
+          );
+
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="promo-detail-modal-title"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/60 backdrop-blur-xs"
+            onClick={() => setViewingPromotion(null)}
+          >
+            <div
+              className="w-full max-w-lg rounded-2xl bg-white border border-zinc-200 shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-4 border-b border-zinc-200 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center shrink-0">
+                    <Sparkles className="w-4 h-4 text-[#9E0B32]" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3
+                      id="promo-detail-modal-title"
+                      className="text-sm font-bold text-slate-900 truncate"
+                    >
+                      ព័ត៌មានលម្អិតប្រូម៉ូសិន (Promotion Details)
+                    </h3>
+                    <p className="text-[11px] text-slate-500 truncate">
+                      {viewingPromotion.badgeKm || 'Promotion'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setViewingPromotion(null)}
+                  aria-label="Close modal"
+                  className="w-8 h-8 rounded-lg border border-zinc-200 hover:bg-slate-50 text-slate-500 hover:text-slate-900 flex items-center justify-center transition-colors shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+                <div className="flex flex-wrap items-center gap-2">
+                  {modalStatus === 'active' ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>សកម្ម (Active)</span>
+                    </span>
+                  ) : modalStatus === 'scheduled' ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800">
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>កំណត់ពេល (Scheduled)</span>
+                    </span>
+                  ) : modalStatus === 'ended' ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
+                      <PowerOff className="w-3.5 h-3.5" />
+                      <span>បានបញ្ចប់មុន (Ended Early)</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-zinc-100 border border-zinc-200 text-xs font-bold text-zinc-600">
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>ផុតកំណត់ (Expired)</span>
+                    </span>
+                  )}
+
+                  <span className="px-2.5 py-1 rounded-md bg-[#FDF2F4] border border-[#F3C6D0] text-xs font-bold text-[#9E0B32] font-mono">
+                    +{formatPointsValue(viewingPromotion.bonusPoints)} Pts
+                  </span>
+
+                  {viewingPromotion.multiplierBadgeKm && (
+                    <span className="text-xs font-semibold text-slate-600">
+                      ({viewingPromotion.multiplierBadgeKm})
+                    </span>
+                  )}
+                </div>
+
+                <div className="rounded-xl bg-[#FDF2F4] border border-[#F3C6D0] p-3.5 space-y-1">
+                  <p className="text-[11px] font-bold text-[#9E0B32]">
+                    សេចក្តីសង្ខេប (Summary)
+                  </p>
+                  <p className="text-xs sm:text-sm font-bold text-slate-900">
+                    {modalSummary}
+                  </p>
+                  {viewingPromotion.titleKm &&
+                    viewingPromotion.titleKm !== modalSummary && (
+                      <p className="text-xs font-semibold text-slate-700 pt-1">
+                        {viewingPromotion.titleKm}
+                      </p>
+                    )}
+                  {viewingPromotion.subtitleKm && (
+                    <p className="text-xs text-slate-600">
+                      {viewingPromotion.subtitleKm}
+                    </p>
+                  )}
+                </div>
+
+                <div className="rounded-xl border border-zinc-200 divide-y divide-zinc-200 text-xs">
+                  <div className="p-3 flex items-center justify-between gap-2">
+                    <span className="text-slate-500 inline-flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-[#9E0B32]" />
+                      <span>ចាប់ផ្តើម (Start)</span>
+                    </span>
+                    <span className="font-mono font-semibold text-slate-900">
+                      {formatPhnomPenhDateTime(viewingPromotion.startDate)}
+                    </span>
+                  </div>
+                  <div className="p-3 flex items-center justify-between gap-2">
+                    <span className="text-slate-500 inline-flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-[#9E0B32]" />
+                      <span>បញ្ចប់ (End)</span>
+                    </span>
+                    <span className="font-mono font-semibold text-slate-900">
+                      {formatPhnomPenhDateTime(viewingPromotion.endDate)}
+                    </span>
+                  </div>
+                  {viewingPromotion.endedAt && (
+                    <div className="p-3 flex items-center justify-between gap-2">
+                      <span className="text-slate-500">បញ្ចប់មុននៅ (Ended At)</span>
+                      <span className="font-mono font-semibold text-rose-700">
+                        {formatPhnomPenhDateTime(viewingPromotion.endedAt)}
+                      </span>
+                    </div>
+                  )}
+                  {viewingPromotion.createdBy && (
+                    <div className="p-3 flex items-center justify-between gap-2">
+                      <span className="text-slate-500">បង្កើតដោយ (Created By)</span>
+                      <span className="font-semibold text-slate-900">
+                        {viewingPromotion.createdBy}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-slate-700">
+                    ម៉ូដែលដែលបានអនុវត្ត ({viewingPromotion.modelCodes.length})
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {viewingPromotion.modelCodes.map((code) => (
+                      <span
+                        key={code}
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-mono font-semibold text-slate-900"
+                      >
+                        {code}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="px-5 py-3.5 border-t border-zinc-200 flex items-center justify-end gap-2 bg-slate-50">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = viewingPromotion;
+                    setViewingPromotion(null);
+                    handleEditPromotion(target);
+                  }}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl border border-[#F3C6D0] bg-white hover:bg-[#FDF2F4] text-[#9E0B32] text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>កែប្រែប្រូម៉ូសិន</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewingPromotion(null)}
+                  className="min-h-[38px] px-4 py-1.5 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold transition-colors"
+                >
+                  បិទ
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
