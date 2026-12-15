@@ -9,6 +9,9 @@ import { parsePointsValue } from '@/lib/pointsUtils';
 import type { ParsedModelSeed } from '@/lib/racSerialImport';
 import type { ProductSerialRecord, RacModel } from '@/types/club';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 type DbRow = Record<string, unknown>;
 
 function strVal(row: DbRow, ...keys: string[]): string {

@@ -5,6 +5,9 @@ import {
   reviewUserRegistrationOnServer,
 } from '@/lib/serverRegistrations';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export async function GET(req: NextRequest) {
   try {
     const { session, supabaseAccessToken } = await resolveSessionFromRequest(req);
@@ -133,7 +136,7 @@ export async function POST(req: NextRequest) {
         success: true,
         record: result.record,
       },
-      { status: 200 }
+      { status: 200, headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (err) {
     console.error('[/api/admin/user-approvals][POST] Unhandled error:', err);

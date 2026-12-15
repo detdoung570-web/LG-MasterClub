@@ -8,6 +8,9 @@ import {
   verifyActiveSession,
 } from '@/lib/serverAuth';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export async function GET(req: NextRequest) {
   const resolved = await resolveSessionFromRequest(req);
   const session = await verifyActiveSession(resolved.session);

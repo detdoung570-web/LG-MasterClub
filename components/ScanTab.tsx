@@ -275,6 +275,7 @@ export default function ScanTab({
   const isMountedRef = useRef<boolean>(true);
   const hasDecodedRef = useRef<boolean>(false);
   const ocrTimerRef = useRef<number | null>(null);
+  const isOcrTickRunningRef = useRef<boolean>(false);
   const ocrWorkerRef = useRef<Awaited<
     ReturnType<typeof import('tesseract.js')['createWorker']>
   > | null>(null);
@@ -571,6 +572,7 @@ export default function ScanTab({
       window.clearInterval(ocrTimerRef.current);
       ocrTimerRef.current = null;
     }
+    isOcrTickRunningRef.current = false;
   }, []);
 
   const stopCameraScanner = useCallback(async () => {
@@ -701,12 +703,14 @@ export default function ScanTab({
         clearOcrTimer();
         return;
       }
+      if (isOcrTickRunningRef.current) return;
       const container = document.getElementById(READER_ELEMENT_ID);
       if (!container) return;
 
       const frame = captureFrameFromVideoElement(container);
       if (!frame) return;
 
+      isOcrTickRunningRef.current = true;
       try {
         if (isMountedRef.current) setIsOcrScanning(true);
         const serial = await runOcrOnBlob(frame.blob);
@@ -721,6 +725,8 @@ export default function ScanTab({
         }
       } catch {
         if (isMountedRef.current) setIsOcrScanning(false);
+      } finally {
+        isOcrTickRunningRef.current = false;
       }
     }, 2500);
   }, [

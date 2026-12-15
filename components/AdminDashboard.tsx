@@ -513,6 +513,14 @@ export default function AdminDashboard({
     void syncApprovedUsersToTechnicians();
   }, [activeTab, syncApprovedUsersToTechnicians]);
 
+  useEffect(() => {
+    return () => {
+      if (rewImagePreview && rewImagePreview.startsWith('blob:')) {
+        URL.revokeObjectURL(rewImagePreview);
+      }
+    };
+  }, [rewImagePreview]);
+
   const handleSelectAdminTab = (nextTab: AdminTabId) => {
     setActiveTab(nextTab);
     if (nextTab === 'promo') {
@@ -2410,12 +2418,12 @@ export default function AdminDashboard({
                               {syncProgress.totalRows})
                             </span>
                           </div>
-                          <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden">
-                            <div
-                              className="h-full bg-[#9E0B32] transition-all duration-200"
-                              style={{ width: `${syncProgress.percent}%` }}
-                            />
-                          </div>
+                          <progress
+                            value={Math.max(0, Math.min(100, syncProgress.percent))}
+                            max={100}
+                            aria-label={syncProgress.message}
+                            className="block h-2 w-full rounded-full overflow-hidden appearance-none bg-slate-200 [&::-webkit-progress-bar]:bg-slate-200 [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-value]:bg-[#9E0B32] [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:transition-all [&::-webkit-progress-value]:duration-200 [&::-moz-progress-bar]:bg-[#9E0B32] [&::-moz-progress-bar]:rounded-full"
+                          />
                         </div>
                       )}
 

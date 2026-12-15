@@ -1315,9 +1315,41 @@ export async function verifyAdminCredentials(
       });
 
       if (!error && data.user) {
-        const appRole = data.user.app_metadata?.role;
-        const userRole = data.user.user_metadata?.role;
-        if (appRole === 'technician' || userRole === 'technician') {
+        const authEmail = (data.user.email ?? cleanUser).trim().toLowerCase();
+        const appRole =
+          typeof data.user.app_metadata?.role === 'string'
+            ? data.user.app_metadata.role.trim().toLowerCase()
+            : '';
+        const userRole =
+          typeof data.user.user_metadata?.role === 'string'
+            ? data.user.user_metadata.role.trim().toLowerCase()
+            : '';
+
+        const storeForCheck = getAuthStore();
+        const configuredAdminEmail = (
+          process.env.ADMIN_EMAIL?.trim() ||
+          storeForCheck.adminEmail ||
+          ''
+        )
+          .trim()
+          .toLowerCase();
+
+        const isExplicitTech =
+          appRole === 'technician' || userRole === 'technician';
+        const matchedTech = !isExplicitTech
+          ? await findSupabaseTechnician(supabase, authEmail)
+          : null;
+
+        const isExplicitAdmin = appRole === 'admin';
+        const isAdminByEmail =
+          !isExplicitTech &&
+          !matchedTech &&
+          Boolean(authEmail) &&
+          ((configuredAdminEmail && authEmail === configuredAdminEmail) ||
+            authEmail === 'e.g.kai@deo.com' ||
+            authEmail.startsWith('admin@'));
+
+        if (!isExplicitAdmin && !isAdminByEmail) {
           return {
             ok: false,
             error:

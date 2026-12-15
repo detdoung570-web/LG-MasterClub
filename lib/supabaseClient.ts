@@ -1476,19 +1476,60 @@ export async function redeemReward(
     return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
   }
 
-  const tech = state.technicians.find((t) => t.id === payload.technicianId);
-  const reward = state.rewards.find((r) => r.id === payload.rewardId);
+  const stateTech = state.technicians.find((t) => t.id === payload.technicianId);
+  const stateReward = state.rewards.find((r) => r.id === payload.rewardId);
 
-  if (!tech || !reward) {
+  const [liveTechRes, liveRewardRes] = await Promise.all([
+    supabase
+      .from('technicians')
+      .select('id, display_name, points, total_redeemed')
+      .eq('id', payload.technicianId)
+      .maybeSingle(),
+    supabase
+      .from('rewards')
+      .select('id, title_km, points_cost, stock')
+      .eq('id', payload.rewardId)
+      .maybeSingle(),
+  ]);
+
+  if (liveTechRes.error || liveRewardRes.error) {
+    return {
+      success: false,
+      error: `មិនអាចផ្ទៀងផ្ទាត់ទិន្នន័យរង្វាន់បានទេ: ${liveTechRes.error?.message || liveRewardRes.error?.message}`,
+    };
+  }
+
+  const liveTechRow = liveTechRes.data as DbRow | null;
+  const liveRewardRow = liveRewardRes.data as DbRow | null;
+
+  if (!liveTechRow || !liveRewardRow) {
     return {
       success: false,
       error: 'រកមិនឃើញព័ត៌មានរង្វាន់ ឬ គណនីជាងទេ (Reward or technician not found).',
     };
   }
-  if (reward.stock <= 0) {
+
+  const liveStock = Math.max(0, numVal(liveRewardRow, stateReward?.stock ?? 0, 'stock'));
+  const livePointsCost = parsePointsValue(
+    liveRewardRow.points_cost,
+    stateReward?.pointsCost ?? 0
+  );
+  const livePoints = parsePointsValue(liveTechRow.points, stateTech?.points ?? 0);
+  const liveTotalRedeemed = Math.max(
+    0,
+    Math.trunc(numVal(liveTechRow, stateTech?.totalRedeemed ?? 0, 'total_redeemed'))
+  );
+  const rewardTitleKm =
+    strVal(liveRewardRow, 'title_km', 'title') || stateReward?.titleKm || 'Reward';
+  const techDisplayName =
+    strVal(liveTechRow, 'display_name', 'name') ||
+    stateTech?.displayName ||
+    'Technician';
+
+  if (liveStock <= 0) {
     return { success: false, error: 'រង្វាន់នេះអស់ស្តុកហើយ (Out of stock).' };
   }
-  if (tech.points < reward.pointsCost) {
+  if (livePoints < livePointsCost) {
     return {
       success: false,
       error:
@@ -1501,10 +1542,10 @@ export async function redeemReward(
   const { data: insertedRow, error: insertErr } = await supabase
     .from('redemptions')
     .insert({
-      technician_id: tech.id,
-      reward_id: reward.id,
-      reward_title: reward.titleKm,
-      points_cost: reward.pointsCost,
+      technician_id: payload.technicianId,
+      reward_id: payload.rewardId,
+      reward_title: rewardTitleKm,
+      points_cost: livePointsCost,
       reference_code: referenceCode,
       fulfillment_note: payload.fulfillmentNote?.trim() || null,
       status: 'pending',
@@ -1519,21 +1560,43 @@ export async function redeemReward(
     };
   }
 
+  const nextStock = Math.max(0, liveStock - 1);
+  const nextPoints = Math.max(0, sumPointsValue(livePoints, -livePointsCost));
+
   const [rewardUpdateRes, techUpdateRes] = await Promise.all([
     supabase
       .from('rewards')
-      .update({ stock: Math.max(0, reward.stock - 1) })
-      .eq('id', reward.id),
+      .update({ stock: nextStock })
+      .eq('id', payload.rewardId),
     supabase
       .from('technicians')
       .update({
-        points: Math.max(0, tech.points - reward.pointsCost),
-        total_redeemed: tech.totalRedeemed + 1,
+        points: nextPoints,
+        total_redeemed: liveTotalRedeemed + 1,
       })
-      .eq('id', tech.id),
+      .eq('id', payload.technicianId),
   ]);
 
   if (rewardUpdateRes.error || techUpdateRes.error) {
+    const insertedId = String((insertedRow as DbRow).id ?? '');
+    if (insertedId) {
+      await supabase.from('redemptions').delete().eq('id', insertedId);
+    }
+    if (!rewardUpdateRes.error) {
+      await supabase
+        .from('rewards')
+        .update({ stock: liveStock })
+        .eq('id', payload.rewardId);
+    }
+    if (!techUpdateRes.error) {
+      await supabase
+        .from('technicians')
+        .update({
+          points: livePoints,
+          total_redeemed: liveTotalRedeemed,
+        })
+        .eq('id', payload.technicianId);
+    }
     return {
       success: false,
       error: `Supabase update error: ${rewardUpdateRes.error?.message || techUpdateRes.error?.message}`,
@@ -1542,7 +1605,7 @@ export async function redeemReward(
 
   const redemption = mapRedemptionRow(
     insertedRow as DbRow,
-    new Map([[tech.id, tech.displayName]])
+    new Map([[payload.technicianId, techDisplayName]])
   );
 
   return { success: true, redemption };
@@ -2530,23 +2593,71 @@ export async function updateRedemptionStatusInSupabase(
     stockDelta = -1;
   }
 
-  if (stockDelta !== 0) {
-    const rew = state.rewards.find((r) => r.id === target.rewardId);
-    if (rew) {
-      await supabase
+  if (stockDelta !== 0 && target.rewardId) {
+    const { data: liveRewardRow, error: rewLookupErr } = await supabase
+      .from('rewards')
+      .select('id, stock')
+      .eq('id', target.rewardId)
+      .maybeSingle();
+
+    if (rewLookupErr) {
+      return {
+        success: false,
+        error: `Supabase reward lookup error: ${rewLookupErr.message}`,
+      };
+    }
+
+    if (liveRewardRow) {
+      const currentStock = Math.max(
+        0,
+        numVal(liveRewardRow as DbRow, 0, 'stock')
+      );
+      const { error: rewUpdateErr } = await supabase
         .from('rewards')
-        .update({ stock: Math.max(0, rew.stock + stockDelta) })
-        .eq('id', rew.id);
+        .update({ stock: Math.max(0, currentStock + stockDelta) })
+        .eq('id', target.rewardId);
+
+      if (rewUpdateErr) {
+        return {
+          success: false,
+          error: `Supabase reward update error: ${rewUpdateErr.message}`,
+        };
+      }
     }
   }
 
-  if (pointsRefund !== 0) {
-    const tech = state.technicians.find((t) => t.id === target.technicianId);
-    if (tech) {
-      await supabase
+  if (pointsRefund !== 0 && target.technicianId) {
+    const { data: liveTechRow, error: techLookupErr } = await supabase
+      .from('technicians')
+      .select('id, points')
+      .eq('id', target.technicianId)
+      .maybeSingle();
+
+    if (techLookupErr) {
+      return {
+        success: false,
+        error: `Supabase technician lookup error: ${techLookupErr.message}`,
+      };
+    }
+
+    if (liveTechRow) {
+      const currentPoints = parsePointsValue(
+        (liveTechRow as DbRow).points,
+        0
+      );
+      const { error: techUpdateErr } = await supabase
         .from('technicians')
-        .update({ points: Math.max(0, tech.points + pointsRefund) })
-        .eq('id', tech.id);
+        .update({
+          points: Math.max(0, sumPointsValue(currentPoints, pointsRefund)),
+        })
+        .eq('id', target.technicianId);
+
+      if (techUpdateErr) {
+        return {
+          success: false,
+          error: `Supabase technician update error: ${techUpdateErr.message}`,
+        };
+      }
     }
   }
 

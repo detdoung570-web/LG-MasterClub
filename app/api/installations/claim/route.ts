@@ -15,6 +15,9 @@ import type {
   InstallationStatus,
 } from '@/types/club';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 type DbRow = Record<string, unknown>;
 
 function strVal(row: DbRow, ...keys: string[]): string {
@@ -532,6 +535,12 @@ export async function POST(req: NextRequest) {
       }
 
       if (psUpdateErr && !isMissingRelationError(psUpdateErr)) {
+        if (insertedRow && (insertedRow as DbRow).id) {
+          await client
+            .from('installations')
+            .delete()
+            .eq('id', String((insertedRow as DbRow).id));
+        }
         return NextResponse.json(
           {
             success: false,
@@ -560,10 +569,38 @@ export async function POST(req: NextRequest) {
       .eq('id', techId);
 
     if (techErr) {
+      if (insertedRow && (insertedRow as DbRow).id) {
+        await client
+          .from('installations')
+          .delete()
+          .eq('id', String((insertedRow as DbRow).id));
+      }
+      if (matchedPsRow) {
+        await client
+          .from('product_serials')
+          .update({
+            is_claimed: false,
+            claimed_by: null,
+            claimed_at: null,
+            status: 'available',
+          })
+          .eq('serial_number', normalizedSerial);
+      }
+      const techErrLower = techErr.message.toLowerCase();
+      if (techErrLower.includes('invalid input syntax for type integer')) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              '[DB Write -> technicians] Database schema still uses INTEGER for technician points. Run the decimal NUMERIC(10, 2) migration before saving fractional points (e.g. 0.5).',
+          },
+          { status: 500 }
+        );
+      }
       return NextResponse.json(
         {
           success: false,
-          error: `[DB Write -> technicians] បានកត់ត្រាលេខស៊េរី ប៉ុន្តែមិនអាចបូកពិន្ទុបានទេ: ${techErr.message}`,
+          error: `[DB Write -> technicians] មិនអាចបូកពិន្ទុបានទេ: ${techErr.message}`,
         },
         { status: 500 }
       );

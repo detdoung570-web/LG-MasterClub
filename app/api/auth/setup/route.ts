@@ -5,6 +5,9 @@ import {
   verifyCsrfOrigin,
 } from '@/lib/serverAuth';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export async function POST(req: NextRequest) {
   if (!verifyCsrfOrigin(req)) {
     return NextResponse.json(
