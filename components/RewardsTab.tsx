@@ -363,7 +363,7 @@ export default function RewardsTab({
           <div className="flex items-center justify-center gap-1.5 px-2 pt-1 text-[11px] text-zinc-500">
             <Phone className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
             <span>
-              បុគ្គលិក GGear នឹងទូរស័ព្ទទៅអ្នក ដើម្បីណាត់ពេលមកយករង្វាន់។
+              បុគ្គលិក GGEAR នឹងទូរស័ព្ទទៅអ្នក ដើម្បីណាត់ពេលមកយករង្វាន់។
             </span>
           </div>
         </section>
