@@ -712,7 +712,14 @@ export default function AdminDashboard({
 
   const handleEditPromotion = (promo: PromotionRecord) => {
     setPromoAlert(null);
-    setEditingPromoId(promo.id);
+    if (!promo.id || !promo.id.trim()) {
+      setPromoAlert({
+        type: 'error',
+        message: 'មិនអាចកែប្រែប្រូម៉ូសិននេះបានទេ ដោយសារមិនមានលេខសម្គាល់ (Missing promotion ID).',
+      });
+      return;
+    }
+    setEditingPromoId(promo.id.trim());
     setPromoBadgeKm(promo.badgeKm);
     setPromoMultiplierBadgeKm(
       promo.multiplierBadgeKm || `${promo.bonusPoints}ពិន្ទុបន្ថែម`

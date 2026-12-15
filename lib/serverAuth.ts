@@ -352,8 +352,38 @@ export async function resolveSessionFromRequest(
   const hmacCookie = cookieToken ? verifySessionToken(cookieToken) : null;
 
   if (hmacBearer || hmacCookie) {
+    const activeSession = hmacBearer || hmacCookie;
+    const forwardedSupaJwt =
+      req.headers.get('x-supabase-access-token')?.trim() ||
+      (bearerToken && bearerToken.split('.').length === 3 ? bearerToken : '');
+    let verifiedSupabaseAccessToken: string | undefined;
+
+    if (forwardedSupaJwt && forwardedSupaJwt.split('.').length === 3) {
+      const supabase = createServerSupabaseClient();
+      if (supabase) {
+        try {
+          const { data, error } = await supabase.auth.getUser(forwardedSupaJwt);
+          if (!error && data?.user) {
+            const mappedSupaSession = await resolveSupabaseAuthUserSession(
+              supabase,
+              data.user
+            );
+            if (
+              mappedSupaSession &&
+              mappedSupaSession.role === activeSession?.role
+            ) {
+              verifiedSupabaseAccessToken = forwardedSupaJwt;
+            }
+          }
+        } catch {
+          // Ignore invalid/expired forwarded Supabase JWT
+        }
+      }
+    }
+
     return {
-      session: hmacBearer || hmacCookie,
+      session: activeSession,
+      supabaseAccessToken: verifiedSupabaseAccessToken,
       hasValidHmacCookie: Boolean(hmacCookie),
       hasValidHmacBearer: Boolean(hmacBearer),
     };

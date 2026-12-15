@@ -140,13 +140,19 @@ async function upsertRacModelsBatch(
             .update(item)
             .eq('id', existing.id)
             .select('*')
-            .single();
+            .maybeSingle();
           if (updErr) {
             lastError = updErr.message;
             manualFailed = true;
             break;
           }
-          if (updData) updatedAndInserted.push(updData as DbRow);
+          if (!updData) {
+            lastError =
+              'rac_models row not found or update blocked by Supabase RLS policy.';
+            manualFailed = true;
+            break;
+          }
+          updatedAndInserted.push(updData as DbRow);
         } else {
           toInsert.push(item);
         }

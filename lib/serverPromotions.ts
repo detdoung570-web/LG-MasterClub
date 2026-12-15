@@ -98,6 +98,12 @@ export function mapPromotionRow(row: DbRow): PromotionRecord {
   };
 }
 
+function isUuidString(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    value.trim()
+  );
+}
+
 /**
  * Updates `bonus_points` and `is_double_promo` on `rac_models` for specific model codes.
  */
@@ -135,16 +141,25 @@ async function updateRacModelsBonusPoints(
 
   if (targetIds.length === 0) return { ok: true };
 
-  const { error: updErr } = await client
+  const { data: updatedRows, error: updErr } = await client
     .from('rac_models')
     .update({
       bonus_points: cleanBonus,
       is_double_promo: cleanBonus > 0,
     })
-    .in('id', targetIds);
+    .in('id', targetIds)
+    .select('id, code, bonus_points, is_double_promo');
 
   if (updErr) {
     return { ok: false, error: `Supabase rac_models bonus update error: ${updErr.message}` };
+  }
+
+  if (!updatedRows || updatedRows.length === 0) {
+    return {
+      ok: false,
+      error:
+        'Supabase rac_models bonus update error: No model rows were updated (records not found or blocked by Supabase RLS policy).',
+    };
   }
 
   return { ok: true };
@@ -247,14 +262,16 @@ export async function syncPromotionsAndBonusPointsOnServer(
     await client
       .from('promotions')
       .update({ status: 'expired' })
-      .in('id', idsToExpire);
+      .in('id', idsToExpire)
+      .select('id');
   }
 
   if (idsToActivate.length > 0) {
     await client
       .from('promotions')
       .update({ status: 'active' })
-      .in('id', idsToActivate);
+      .in('id', idsToActivate)
+      .select('id');
   }
 
   // Determine currently active bonus per model (latest active promo wins if overlapping)
@@ -277,7 +294,16 @@ export async function syncPromotionsAndBonusPointsOnServer(
   }
 
   for (const [bonus, codes] of codesByBonus.entries()) {
-    await updateRacModelsBonusPoints(client, codes, bonus);
+    const bonusRes = await updateRacModelsBonusPoints(client, codes, bonus);
+    if (!bonusRes.ok) {
+      return {
+        ok: false,
+        promotions: mapped,
+        expiredCount: idsToExpire.length,
+        activatedCount: idsToActivate.length,
+        error: bonusRes.error,
+      };
+    }
   }
 
   // Reset bonus_points = 0 on any expired/ended promotion models not in an active promo
@@ -285,7 +311,16 @@ export async function syncPromotionsAndBonusPointsOnServer(
     (code) => !activeBonusByCode.has(code)
   );
   if (codesToReset.length > 0) {
-    await updateRacModelsBonusPoints(client, codesToReset, 0);
+    const resetRes = await updateRacModelsBonusPoints(client, codesToReset, 0);
+    if (!resetRes.ok) {
+      return {
+        ok: false,
+        promotions: mapped,
+        expiredCount: idsToExpire.length,
+        activatedCount: idsToActivate.length,
+        error: resetRes.error,
+      };
+    }
   }
 
   return {
@@ -298,6 +333,7 @@ export async function syncPromotionsAndBonusPointsOnServer(
 
 export interface SavePromotionInput {
   id?: string | null;
+  isUpdate?: boolean;
   badgeKm: string;
   titleKm: string;
   subtitleKm: string;
@@ -320,6 +356,30 @@ export async function savePromotionOnServer(
   error?: string;
   status?: number;
 }> {
+  const isEditing =
+    Boolean(input.isUpdate) ||
+    (input.id !== undefined && input.id !== null);
+  const promotionId =
+    typeof input.id === 'string' ? input.id.trim() : '';
+
+  if (isEditing && !promotionId) {
+    return {
+      ok: false,
+      status: 400,
+      error:
+        'Promotion ID is required before updating (សូមផ្តល់លេខសម្គាល់ប្រូម៉ូសិនឱ្យបានត្រឹមត្រូវ).',
+    };
+  }
+
+  if (isEditing && !isUuidString(promotionId)) {
+    return {
+      ok: false,
+      status: 400,
+      error:
+        'Supabase update promotion error: Invalid Promotion ID format — record not found in database.',
+    };
+  }
+
   // 1. Validate start/end dates
   const tz = input.timezone?.trim() || 'Asia/Phnom_Penh';
   const startMs = parsePromotionTimestampMs(input.startDate, tz);
@@ -440,12 +500,23 @@ export async function savePromotionOnServer(
   let previousModelCodes: string[] = [];
   let savedRow: DbRow | null = null;
 
-  if (input.id) {
-    const { data: existingPromo } = await client
+  if (isEditing) {
+    const { data: existingPromo, error: existingErr } = await client
       .from('promotions')
-      .select('model_codes')
-      .eq('id', input.id)
+      .select('id, model_codes')
+      .eq('id', promotionId)
       .maybeSingle();
+
+    if (existingErr) {
+      if (isMissingRelationError(existingErr)) {
+        return { ok: false, status: 400, error: PROMOTIONS_MIGRATION_MISSING_ERROR };
+      }
+      return {
+        ok: false,
+        status: 500,
+        error: `Supabase promotion lookup error: ${existingErr.message}`,
+      };
+    }
 
     if (existingPromo) {
       previousModelCodes = strArrayVal(existingPromo as DbRow, 'model_codes').map(
@@ -456,9 +527,9 @@ export async function savePromotionOnServer(
     const { data, error } = await client
       .from('promotions')
       .update(dbPayload)
-      .eq('id', input.id)
+      .eq('id', promotionId)
       .select('*')
-      .single();
+      .maybeSingle();
 
     if (error) {
       if (isMissingRelationError(error)) {
@@ -470,13 +541,23 @@ export async function savePromotionOnServer(
         error: `Supabase update promotion error: ${error.message}`,
       };
     }
+
+    if (!data) {
+      return {
+        ok: false,
+        status: 404,
+        error:
+          'Supabase update promotion error: រកមិនឃើញប្រូម៉ូសិនសម្រាប់កែប្រែ ឬ Supabase RLS Policy បានបិទសិទ្ធិ Update/Select (Promotion record not found or Supabase RLS policy blocked the update).',
+      };
+    }
+
     savedRow = data as DbRow;
   } else {
     const { data, error } = await client
       .from('promotions')
       .insert(dbPayload)
       .select('*')
-      .single();
+      .maybeSingle();
 
     if (error) {
       if (isMissingRelationError(error)) {
@@ -488,11 +569,30 @@ export async function savePromotionOnServer(
         error: `Supabase insert promotion error: ${error.message}`,
       };
     }
+
+    if (!data) {
+      return {
+        ok: false,
+        status: 403,
+        error:
+          'Supabase insert promotion error: មិនអាចរក្សាទុក ឬ អានទិន្នន័យប្រូម៉ូសិនដែលបានបង្កើតទេ (Supabase RLS policy blocked insert or select on promotions).',
+      };
+    }
+
     savedRow = data as DbRow;
   }
 
   // Sync active/expired/scheduled promotions and rac_models.bonus_points
   const synced = await syncPromotionsAndBonusPointsOnServer(client);
+  if (!synced.ok) {
+    return {
+      ok: false,
+      status: 500,
+      error:
+        synced.error ??
+        'Promotion saved, but failed to sync rac_models bonus_points.',
+    };
+  }
 
   // If models were removed during Edit (or promo was saved as scheduled/expired),
   // ensure any previously-linked model not covered by an active promo resets to 0
@@ -511,7 +611,16 @@ export async function savePromotionOnServer(
   ).filter((c) => !activeSet.has(c));
 
   if (candidateResetCodes.length > 0) {
-    await updateRacModelsBonusPoints(client, candidateResetCodes, 0);
+    const resetRes = await updateRacModelsBonusPoints(client, candidateResetCodes, 0);
+    if (!resetRes.ok) {
+      return {
+        ok: false,
+        status: 500,
+        error:
+          resetRes.error ??
+          'Promotion updated, but failed to reset rac_models bonus_points.',
+      };
+    }
   }
 
   const mappedPromo = savedRow ? mapPromotionRow(savedRow) : undefined;
@@ -531,10 +640,15 @@ export async function endPromotionEarlyOnServer(
   error?: string;
   status?: number;
 }> {
+  const cleanId = promoId.trim();
+  if (!cleanId) {
+    return { ok: false, status: 400, error: 'Promotion ID is required.' };
+  }
+
   const { data: existing, error: fetchErr } = await client
     .from('promotions')
     .select('*')
-    .eq('id', promoId)
+    .eq('id', cleanId)
     .maybeSingle();
 
   if (fetchErr) {
@@ -552,19 +666,33 @@ export async function endPromotionEarlyOnServer(
     c.toUpperCase()
   );
 
-  const { error: updErr } = await client
+  const { data: endedRow, error: updErr } = await client
     .from('promotions')
     .update({
       status: 'ended',
       ended_at: new Date().toISOString(),
     })
-    .eq('id', promoId);
+    .eq('id', cleanId)
+    .select('id')
+    .maybeSingle();
 
   if (updErr) {
     return { ok: false, status: 500, error: updErr.message };
   }
 
+  if (!endedRow) {
+    return {
+      ok: false,
+      status: 403,
+      error:
+        'Supabase update promotion error: Promotion record not found or blocked by Supabase RLS policy.',
+    };
+  }
+
   const synced = await syncPromotionsAndBonusPointsOnServer(client);
+  if (!synced.ok) {
+    return { ok: false, status: 500, error: synced.error };
+  }
 
   // Explicitly ensure models from this ended promo reset to 0 unless in another active promo
   const stillActiveCodes = new Set<string>();
@@ -575,7 +703,10 @@ export async function endPromotionEarlyOnServer(
   }
   const toReset = targetCodes.filter((c) => !stillActiveCodes.has(c));
   if (toReset.length > 0) {
-    await updateRacModelsBonusPoints(client, toReset, 0);
+    const resetRes = await updateRacModelsBonusPoints(client, toReset, 0);
+    if (!resetRes.ok) {
+      return { ok: false, status: 500, error: resetRes.error };
+    }
   }
 
   return { ok: true, promotions: synced.promotions };
@@ -590,10 +721,15 @@ export async function deletePromotionOnServer(
   error?: string;
   status?: number;
 }> {
+  const cleanId = promoId.trim();
+  if (!cleanId) {
+    return { ok: false, status: 400, error: 'Promotion ID is required.' };
+  }
+
   const { data: existing, error: fetchErr } = await client
     .from('promotions')
     .select('id, model_codes')
-    .eq('id', promoId)
+    .eq('id', cleanId)
     .maybeSingle();
 
   if (fetchErr) {
@@ -603,20 +739,37 @@ export async function deletePromotionOnServer(
     return { ok: false, status: 500, error: fetchErr.message };
   }
 
-  const targetCodes = existing
-    ? strArrayVal(existing as DbRow, 'model_codes').map((c) => c.toUpperCase())
-    : [];
+  if (!existing) {
+    return { ok: false, status: 404, error: 'រកមិនឃើញប្រូម៉ូសិននេះទេ (Promotion not found).' };
+  }
 
-  const { error: delErr } = await client
+  const targetCodes = strArrayVal(existing as DbRow, 'model_codes').map((c) =>
+    c.toUpperCase()
+  );
+
+  const { data: deletedRows, error: delErr } = await client
     .from('promotions')
     .delete()
-    .eq('id', promoId);
+    .eq('id', cleanId)
+    .select('id');
 
   if (delErr) {
     return { ok: false, status: 500, error: delErr.message };
   }
 
+  if (!deletedRows || deletedRows.length === 0) {
+    return {
+      ok: false,
+      status: 403,
+      error:
+        'Supabase delete promotion error: Promotion record not found or blocked by Supabase RLS policy.',
+    };
+  }
+
   const synced = await syncPromotionsAndBonusPointsOnServer(client);
+  if (!synced.ok) {
+    return { ok: false, status: 500, error: synced.error };
+  }
 
   const stillActiveCodes = new Set<string>();
   for (const p of synced.promotions) {
@@ -626,7 +779,10 @@ export async function deletePromotionOnServer(
   }
   const toReset = targetCodes.filter((c) => !stillActiveCodes.has(c));
   if (toReset.length > 0) {
-    await updateRacModelsBonusPoints(client, toReset, 0);
+    const resetRes = await updateRacModelsBonusPoints(client, toReset, 0);
+    if (!resetRes.ok) {
+      return { ok: false, status: 500, error: resetRes.error };
+    }
   }
 
   return { ok: true, promotions: synced.promotions };

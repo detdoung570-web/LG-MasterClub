@@ -1759,7 +1759,7 @@ export async function saveRacModelToSupabase(
       .update(basePayload)
       .eq('id', model.id)
       .select()
-      .single();
+      .maybeSingle();
     if (error && error.message.toLowerCase().includes('display_name')) {
       const { display_name: _ignored, ...withoutDisplayName } = basePayload;
       void _ignored;
@@ -1768,21 +1768,28 @@ export async function saveRacModelToSupabase(
         .update(withoutDisplayName)
         .eq('id', model.id)
         .select()
-        .single();
+        .maybeSingle();
       data = retry.data;
       error = retry.error;
     }
     if (error) {
       return { success: false, error: `Supabase update error: ${error.message}` };
     }
-    return { success: true, data: data ? mapRacModelRow(data as DbRow) : undefined };
+    if (!data) {
+      return {
+        success: false,
+        error:
+          'Supabase update error: Record not found or blocked by Supabase RLS policy.',
+      };
+    }
+    return { success: true, data: mapRacModelRow(data as DbRow) };
   }
 
   let { data, error } = await supabase
     .from('rac_models')
     .upsert(basePayload, { onConflict: 'code' })
     .select()
-    .single();
+    .maybeSingle();
   if (error && error.message.toLowerCase().includes('display_name')) {
     const { display_name: _ignored, ...withoutDisplayName } = basePayload;
     void _ignored;
@@ -1790,7 +1797,7 @@ export async function saveRacModelToSupabase(
       .from('rac_models')
       .upsert(withoutDisplayName, { onConflict: 'code' })
       .select()
-      .single();
+      .maybeSingle();
     data = retry.data;
     error = retry.error;
   }
@@ -1799,14 +1806,21 @@ export async function saveRacModelToSupabase(
       .from('rac_models')
       .insert(basePayload)
       .select()
-      .single();
+      .maybeSingle();
     data = fallbackInsert.data;
     error = fallbackInsert.error;
   }
   if (error) {
     return { success: false, error: `Supabase upsert error: ${error.message}` };
   }
-  return { success: true, data: data ? mapRacModelRow(data as DbRow) : undefined };
+  if (!data) {
+    return {
+      success: false,
+      error:
+        'Supabase upsert error: No row returned (blocked by Supabase RLS policy).',
+    };
+  }
+  return { success: true, data: mapRacModelRow(data as DbRow) };
 }
 
 export async function deleteRacModelFromSupabase(
@@ -1834,14 +1848,16 @@ export async function resolveAdminRequestHeaders(
   }
   if (authToken) {
     headers.Authorization = `Bearer ${authToken}`;
-    return headers;
   }
   if (supabase) {
     try {
       const { data } = await supabase.auth.getSession();
       const accessToken = data.session?.access_token;
       if (accessToken) {
-        headers.Authorization = `Bearer ${accessToken}`;
+        if (!headers.Authorization) {
+          headers.Authorization = `Bearer ${accessToken}`;
+        }
+        headers['X-Supabase-Access-Token'] = accessToken;
       }
     } catch {
       // Ignore Supabase session lookup errors

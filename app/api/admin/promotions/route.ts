@@ -222,12 +222,31 @@ export async function POST(req: NextRequest) {
     }
 
     const payload = body as Record<string, unknown>;
+    const hasIdField =
+      Object.prototype.hasOwnProperty.call(payload, 'id') &&
+      payload.id !== null &&
+      payload.id !== undefined;
+    const rawId = typeof payload.id === 'string' ? payload.id.trim() : '';
+    const isUpdate = hasIdField || payload.isUpdate === true;
+
+    if (isUpdate && !rawId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Promotion ID is required before updating (សូមផ្តល់លេខសម្គាល់ប្រូម៉ូសិនឱ្យបានត្រឹមត្រូវ).',
+        },
+        { status: 400 }
+      );
+    }
+
     const modelCodes = Array.isArray(payload.modelCodes)
       ? payload.modelCodes.map((c) => String(c ?? '').trim().toUpperCase()).filter(Boolean)
       : [];
 
     const result = await savePromotionOnServer(client, {
-      id: typeof payload.id === 'string' && payload.id.trim() ? payload.id.trim() : null,
+      id: rawId || null,
+      isUpdate,
       badgeKm: typeof payload.badgeKm === 'string' ? payload.badgeKm : '',
       titleKm: typeof payload.titleKm === 'string' ? payload.titleKm : '',
       subtitleKm: typeof payload.subtitleKm === 'string' ? payload.subtitleKm : '',
@@ -248,8 +267,15 @@ export async function POST(req: NextRequest) {
     });
 
     if (!result.ok) {
+      const hasServiceRole = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim());
+      const missingElevatedClient = !hasServiceRole && !auth.supabaseAccessToken;
+      const errMsg =
+        missingElevatedClient &&
+        result.error?.includes('RLS')
+          ? `${result.error} (Note: SUPABASE_SERVICE_ROLE_KEY is not configured and no Supabase Admin JWT was provided.)`
+          : result.error ?? 'Failed to save promotion.';
       return NextResponse.json(
-        { success: false, error: result.error ?? 'Failed to save promotion.' },
+        { success: false, error: errMsg },
         { status: result.status ?? 400 }
       );
     }
@@ -279,6 +305,8 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const PUT = POST;
 
 export async function PATCH(req: NextRequest) {
   try {
