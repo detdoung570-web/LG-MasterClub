@@ -21,6 +21,7 @@ import HeaderProfile from '@/components/HeaderProfile';
 import HomeTab from '@/components/HomeTab';
 import LoginForm, { type LoginSubmitOutcome } from '@/components/LoginForm';
 import RewardsTab from '@/components/RewardsTab';
+import ScanHistoryView from '@/components/ScanHistoryView';
 import ScanTab from '@/components/ScanTab';
 import TechHubTab from '@/components/TechHubTab';
 import ToastStack from '@/components/ToastStack';
@@ -28,6 +29,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { getTelegramUserId, useTelegram } from '@/hooks/useTelegram';
 import { getTierLabelKm } from '@/lib/clubData';
 import { formatPointsValue, sumPointsValue } from '@/lib/pointsUtils';
+import { parsePromotionTimestampMs } from '@/lib/promoUtils';
 import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import {
   claimInitialRolePassword,
@@ -103,6 +105,7 @@ export default function ClubApp() {
 
   const [isAdminPreviewingTech, setIsAdminPreviewingTech] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>('home');
+  const [showAllScanHistory, setShowAllScanHistory] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const checkedChecklistRef = useRef<Record<string, string[]>>({});
@@ -235,6 +238,19 @@ export default function ClubApp() {
     };
   }, [refreshLiveData]);
 
+  // Refresh live club data when returning to foreground so expired/ended promotions disappear immediately
+  useEffect(() => {
+    const handleVisibilityRefresh = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshLiveData();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityRefresh);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityRefresh);
+    };
+  }, [refreshLiveData]);
+
   // Schedule an automatic promotion expiration/activation sync when a promotion boundary approaches
   useEffect(() => {
     const promos = clubState.promotions;
@@ -245,8 +261,10 @@ export default function ClubApp() {
 
     for (const promo of promos) {
       if (promo.status === 'ended' || promo.status === 'expired') continue;
-      const startMs = Date.parse(promo.startDate);
-      const endMs = Date.parse(promo.endDate);
+      if (promo.endedAt || promo.isActive === false) continue;
+
+      const startMs = parsePromotionTimestampMs(promo.startDate, promo.timezone);
+      const endMs = parsePromotionTimestampMs(promo.endDate, promo.timezone);
 
       if (promo.status === 'scheduled' && Number.isFinite(startMs)) {
         const delta = startMs - nowMs;
@@ -490,6 +508,7 @@ export default function ClubApp() {
       checkedChecklistByTech: {},
     }));
     setIsAdminPreviewingTech(false);
+    setShowAllScanHistory(false);
     setActiveTab('home');
     await logout();
   };
@@ -497,10 +516,16 @@ export default function ClubApp() {
   // --- Technician App Handlers (Live Supabase Fetch on Every Tab Switch) ---
   const handleTabChange = (nextTab: TabId) => {
     if (nextTab === activeTab) {
+      if (nextTab === 'home' && showAllScanHistory) {
+        hapticSelection();
+        setShowAllScanHistory(false);
+        scrollMainViewToTop(mainContainerRef.current);
+      }
       void refreshLiveData();
       return;
     }
     hapticSelection();
+    setShowAllScanHistory(false);
     setActiveTab(nextTab);
     void refreshLiveData();
     if (typeof window !== 'undefined') {
@@ -963,6 +988,7 @@ export default function ClubApp() {
           onSwitchToTechnicianView={() => {
             hapticImpact('light');
             setIsAdminPreviewingTech(true);
+            setShowAllScanHistory(false);
             setActiveTab('home');
             void refreshLiveData();
           }}
@@ -1015,20 +1041,49 @@ export default function ClubApp() {
         <main className="flex-1 px-4 pt-4 pb-24">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
-              key={activeTab}
+              key={
+                activeTab === 'home' && showAllScanHistory
+                  ? 'home-history'
+                  : activeTab
+              }
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
             >
-              {activeTab === 'home' && (
-                <HomeTab
-                  profile={activeTechnician}
-                  installations={technicianInstallations}
-                  onNavigateToScan={() => handleTabChange('scan')}
-                  onNavigateToRewards={() => handleTabChange('rewards')}
-                />
-              )}
+              {activeTab === 'home' &&
+                (showAllScanHistory ? (
+                  <ScanHistoryView
+                    installations={technicianInstallations}
+                    isLoading={
+                      !hasCompletedInitialSync ||
+                      (isSyncing && technicianInstallations.length === 0)
+                    }
+                    error={syncErrors[0] ?? null}
+                    onRetry={() => void refreshLiveData()}
+                    onBack={() => {
+                      hapticSelection();
+                      setShowAllScanHistory(false);
+                      scrollMainViewToTop(mainContainerRef.current);
+                    }}
+                    onNavigateToScan={() => handleTabChange('scan')}
+                  />
+                ) : (
+                  <HomeTab
+                    profile={activeTechnician}
+                    installations={technicianInstallations}
+                    rewards={clubState.rewards}
+                    promotions={clubState.promotions}
+                    racModels={clubState.racModels}
+                    onNavigateToScan={() => handleTabChange('scan')}
+                    onNavigateToRewards={() => handleTabChange('rewards')}
+                    onViewAllHistory={() => {
+                      hapticSelection();
+                      setShowAllScanHistory(true);
+                      scrollMainViewToTop(mainContainerRef.current);
+                    }}
+                  />
+                ))}
 
               {activeTab === 'scan' && (
                 <ScanTab

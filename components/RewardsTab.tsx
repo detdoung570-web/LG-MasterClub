@@ -1,18 +1,20 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import Image from 'next/image';
 import {
   CheckCircle2,
   Clock,
   Gift,
-  Star,
   Ticket,
   X,
   XCircle,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { formatPointsValue } from '@/lib/pointsUtils';
+import {
+  formatPointsValue,
+  formatPositiveOptionPrice,
+} from '@/lib/pointsUtils';
 import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import type { RedemptionRecord, RewardItem } from '@/types/club';
 
@@ -31,6 +33,8 @@ interface RewardsTabProps {
   onHapticImpact: (style?: 'light' | 'medium' | 'heavy') => void;
 }
 
+type RewardsFilterTab = 'all' | 'redeemable' | 'history';
+
 const SHIRT_SIZES = ['M', 'L', 'XL', 'XXL'];
 
 export default function RewardsTab({
@@ -40,12 +44,35 @@ export default function RewardsTab({
   onRedeemReward,
   onHapticImpact,
 }: RewardsTabProps) {
+  const [activeFilterTab, setActiveFilterTab] =
+    useState<RewardsFilterTab>('all');
   const [selectedReward, setSelectedReward] = useState<RewardItem | null>(null);
   const [shirtSize, setShirtSize] = useState<string>('L');
   const [accountInput, setAccountInput] = useState<string>('');
   const [isRedeeming, setIsRedeeming] = useState<boolean>(false);
   const [modalError, setModalError] = useState<string | null>(null);
-  const [failedImageIds, setFailedImageIds] = useState<Record<string, boolean>>({});
+  const [failedImageIds, setFailedImageIds] = useState<Record<string, boolean>>(
+    {}
+  );
+
+  const redeemableRewards = useMemo(
+    () =>
+      rewards.filter(
+        (reward) => reward.stock > 0 && currentPoints >= reward.pointsCost
+      ),
+    [rewards, currentPoints]
+  );
+
+  const visibleRewards = useMemo(
+    () => (activeFilterTab === 'redeemable' ? redeemableRewards : rewards),
+    [activeFilterTab, redeemableRewards, rewards]
+  );
+
+  const handleSelectFilterTab = (nextTab: RewardsFilterTab) => {
+    if (nextTab === activeFilterTab) return;
+    onHapticImpact('light');
+    setActiveFilterTab(nextTab);
+  };
 
   const openConfirmModal = (reward: RewardItem) => {
     onHapticImpact('light');
@@ -88,158 +115,239 @@ export default function RewardsTab({
     setSelectedReward(null);
   };
 
+  const filterTabs: { id: RewardsFilterTab; label: string }[] = [
+    { id: 'all', label: 'ទាំងអស់' },
+    { id: 'redeemable', label: `អាចប្តូរបាន (${redeemableRewards.length})` },
+    { id: 'history', label: 'ប្រវត្តិប្តូរ' },
+  ];
+
   return (
-    <div className="space-y-5">
-      {/* Header Row with Current User Points */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-[16px] font-bold text-zinc-900 leading-snug">
-            រង្វាន់
-          </h2>
-        </div>
+    <div className="space-y-4">
+      {/* Three Filter Pill Tabs */}
+      <div
+        role="tablist"
+        aria-label="Rewards filter tabs"
+        className="flex items-center justify-center gap-2 overflow-x-auto py-0.5"
+      >
+        {filterTabs.map((tab) => {
+          const isActive = activeFilterTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => handleSelectFilterTab(tab.id)}
+              onDoubleClick={() => scrollMainViewToTop()}
+              className={`touch-manipulation min-h-[38px] px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#A51438] ${
+                isActive
+                  ? 'bg-[#A51438] text-white shadow-xs'
+                  : 'bg-[#7E7E7E] hover:bg-[#6E6E6E] text-white'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Dynamic Reward Cards List */}
-      <section aria-label="Available rewards" className="space-y-3">
-        {rewards.length === 0 ? (
-          <div className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-6 text-center text-xs text-zinc-500">
-            មិនទាន់មានរង្វាន់នៅក្នុងបញ្ជីនៅឡើយទេ
-          </div>
-        ) : (
-          rewards.map((reward) => {
-            const inStock = reward.stock > 0;
-            const canAfford = currentPoints >= reward.pointsCost && inStock;
-
-            return (
-              <article
-                key={reward.id}
-                className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-3.5 flex gap-3.5 items-stretch"
-              >
-                {/* Product Thumbnail or Styled Fallback */}
-                <div className="relative w-24 h-24 rounded-xl overflow-hidden bg-[#FDF2F4] border border-[#F3C6D0] shrink-0 flex items-center justify-center">
-                  {reward.image && !failedImageIds[reward.id] ? (
-                    <Image
-                      src={reward.image}
-                      alt={reward.titleEn || reward.titleKm}
-                      fill
-                      sizes="96px"
-                      unoptimized
-                      referrerPolicy="no-referrer"
-                      onError={() =>
-                        setFailedImageIds((prev) => ({ ...prev, [reward.id]: true }))
-                      }
-                      className="object-cover"
-                    />
-                  ) : (
-                    <div className="flex flex-col items-center justify-center text-[#9E0B32]">
-                      <Gift className="w-7 h-7" strokeWidth={1.8} />
-                    </div>
-                  )}
-                </div>
-
-                {/* Details & Action */}
-                <div className="flex-1 min-w-0 flex flex-col justify-between">
-                  <div>
-                    <h3 className="text-[13.5px] font-bold text-zinc-900 leading-snug">
-                      {reward.titleKm}
-                    </h3>
-                    {/* រង្វាន់ផ្ដល់ជូន 
-                    <p className="mt-1 text-[11.5px] text-slate-600 leading-relaxed line-clamp-2">
-                      {reward.descriptionKm}
-                    </p> */}
-                  </div>
-
-                  <div className="mt-3 flex items-center justify-between gap-2">
-                    <div>
-                      <div className="inline-flex items-center gap-1">
-                        <Star className="w-3.5 h-3.5 text-[#9E0B32] fill-[#9E0B32]" />
-                        <span className="text-sm font-bold text-[#9E0B32] font-mono tabular-nums">
-                          {formatPointsValue(reward.pointsCost)} Pts
-                        </span>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={!canAfford}
-                      onClick={() => openConfirmModal(reward)}
-                      onDoubleClick={() => scrollMainViewToTop()}
-                      className={`touch-manipulation min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E0B32] ${
-                        canAfford
-                          ? 'bg-[#9E0B32] hover:bg-[#7F0827] text-white shadow-sm shadow-[#9E0B32]/20'
-                          : 'bg-zinc-100 border border-zinc-200 text-zinc-400 cursor-not-allowed'
-                      }`}
-                    >
-                      {!inStock
-                        ? 'អស់ស្តុក'
-                        : canAfford
-                          ? 'ដោះដូរ (Redeem)'
-                          : 'ពិន្ទុមិនគ្រប់'}
-                    </button>
-                  </div>
-                </div>
-              </article>
-            );
-          })
-        )}
-      </section>
-
-      {/* Technician Redemption Requests History */}
-      {redemptions.length > 0 && (
-        <section aria-label="Recent redemptions" className="space-y-2.5 pt-1">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-zinc-900">
-              ប្រវត្តិដោះដូរថ្មីៗ
-            </h3>
-            <span className="text-xs text-zinc-500 tabular-nums">
-              {redemptions.length} ប្រតិបត្តិការ
-            </span>
-          </div>
-
-          <div className="space-y-2">
-            {redemptions.slice(0, 6).map((item) => (
-              <div
-                key={item.id}
-                className="rounded-xl bg-white border border-zinc-200 shadow-sm px-3.5 py-3 flex items-center justify-between gap-3"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center shrink-0">
-                    <Ticket className="w-4 h-4 text-[#9E0B32]" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-zinc-900 truncate">
-                      {item.rewardTitle}
-                    </p>
-                    <p className="text-[11px] text-zinc-500 font-mono truncate mt-0.5">
-                      {item.referenceCode} • {item.redeemedAt}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="text-right shrink-0">
-                  <span className="text-xs font-mono font-bold text-zinc-800 tabular-nums block">
-                    -{formatPointsValue(item.pointsCost)} Pts
-                  </span>
-                  {item.status === 'approved' ? (
-                    <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-700 mt-0.5">
-                      <CheckCircle2 className="w-3 h-3" />
-                      <span>Approved / Paid</span>
-                    </span>
-                  ) : item.status === 'rejected' ? (
-                    <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-rose-700 mt-0.5">
-                      <XCircle className="w-3 h-3" />
-                      <span>Rejected</span>
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-amber-700 mt-0.5">
-                      <Clock className="w-3 h-3" />
-                      <span>Pending</span>
-                    </span>
-                  )}
-                </div>
+      {/* Rewards Grid or Redemption History */}
+      {activeFilterTab === 'history' ? (
+        <section aria-label="Redemption history" className="space-y-2.5">
+          {redemptions.length === 0 ? (
+            <div className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-6 text-center space-y-3">
+              <div className="w-11 h-11 rounded-2xl bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center mx-auto">
+                <Ticket className="w-5 h-5 text-[#A51438]" />
               </div>
-            ))}
-          </div>
+              <div>
+                <p className="text-sm font-bold text-zinc-900">
+                  មិនទាន់មានប្រវត្តិប្តូររង្វាន់នៅឡើយទេ
+                </p>
+                <p className="text-xs text-zinc-500 mt-1">
+                  រាល់រង្វាន់ដែលអ្នកបានប្តូរនឹងបង្ហាញនៅទីនេះ។
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleSelectFilterTab('all')}
+                className="touch-manipulation min-h-[40px] px-4 py-2 rounded-xl bg-[#A51438] hover:bg-[#8A0F2E] text-white text-xs font-bold transition-colors"
+              >
+                មើលរង្វាន់ទាំងអស់
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {redemptions.map((item) => (
+                <div
+                  key={item.id}
+                  className="rounded-2xl bg-white border border-zinc-200 shadow-sm px-3.5 py-3 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center shrink-0">
+                      <Ticket className="w-4 h-4 text-[#A51438]" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-zinc-900 truncate">
+                        {item.rewardTitle}
+                      </p>
+                      <p className="text-[11px] text-zinc-500 font-mono truncate mt-0.5">
+                        {item.referenceCode} • {item.redeemedAt}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="text-right shrink-0">
+                    <span className="text-xs font-mono font-bold text-zinc-900 tabular-nums block">
+                      -{formatPointsValue(item.pointsCost)} ពិន្ទុ
+                    </span>
+                    {item.status === 'approved' ? (
+                      <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-700 mt-0.5">
+                        <CheckCircle2 className="w-3 h-3" />
+                        <span>បានអនុម័ត</span>
+                      </span>
+                    ) : item.status === 'rejected' ? (
+                      <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-rose-700 mt-0.5">
+                        <XCircle className="w-3 h-3" />
+                        <span>បដិសេធ</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-amber-700 mt-0.5">
+                        <Clock className="w-3 h-3" />
+                        <span>កំពុងពិនិត្យ</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : (
+        <section aria-label="Available rewards">
+          {visibleRewards.length === 0 ? (
+            <div className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-6 text-center space-y-3">
+              <div className="w-11 h-11 rounded-2xl bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center mx-auto">
+                <Gift className="w-5 h-5 text-[#A51438]" />
+              </div>
+              <p className="text-xs font-medium text-zinc-600">
+                {activeFilterTab === 'redeemable'
+                  ? 'មិនទាន់មានរង្វាន់ដែលពិន្ទុរបស់អ្នកអាចប្តូរបាននៅឡើយទេ'
+                  : 'មិនទាន់មានរង្វាន់នៅក្នុងបញ្ជីនៅឡើយទេ'}
+              </p>
+              {activeFilterTab === 'redeemable' && rewards.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectFilterTab('all')}
+                  className="touch-manipulation min-h-[40px] px-4 py-2 rounded-xl bg-[#A51438] hover:bg-[#8A0F2E] text-white text-xs font-bold transition-colors"
+                >
+                  បង្ហាញរង្វាន់ទាំងអស់
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              {visibleRewards.map((reward) => {
+                const inStock = reward.stock > 0;
+                const canAfford = inStock && currentPoints >= reward.pointsCost;
+                const missingPoints = Math.max(
+                  0,
+                  Number((reward.pointsCost - currentPoints).toFixed(4))
+                );
+                const formattedOptionPrice = formatPositiveOptionPrice(
+                  reward.optionPrice
+                );
+
+                return (
+                  <article
+                    key={reward.id}
+                    className="rounded-2xl bg-white border border-zinc-200/90 shadow-sm p-2.5 flex flex-col justify-between"
+                  >
+                    {/* Top Image Box */}
+                    <div>
+                      <div className="relative w-full aspect-[4/3] rounded-xl bg-[#F3F4F6] overflow-hidden flex items-center justify-center">
+                        {reward.image && !failedImageIds[reward.id] ? (
+                          <Image
+                            src={reward.image}
+                            alt={reward.titleEn || reward.titleKm}
+                            fill
+                            sizes="(max-width: 640px) 44vw, 180px"
+                            unoptimized
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setFailedImageIds((prev) => ({
+                                ...prev,
+                                [reward.id]: true,
+                              }))
+                            }
+                            className="object-contain p-2"
+                          />
+                        ) : (
+                          <Gift
+                            className="w-8 h-8 text-[#A51438]"
+                            strokeWidth={1.7}
+                          />
+                        )}
+                      </div>
+
+                      {/* Model / Reward Code Label */}
+                      <h3 className="mt-2.5 text-[12.5px] font-bold text-zinc-900 leading-snug line-clamp-2 break-words">
+                        {reward.titleKm}
+                      </h3>
+                    </div>
+
+                    {/* Points + Optional Price + Action Button */}
+                    <div className="mt-auto pt-2 space-y-2.5">
+                      <div className="flex items-baseline justify-between gap-1.5 min-h-[24px]">
+                        <div className="flex items-baseline gap-1 min-w-0">
+                          <span className="text-[16px] font-extrabold text-zinc-950 font-mono tabular-nums leading-none">
+                            {formatPointsValue(reward.pointsCost)}
+                          </span>
+                          <span className="text-[11.5px] font-medium text-zinc-600 leading-none">
+                            ពិន្ទុ
+                          </span>
+                        </div>
+
+                        {formattedOptionPrice && (
+                          <span className="text-[11.5px] font-medium text-zinc-500 font-mono tabular-nums whitespace-nowrap shrink-0">
+                            ≈ ${formattedOptionPrice}
+                          </span>
+                        )}
+                      </div>
+
+                      {canAfford ? (
+                        <button
+                          type="button"
+                          onClick={() => openConfirmModal(reward)}
+                          onDoubleClick={() => scrollMainViewToTop()}
+                          className="touch-manipulation w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#A51438] hover:bg-[#8A0F2E] text-white text-xs font-bold shadow-xs active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-[#A51438]"
+                        >
+                          ប្តូរយក
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled
+                          className="w-full min-h-[40px] px-2.5 py-2 rounded-xl bg-[#F3F4F6] text-zinc-500 text-xs font-medium cursor-not-allowed flex items-center justify-center gap-1 whitespace-nowrap"
+                        >
+                          {!inStock ? (
+                            <span>អស់ស្តុក</span>
+                          ) : (
+                            <>
+                              <span>ខ្វះ</span>
+                              <span className="font-bold text-zinc-800 font-mono tabular-nums">
+                                {formatPointsValue(missingPoints)}
+                              </span>
+                              <span>ពិន្ទុ</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </section>
       )}
 
@@ -267,7 +375,7 @@ export default function RewardsTab({
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <div className="w-9 h-9 rounded-xl bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center">
-                    <Gift className="w-4 h-4 text-[#9E0B32]" />
+                    <Gift className="w-4 h-4 text-[#A51438]" />
                   </div>
                   <div>
                     <h3
@@ -293,7 +401,7 @@ export default function RewardsTab({
               </div>
 
               <div className="flex items-center gap-3 rounded-2xl bg-zinc-50 border border-zinc-200 p-3">
-                <div className="relative w-14 h-14 rounded-xl overflow-hidden shrink-0 border border-zinc-200 flex items-center justify-center bg-white">
+                <div className="relative w-14 h-14 rounded-xl overflow-hidden shrink-0 border border-zinc-200 flex items-center justify-center bg-[#F3F4F6]">
                   {selectedReward.image && !failedImageIds[selectedReward.id] ? (
                     <Image
                       src={selectedReward.image}
@@ -308,19 +416,31 @@ export default function RewardsTab({
                           [selectedReward.id]: true,
                         }))
                       }
-                      className="object-cover"
+                      className="object-contain p-1"
                     />
                   ) : (
-                    <Gift className="w-6 h-6 text-[#9E0B32]" />
+                    <Gift className="w-6 h-6 text-[#A51438]" />
                   )}
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-zinc-900 leading-snug">
                     {selectedReward.titleKm}
                   </p>
-                  <p className="text-xs font-mono font-bold text-[#9E0B32] mt-1 tabular-nums">
-                    {formatPointsValue(selectedReward.pointsCost)} Pts
-                  </p>
+                  <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 mt-1">
+                    <p className="text-xs font-mono font-bold text-[#A51438] tabular-nums">
+                      {formatPointsValue(selectedReward.pointsCost)} ពិន្ទុ
+                    </p>
+                    {(() => {
+                      const modalOptionPrice = formatPositiveOptionPrice(
+                        selectedReward.optionPrice
+                      );
+                      return modalOptionPrice ? (
+                        <span className="text-[11px] font-mono font-semibold text-zinc-500 tabular-nums">
+                          ≈ ${modalOptionPrice}
+                        </span>
+                      ) : null;
+                    })()}
+                  </div>
                 </div>
               </div>
 
@@ -338,7 +458,7 @@ export default function RewardsTab({
                         onDoubleClick={() => scrollMainViewToTop()}
                         className={`touch-manipulation min-h-[40px] rounded-xl text-xs font-bold border transition-all ${
                           shirtSize === size
-                            ? 'bg-[#9E0B32] border-[#9E0B32] text-white shadow-xs'
+                            ? 'bg-[#A51438] border-[#A51438] text-white shadow-xs'
                             : 'bg-zinc-50 border-zinc-300 text-zinc-700 hover:border-zinc-400'
                         }`}
                       >
@@ -363,7 +483,7 @@ export default function RewardsTab({
                     value={accountInput}
                     onChange={(e) => setAccountInput(e.target.value)}
                     placeholder={selectedReward.detailPlaceholder}
-                    className="w-full min-h-[44px] rounded-xl bg-zinc-50 border border-zinc-300 text-zinc-900 placeholder:text-zinc-400 focus:bg-white focus:border-[#9E0B32] focus:outline-none focus:ring-1 focus:ring-[#9E0B32] px-3 text-xs transition-colors"
+                    className="w-full min-h-[44px] rounded-xl bg-zinc-50 border border-zinc-300 text-zinc-900 placeholder:text-zinc-400 focus:bg-white focus:border-[#A51438] focus:outline-none focus:ring-1 focus:ring-[#A51438] px-3 text-xs transition-colors"
                   />
                 </div>
               )}
@@ -372,19 +492,22 @@ export default function RewardsTab({
                 <div className="flex justify-between text-zinc-600">
                   <span>ពិន្ទុបច្ចុប្បន្ន</span>
                   <span className="font-mono tabular-nums text-zinc-900 font-medium">
-                    {formatPointsValue(currentPoints)} Pts
+                    {formatPointsValue(currentPoints)} ពិន្ទុ
                   </span>
                 </div>
                 <div className="flex justify-between text-zinc-600">
                   <span>ត្រូវកាត់ពិន្ទុ</span>
-                  <span className="font-mono tabular-nums text-[#9E0B32] font-bold">
-                    -{formatPointsValue(selectedReward.pointsCost)} Pts
+                  <span className="font-mono tabular-nums text-[#A51438] font-bold">
+                    -{formatPointsValue(selectedReward.pointsCost)} ពិន្ទុ
                   </span>
                 </div>
                 <div className="border-t border-zinc-200 pt-1.5 flex justify-between font-semibold">
                   <span className="text-zinc-900">ពិន្ទុនៅសល់</span>
                   <span className="font-mono tabular-nums text-emerald-700 font-bold">
-                    {formatPointsValue(currentPoints - selectedReward.pointsCost)} Pts
+                    {formatPointsValue(
+                      currentPoints - selectedReward.pointsCost
+                    )}{' '}
+                    ពិន្ទុ
                   </span>
                 </div>
               </div>
@@ -408,10 +531,10 @@ export default function RewardsTab({
                   disabled={isRedeeming}
                   onClick={handleConfirmRedeem}
                   onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation min-h-[44px] px-3 py-2.5 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold shadow-sm transition-all inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
+                  className="touch-manipulation min-h-[44px] px-3 py-2.5 rounded-xl bg-[#A51438] hover:bg-[#8A0F2E] text-white text-xs font-bold shadow-sm transition-all inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
                 >
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>{isRedeeming ? 'កំពុងដំណើរការ...' : 'បញ្ជាក់ដោះដូរ'}</span>
+                  <span>{isRedeeming ? 'កំពុងដំណើរការ...' : 'បញ្ជាក់ប្តូរ'}</span>
                 </button>
               </div>
             </motion.div>

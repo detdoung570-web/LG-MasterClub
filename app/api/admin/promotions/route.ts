@@ -14,6 +14,9 @@ import {
 } from '@/lib/serverPromotions';
 import type { AuthSession, RacModel } from '@/types/club';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 type DbRow = Record<string, unknown>;
 
 function strVal(row: DbRow, ...keys: string[]): string {
@@ -156,7 +159,7 @@ export async function GET(req: NextRequest) {
         activatedCount: synced.activatedCount,
         racModels,
       },
-      { status: 200, headers: { 'Cache-Control': 'no-store' } }
+      { status: 200, headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
     );
   } catch (err) {
     console.error('[/api/admin/promotions][GET] Error:', err);
@@ -260,7 +263,7 @@ export async function POST(req: NextRequest) {
         promotions: result.promotions ?? [],
         racModels,
       },
-      { status: 200, headers: { 'Cache-Control': 'no-store' } }
+      { status: 200, headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
     );
   } catch (err) {
     console.error('[/api/admin/promotions][POST] Error:', err);
@@ -348,7 +351,7 @@ export async function PATCH(req: NextRequest) {
         promotions: result.promotions ?? [],
         racModels,
       },
-      { status: 200, headers: { 'Cache-Control': 'no-store' } }
+      { status: 200, headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
     );
   } catch (err) {
     console.error('[/api/admin/promotions][PATCH] Error:', err);
@@ -420,7 +423,7 @@ export async function DELETE(req: NextRequest) {
         promotions: result.promotions ?? [],
         racModels,
       },
-      { status: 200, headers: { 'Cache-Control': 'no-store' } }
+      { status: 200, headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
     );
   } catch (err) {
     console.error('[/api/admin/promotions][DELETE] Error:', err);

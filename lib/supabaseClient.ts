@@ -29,7 +29,11 @@ import type {
   TechnicianTier,
   TrainingVideo,
 } from '@/types/club';
-import { parsePointsValue, sumPointsValue } from '@/lib/pointsUtils';
+import {
+  parsePointsValue,
+  parsePositiveOptionPrice,
+  sumPointsValue,
+} from '@/lib/pointsUtils';
 import {
   buildPromotionSummaryKm,
   computeEffectivePromotionStatus,
@@ -175,13 +179,22 @@ function mapPromoBannerRow(row: DbRow): PromoBannerConfig {
 
 function mapPromotionRowClient(row: DbRow): PromotionRecord {
   const rawStatus = strVal(row, 'status').toLowerCase();
+  const isActive =
+    typeof row.is_active === 'boolean'
+      ? row.is_active
+      : typeof row.isActive === 'boolean'
+        ? row.isActive
+        : undefined;
+
   const status: PromotionStatus =
     rawStatus === 'scheduled' ||
     rawStatus === 'active' ||
     rawStatus === 'expired' ||
     rawStatus === 'ended'
       ? rawStatus
-      : 'active';
+      : isActive === false
+        ? 'ended'
+        : 'active';
 
   const bonusPoints = parsePointsValue(row.bonus_points ?? row.bonusPoints, 0);
   const modelCodes = Array.isArray(row.model_codes)
@@ -201,10 +214,11 @@ function mapPromotionRowClient(row: DbRow): PromotionRecord {
     bonusPoints,
     modelCodes,
     modelIds,
-    startDate: strVal(row, 'start_date', 'startDate'),
-    endDate: strVal(row, 'end_date', 'endDate'),
+    startDate: strVal(row, 'start_date', 'start_at', 'startDate'),
+    endDate: strVal(row, 'end_date', 'end_at', 'endDate'),
     timezone: strVal(row, 'timezone') || 'Asia/Phnom_Penh',
     status,
+    isActive,
     summaryKm:
       strVal(row, 'summary_km', 'summaryKm') ||
       buildPromotionSummaryKm(modelCodes, bonusPoints, multiplierBadgeKm),
@@ -344,6 +358,10 @@ function mapRewardRow(row: DbRow): RewardItem {
 
   const customImageUrl = strVal(row, 'image_url', 'image');
 
+  const rawOptionPrice =
+    row.option_price ?? row.price_usd ?? row.price ?? row.equivalent_usd;
+  const optionPrice = parsePositiveOptionPrice(rawOptionPrice);
+
   const titleKm = strVal(row, 'title_km', 'title');
   return {
     id: String(row.id ?? ''),
@@ -351,6 +369,7 @@ function mapRewardRow(row: DbRow): RewardItem {
     titleEn: strVal(row, 'title_en') || titleKm,
     descriptionKm: strVal(row, 'description_km', 'description'),
     pointsCost: numVal(row, 100, 'points_cost', 'points'),
+    optionPrice: optionPrice ?? undefined,
     stock: numVal(row, 0, 'stock'),
     category,
     imageKey,
@@ -509,6 +528,7 @@ export interface LiveFetchResult {
 }
 
 let lastAutoPromoSyncAt = 0;
+let inFlightPromoSync: Promise<PromotionRecord[] | null> | null = null;
 
 export async function fetchLiveClubState(
   existingCheckedChecklist: Record<string, string[]> = {}
@@ -627,30 +647,42 @@ export async function fetchLiveClubState(
   if (
     hasLifecycleDrift &&
     typeof window !== 'undefined' &&
-    nowMs - lastAutoPromoSyncAt > 3000
+    (inFlightPromoSync !== null || nowMs - lastAutoPromoSyncAt > 1000)
   ) {
-    lastAutoPromoSyncAt = nowMs;
-    try {
-      const syncRes = await fetch('/api/promotions/sync', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'X-Requested-With': 'LGMasterClub' },
-      });
-      if (syncRes.ok) {
-        const syncJson = (await syncRes.json()) as {
-          success?: boolean;
-          promotions?: PromotionRecord[];
-        };
-        if (syncJson.success && Array.isArray(syncJson.promotions)) {
-          promotions = syncJson.promotions;
-          const refreshedModels = await supabase.from('rac_models').select('*');
-          if (!refreshedModels.error && Array.isArray(refreshedModels.data)) {
-            rawModelRows = refreshedModels.data as DbRow[];
+    if (!inFlightPromoSync) {
+      lastAutoPromoSyncAt = nowMs;
+      inFlightPromoSync = (async () => {
+        try {
+          const syncRes = await fetch('/api/promotions/sync', {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { 'X-Requested-With': 'LGMasterClub' },
+          });
+          if (!syncRes.ok) return null;
+          const syncJson = (await syncRes.json()) as {
+            success?: boolean;
+            promotions?: PromotionRecord[];
+          };
+          if (syncJson.success && Array.isArray(syncJson.promotions)) {
+            return syncJson.promotions;
           }
+          return null;
+        } catch {
+          return null;
+        } finally {
+          inFlightPromoSync = null;
         }
+      })();
+    }
+
+    const syncedPromos = await inFlightPromoSync;
+    if (syncedPromos) {
+      promotions = syncedPromos;
+      const refreshedModels = await supabase.from('rac_models').select('*');
+      if (!refreshedModels.error && Array.isArray(refreshedModels.data)) {
+        rawModelRows = refreshedModels.data as DbRow[];
       }
-    } catch {
-      // Non-fatal: UI & server claim still validate startDate/endDate strictly
     }
   }
 
@@ -2379,7 +2411,9 @@ export async function saveRewardToSupabase(
     return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
   }
 
-  const payload = {
+  const normalizedOptionPrice = parsePositiveOptionPrice(reward.optionPrice);
+
+  const basePayload = {
     title_km: reward.titleKm.trim(),
     title_en: reward.titleEn.trim() || reward.titleKm.trim(),
     description_km: reward.descriptionKm.trim(),
@@ -2394,24 +2428,56 @@ export async function saveRewardToSupabase(
     detail_placeholder: reward.detailPlaceholder ?? null,
   };
 
+  const payloadWithPrice = {
+    ...basePayload,
+    option_price: normalizedOptionPrice,
+  };
+
+  const isMissingOptionPriceColumn = (message: string) => {
+    const lower = message.toLowerCase();
+    return (
+      lower.includes('option_price') &&
+      (lower.includes('column') || lower.includes('schema cache'))
+    );
+  };
+
   if (reward.id) {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('rewards')
-      .update(payload)
+      .update(payloadWithPrice)
       .eq('id', reward.id)
       .select()
       .single();
+    if (error && isMissingOptionPriceColumn(error.message)) {
+      const retry = await supabase
+        .from('rewards')
+        .update(basePayload)
+        .eq('id', reward.id)
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
     if (error) {
       return { success: false, error: `Supabase update error: ${error.message}` };
     }
     return { success: true, data: data ? mapRewardRow(data as DbRow) : undefined };
   }
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('rewards')
-    .insert(payload)
+    .insert(payloadWithPrice)
     .select()
     .single();
+  if (error && isMissingOptionPriceColumn(error.message)) {
+    const retry = await supabase
+      .from('rewards')
+      .insert(basePayload)
+      .select()
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
   if (error) {
     return { success: false, error: `Supabase insert error: ${error.message}` };
   }
@@ -2741,6 +2807,7 @@ export async function syncPromotionsViaApi(): Promise<{
     const res = await fetch('/api/promotions/sync', {
       method: 'POST',
       credentials: 'same-origin',
+      cache: 'no-store',
       headers: {
         'X-Requested-With': 'LGMasterClub',
       },
@@ -2830,6 +2897,7 @@ export async function savePromotionViaApi(
     const res = await fetch('/api/admin/promotions', {
       method: 'POST',
       credentials: 'same-origin',
+      cache: 'no-store',
       headers,
       body: JSON.stringify(payload),
     });
@@ -2873,6 +2941,7 @@ export async function endPromotionEarlyViaApi(
     const res = await fetch('/api/admin/promotions', {
       method: 'PATCH',
       credentials: 'same-origin',
+      cache: 'no-store',
       headers,
       body: JSON.stringify({ id: promotionId, action: 'end_early' }),
     });
@@ -2916,6 +2985,7 @@ export async function deletePromotionViaApi(
       {
         method: 'DELETE',
         credentials: 'same-origin',
+        cache: 'no-store',
         headers,
       }
     );

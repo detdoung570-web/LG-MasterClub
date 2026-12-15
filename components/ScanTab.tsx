@@ -21,7 +21,10 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import type { Html5Qrcode } from 'html5-qrcode';
 import { formatPointsValue, sumPointsValue } from '@/lib/pointsUtils';
-import { resolveActivePromotionForModel } from '@/lib/promoUtils';
+import {
+  parsePromotionTimestampMs,
+  resolveActivePromotionForModel,
+} from '@/lib/promoUtils';
 import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import {
   lookupProductSerialModelInSupabase,
@@ -397,14 +400,31 @@ export default function ScanTab({
     !isCheckingRemote;
 
   useEffect(() => {
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        setPromoClockMs(Date.now());
+      }
+    };
+    const onFocus = () => setPromoClockMs(Date.now());
+    document.addEventListener('visibilitychange', onVisibilityOrFocus);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!promotions || promotions.length === 0) return;
     const nowMs = Date.now();
     let nearestDeltaMs: number | null = null;
 
     for (const promo of promotions) {
       if (promo.status === 'ended' || promo.status === 'expired') continue;
-      const startMs = Date.parse(promo.startDate);
-      const endMs = Date.parse(promo.endDate);
+      if (promo.endedAt || promo.isActive === false) continue;
+
+      const startMs = parsePromotionTimestampMs(promo.startDate, promo.timezone);
+      const endMs = parsePromotionTimestampMs(promo.endDate, promo.timezone);
       if (promo.status === 'scheduled' && Number.isFinite(startMs)) {
         const delta = startMs - nowMs;
         if (delta <= 0) {

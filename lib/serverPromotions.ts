@@ -4,6 +4,7 @@ import {
   buildPromotionSummaryKm,
   extractBonusPointsFromBadge,
   isPromotionCurrentlyActive,
+  parsePromotionTimestampMs,
 } from '@/lib/promoUtils';
 import type { PromotionRecord, PromotionStatus } from '@/types/club';
 
@@ -46,13 +47,22 @@ function strArrayVal(row: DbRow, ...keys: string[]): string[] {
 
 export function mapPromotionRow(row: DbRow): PromotionRecord {
   const rawStatus = strVal(row, 'status').toLowerCase();
+  const isActive =
+    typeof row.is_active === 'boolean'
+      ? row.is_active
+      : typeof row.isActive === 'boolean'
+        ? row.isActive
+        : undefined;
+
   const status: PromotionStatus =
     rawStatus === 'scheduled' ||
     rawStatus === 'active' ||
     rawStatus === 'expired' ||
     rawStatus === 'ended'
       ? rawStatus
-      : 'active';
+      : isActive === false
+        ? 'ended'
+        : 'active';
 
   const bonusPoints = parsePointsValue(row.bonus_points ?? row.bonusPoints, 0);
   const modelCodes = strArrayVal(row, 'model_codes', 'modelCodes').map((c) =>
@@ -73,10 +83,11 @@ export function mapPromotionRow(row: DbRow): PromotionRecord {
     bonusPoints,
     modelCodes,
     modelIds: strArrayVal(row, 'model_ids', 'modelIds'),
-    startDate: strVal(row, 'start_date', 'startDate'),
-    endDate: strVal(row, 'end_date', 'endDate'),
+    startDate: strVal(row, 'start_date', 'start_at', 'startDate'),
+    endDate: strVal(row, 'end_date', 'end_at', 'endDate'),
     timezone: strVal(row, 'timezone') || 'Asia/Phnom_Penh',
     status,
+    isActive,
     summaryKm:
       strVal(row, 'summary_km', 'summaryKm') ||
       buildPromotionSummaryKm(modelCodes, bonusPoints, multiplierBadgeKm),
@@ -193,8 +204,18 @@ export async function syncPromotionsAndBonusPointsOnServer(
   const codesNeedingReset = new Set<string>();
 
   for (const promo of mapped) {
-    const startMs = Date.parse(promo.startDate);
-    const endMs = Date.parse(promo.endDate);
+    if (promo.endedAt || promo.isActive === false) {
+      if (promo.status !== 'ended' && promo.status !== 'expired') {
+        promo.status = 'ended';
+      }
+      for (const code of promo.modelCodes) {
+        codesNeedingReset.add(code.toUpperCase());
+      }
+      continue;
+    }
+
+    const startMs = parsePromotionTimestampMs(promo.startDate, promo.timezone);
+    const endMs = parsePromotionTimestampMs(promo.endDate, promo.timezone);
 
     if (
       (promo.status === 'active' || promo.status === 'scheduled') &&
@@ -300,8 +321,9 @@ export async function savePromotionOnServer(
   status?: number;
 }> {
   // 1. Validate start/end dates
-  const startMs = Date.parse(input.startDate);
-  const endMs = Date.parse(input.endDate);
+  const tz = input.timezone?.trim() || 'Asia/Phnom_Penh';
+  const startMs = parsePromotionTimestampMs(input.startDate, tz);
+  const endMs = parsePromotionTimestampMs(input.endDate, tz);
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
     return {
       ok: false,

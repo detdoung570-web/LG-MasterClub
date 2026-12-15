@@ -76,7 +76,7 @@ export default function HeaderProfile({
               <h1 className="text-[15px] font-bold text-zinc-900 tracking-tight truncate">
                 {profile.displayName}
               </h1>
-              <div className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md bg-[#FDF2F4] border border-[#F3C6D0] text-[11px] text-[#9E0B32] font-semibold max-w-full">
+              <div className="inline-flex items-center gap-1 mt-1 px-2.5 py-0.5 rounded-full bg-[#FDF2F4] border border-[#F3C6D0] text-[11px] text-[#9E0B32] font-semibold max-w-full">
                 <Award
                   className="w-3.5 h-3.5 text-[#9E0B32] shrink-0"
                   strokeWidth={2.2}

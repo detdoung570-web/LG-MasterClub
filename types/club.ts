@@ -78,6 +78,7 @@ export interface PromotionRecord {
   endDate: string;
   timezone: string;
   status: PromotionStatus;
+  isActive?: boolean;
   summaryKm?: string;
   createdBy?: string;
   endedAt?: string;
@@ -156,6 +157,7 @@ export interface RewardItem {
   titleEn: string;
   descriptionKm: string;
   pointsCost: number;
+  optionPrice?: number | null;
   stock: number;
   category: 'apparel' | 'voucher' | 'gear';
   imageKey?: 'polo' | 'voucher' | 'toolbag';

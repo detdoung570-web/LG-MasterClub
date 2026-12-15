@@ -43,7 +43,12 @@ import Image from 'next/image';
 import AdminSubmissionReview from '@/components/AdminSubmissionReview';
 import AdminUserApprovals from '@/components/AdminUserApprovals';
 import PromoModelSelector from '@/components/PromoModelSelector';
-import { formatPointsValue, parsePointsValue } from '@/lib/pointsUtils';
+import {
+  formatPointsValue,
+  formatPositiveOptionPrice,
+  parsePointsValue,
+  parsePositiveOptionPrice,
+} from '@/lib/pointsUtils';
 import {
   buildPromotionSummaryKm,
   computeEffectivePromotionStatus,
@@ -51,6 +56,7 @@ import {
   formatPhnomPenhDateRange,
   formatPhnomPenhDateTime,
   fromPhnomPenhInputValue,
+  parsePromotionTimestampMs,
   toPhnomPenhInputValue,
 } from '@/lib/promoUtils';
 import {
@@ -319,6 +325,7 @@ export default function AdminDashboard({
   const [rewTitleKm, setRewTitleKm] = useState('');
   const [rewDescKm, setRewDescKm] = useState('');
   const [rewPoints, setRewPoints] = useState('300');
+  const [rewOptionPrice, setRewOptionPrice] = useState('');
   const [rewStock, setRewStock] = useState('25');
   const [rewCategory, setRewCategory] = useState<'apparel' | 'voucher' | 'gear'>('gear');
   const [rewImageUrl, setRewImageUrl] = useState('');
@@ -452,6 +459,12 @@ export default function AdminDashboard({
     }
   }, [authToken, state.productSerials]);
 
+  const handleSyncPromotionStatus = useCallback(async () => {
+    setPromoAlert(null);
+    await fetchAuthoritativePromotions();
+    await onRefreshData();
+  }, [fetchAuthoritativePromotions, onRefreshData]);
+
   useEffect(() => {
     if (activeTab !== 'promo') return;
     let cancelled = false;
@@ -525,8 +538,10 @@ export default function AdminDashboard({
 
     for (const promo of displayedPromotions) {
       if (promo.status === 'ended' || promo.status === 'expired') continue;
-      const startMs = Date.parse(promo.startDate);
-      const endMs = Date.parse(promo.endDate);
+      if (promo.endedAt || promo.isActive === false) continue;
+
+      const startMs = parsePromotionTimestampMs(promo.startDate, promo.timezone);
+      const endMs = parsePromotionTimestampMs(promo.endDate, promo.timezone);
 
       if (promo.status === 'scheduled' && Number.isFinite(startMs)) {
         const delta = startMs - nowMs;
@@ -734,7 +749,7 @@ export default function AdminDashboard({
       });
       return;
     }
-    if (Date.parse(endIso) <= Date.parse(startIso)) {
+    if (parsePromotionTimestampMs(endIso) <= parsePromotionTimestampMs(startIso)) {
       setPromoAlert({
         type: 'error',
         message:
@@ -1053,6 +1068,7 @@ export default function AdminDashboard({
     setRewTitleKm('');
     setRewDescKm('');
     setRewPoints('300');
+    setRewOptionPrice('');
     setRewStock('25');
     setRewCategory('gear');
     setRewImageUrl('');
@@ -1070,6 +1086,13 @@ export default function AdminDashboard({
     setRewTitleKm(reward.titleKm);
     setRewDescKm(reward.descriptionKm);
     setRewPoints(String(reward.pointsCost));
+    setRewOptionPrice(
+      reward.optionPrice !== null &&
+        reward.optionPrice !== undefined &&
+        Number(reward.optionPrice) > 0
+        ? String(reward.optionPrice)
+        : ''
+    );
     setRewStock(String(reward.stock));
     setRewCategory(reward.category);
     setRewImageUrl(existingSrc.startsWith('http') ? existingSrc : '');
@@ -1133,12 +1156,15 @@ export default function AdminDashboard({
       }
     }
 
+    const parsedOptionPrice = parsePositiveOptionPrice(rewOptionPrice);
+
     const res = await onUpsertReward({
       id: editingRewardId,
       titleKm: rewTitleKm.trim(),
       titleEn: existing?.titleEn ?? rewTitleKm.trim(),
       descriptionKm: rewDescKm.trim() || 'រង្វាន់ផ្លូវការ LG Master Installation Club',
       pointsCost: Math.max(10, Math.min(100000, Number(rewPoints) || 100)),
+      optionPrice: parsedOptionPrice,
       stock: Math.max(0, Math.min(10000, Number(rewStock) || 0)),
       category: rewCategory,
       imageKey: existing?.imageKey,
@@ -1826,7 +1852,7 @@ export default function AdminDashboard({
 
                     <button
                       type="button"
-                      onClick={() => void fetchAuthoritativePromotions()}
+                      onClick={() => void handleSyncPromotionStatus()}
                       disabled={isLoadingPromotions}
                       className="min-h-[36px] px-3 py-1.5 rounded-lg border border-zinc-200 hover:bg-[#FDF2F4] text-[#9E0B32] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-60"
                     >
@@ -3010,7 +3036,7 @@ export default function AdminDashboard({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div className="space-y-1">
                         <label className="block text-xs font-semibold text-slate-700">
                           ពិន្ទុដោះដូរ (Points Cost)
@@ -3020,6 +3046,20 @@ export default function AdminDashboard({
                           value={rewPoints}
                           onChange={(e) => setRewPoints(e.target.value)}
                           className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          តម្លៃសមមូល USD (Optional)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={rewOptionPrice}
+                          onChange={(e) => setRewOptionPrice(e.target.value)}
+                          placeholder="ទុកទទេដើម្បីលាក់"
+                          className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none px-3 py-2 text-xs font-mono text-slate-900 placeholder:font-sans placeholder:text-slate-400"
                         />
                       </div>
                       <div className="space-y-1">
@@ -3113,6 +3153,9 @@ export default function AdminDashboard({
                   <div className="divide-y divide-zinc-200 border-t border-zinc-200 pt-3">
                     {state.rewards.map((rew) => {
                       const thumbSrc = resolveRewardImageString(rew.image);
+                      const formattedOptionPrice = formatPositiveOptionPrice(
+                        rew.optionPrice
+                      );
                       return (
                         <div
                           key={rew.id}
@@ -3139,7 +3182,9 @@ export default function AdminDashboard({
                                 {rew.titleKm}
                               </p>
                               <p className="text-[11px] text-slate-500 font-mono mt-0.5">
-                                {rew.pointsCost} Pts • ស្តុក៖ {rew.stock}
+                                {rew.pointsCost} Pts
+                                {formattedOptionPrice ? ` (≈ $${formattedOptionPrice})` : ''}{' '}
+                                • ស្តុក៖ {rew.stock}
                               </p>
                             </div>
                           </div>

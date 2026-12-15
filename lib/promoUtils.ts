@@ -16,7 +16,9 @@ export function normalizeKhmerDigits(input: string): string {
  * Extracts the numeric bonus points value from the Multiplier Badge field
  * (e.g. "15", "+15 Pts", "15ពិន្ទុបន្ថែម", "0.5 Pts", "១៥").
  */
-export function extractBonusPointsFromBadge(raw: string | number | null | undefined): number {
+export function extractBonusPointsFromBadge(
+  raw: string | number | null | undefined
+): number {
   if (typeof raw === 'number') {
     return parsePointsValue(raw, 0);
   }
@@ -30,11 +32,71 @@ export function extractBonusPointsFromBadge(raw: string | number | null | undefi
 }
 
 /**
+ * Parses ISO or naive timestamps accurately in Asia/Phnom_Penh (+07:00)
+ * without browser/server local-timezone shift bugs.
+ * Returns `NaN` when invalid or empty.
+ */
+export function parsePromotionTimestampMs(
+  raw: string | Date | null | undefined,
+  timezone: string = PROMO_TIMEZONE
+): number {
+  if (raw instanceof Date) {
+    return raw.getTime();
+  }
+  if (typeof raw !== 'string') {
+    return Number.NaN;
+  }
+
+  let trimmed = raw.trim();
+  if (!trimmed) {
+    return Number.NaN;
+  }
+
+  // Normalize SQL-style "YYYY-MM-DD HH:mm:ss+00" space separator to ISO "T"
+  if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(trimmed)) {
+    trimmed = trimmed.replace(/^(\d{4}-\d{2}-\d{2})\s+/, '$1T');
+  }
+
+  // Normalize 2-digit offset like "+00" or "+07" at the end to "+00:00"
+  if (/[+-]\d{2}$/.test(trimmed)) {
+    trimmed = `${trimmed}:00`;
+  }
+
+  // Normalize 4-digit offset like "+0700" at the end to "+07:00"
+  if (/[+-]\d{4}$/.test(trimmed)) {
+    trimmed = trimmed.replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
+  }
+
+  // Already carries explicit timezone designator (Z, +HH:MM, -HH:MM)
+  if (/(?:Z|[+-]\d{2}:\d{2})$/i.test(trimmed)) {
+    return Date.parse(trimmed);
+  }
+
+  const defaultOffset = timezone === PROMO_TIMEZONE ? '+07:00' : '+07:00';
+
+  // Bare date "YYYY-MM-DD"
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return Date.parse(`${trimmed}T00:00:00${defaultOffset}`);
+  }
+
+  // Naive datetime without offset: "YYYY-MM-DDTHH:mm" or "YYYY-MM-DDTHH:mm:ss(.sss)"
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(trimmed)) {
+    return Date.parse(`${trimmed}${defaultOffset}`);
+  }
+
+  return Date.parse(trimmed);
+}
+
+/**
  * Formats a UTC ISO timestamp or Date into `YYYY-MM-DDTHH:mm` in Asia/Phnom_Penh (UTC+7)
  * for `<input type="datetime-local" />`.
  */
 export function toPhnomPenhInputValue(value?: string | Date | null): string {
-  const date = value instanceof Date ? value : value ? new Date(value) : new Date();
+  const ms =
+    value === undefined || value === null
+      ? Date.now()
+      : parsePromotionTimestampMs(value);
+  const date = Number.isFinite(ms) ? new Date(ms) : new Date(Number.NaN);
   if (Number.isNaN(date.getTime())) {
     return '';
   }
@@ -69,27 +131,18 @@ export function fromPhnomPenhInputValue(localDateTime: string): string | null {
   const trimmed = localDateTime.trim();
   if (!trimmed) return null;
 
-  const match = trimmed.match(
-    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/
-  );
-  if (!match) {
-    const parsed = new Date(trimmed);
-    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
-  }
-
-  const [, y, m, d, hh, mm, ss = '00'] = match;
-  const isoWithOffset = `${y}-${m}-${d}T${hh}:${mm}:${ss}+07:00`;
-  const parsed = new Date(isoWithOffset);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return parsed.toISOString();
+  const ms = parsePromotionTimestampMs(trimmed, PROMO_TIMEZONE);
+  if (!Number.isFinite(ms)) return null;
+  return new Date(ms).toISOString();
 }
 
 /**
  * Formats a UTC ISO timestamp for display in Asia/Phnom_Penh timezone.
  */
 export function formatPhnomPenhDateTime(iso: string): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return iso;
+  const ms = parsePromotionTimestampMs(iso, PROMO_TIMEZONE);
+  if (!Number.isFinite(ms)) return iso;
+  const parsed = new Date(ms);
 
   const formatter = new Intl.DateTimeFormat('en-GB', {
     timeZone: PROMO_TIMEZONE,
@@ -103,7 +156,10 @@ export function formatPhnomPenhDateTime(iso: string): string {
   return `${formatter.format(parsed)} (ICT)`;
 }
 
-export function formatPhnomPenhDateRange(startIso: string, endIso: string): string {
+export function formatPhnomPenhDateRange(
+  startIso: string,
+  endIso: string
+): string {
   if (!startIso || !endIso) return '';
   return `${formatPhnomPenhDateTime(startIso)} → ${formatPhnomPenhDateTime(endIso)}`;
 }
@@ -129,14 +185,18 @@ export function buildPromotionSummaryKm(
 }
 
 export function computeEffectivePromotionStatus(
-  promo: Pick<PromotionRecord, 'status' | 'startDate' | 'endDate'>,
+  promo: Pick<
+    PromotionRecord,
+    'status' | 'isActive' | 'endedAt' | 'startDate' | 'endDate' | 'timezone'
+  >,
   nowMs: number = Date.now()
 ): PromotionStatus {
-  if (promo.status === 'ended') return 'ended';
+  if (promo.status === 'ended' || promo.endedAt) return 'ended';
   if (promo.status === 'expired') return 'expired';
+  if (promo.isActive === false && promo.status !== 'scheduled') return 'ended';
 
-  const startMs = Date.parse(promo.startDate);
-  const endMs = Date.parse(promo.endDate);
+  const startMs = parsePromotionTimestampMs(promo.startDate, promo.timezone);
+  const endMs = parsePromotionTimestampMs(promo.endDate, promo.timezone);
 
   if (Number.isFinite(endMs) && nowMs >= endMs) {
     return 'expired';
@@ -148,14 +208,76 @@ export function computeEffectivePromotionStatus(
 }
 
 export function isPromotionCurrentlyActive(
-  promo: Pick<PromotionRecord, 'status' | 'startDate' | 'endDate'>,
+  promo: Pick<
+    PromotionRecord,
+    'status' | 'isActive' | 'endedAt' | 'startDate' | 'endDate' | 'timezone'
+  >,
   nowMs: number = Date.now()
 ): boolean {
-  if (promo.status !== 'active') return false;
-  const startMs = Date.parse(promo.startDate);
-  const endMs = Date.parse(promo.endDate);
+  if (promo.endedAt) return false;
+  if (promo.isActive === false) return false;
+  if (promo.status !== 'active' && promo.isActive !== true) return false;
+  if (
+    promo.status === 'ended' ||
+    promo.status === 'expired' ||
+    promo.status === 'scheduled'
+  ) {
+    return false;
+  }
+
+  const startMs = parsePromotionTimestampMs(promo.startDate, promo.timezone);
+  const endMs = parsePromotionTimestampMs(promo.endDate, promo.timezone);
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return false;
-  return nowMs >= startMs && nowMs <= endMs;
+
+  return nowMs >= startMs && nowMs < endMs;
+}
+
+export function doesPromotionMatchModel(
+  promo: Pick<PromotionRecord, 'modelCodes'>,
+  targetModelCodes?: string | string[]
+): boolean {
+  const promoCodes = (promo.modelCodes ?? [])
+    .map((c) => c.trim().toUpperCase())
+    .filter(Boolean);
+
+  // If the promotion is not scoped to specific models, it matches.
+  if (promoCodes.length === 0) {
+    return true;
+  }
+
+  if (targetModelCodes === undefined) {
+    return true;
+  }
+
+  const candidateList = Array.isArray(targetModelCodes)
+    ? targetModelCodes
+    : [targetModelCodes];
+
+  const normalizedCandidates = new Set(
+    candidateList.map((c) => c.trim().toUpperCase()).filter(Boolean)
+  );
+
+  if (normalizedCandidates.size === 0) {
+    return false;
+  }
+
+  return promoCodes.some((code) => normalizedCandidates.has(code));
+}
+
+export function getActivePromotions(
+  promotions: PromotionRecord[],
+  nowMs: number = Date.now(),
+  options?: { modelCodes?: string[] }
+): PromotionRecord[] {
+  if (!promotions || promotions.length === 0) return [];
+
+  return promotions.filter((promo) => {
+    if (!isPromotionCurrentlyActive(promo, nowMs)) return false;
+    if (options?.modelCodes && options.modelCodes.length > 0) {
+      return doesPromotionMatchModel(promo, options.modelCodes);
+    }
+    return true;
+  });
 }
 
 /**
@@ -185,10 +307,7 @@ export function resolveActivePromotionForModel(
   let matchedActive: PromotionRecord | null = null;
 
   for (const promo of promotions) {
-    const coversModel = promo.modelCodes.some(
-      (c) => c.trim().toUpperCase() === codeUpper
-    );
-    if (!coversModel) continue;
+    if (!doesPromotionMatchModel(promo, codeUpper)) continue;
     hasAny = true;
 
     if (isPromotionCurrentlyActive(promo, nowMs)) {

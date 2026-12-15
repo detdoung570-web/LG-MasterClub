@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient, verifyCsrfOrigin } from '@/lib/serverAuth';
 import { syncPromotionsAndBonusPointsOnServer } from '@/lib/serverPromotions';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export async function POST(req: NextRequest) {
   try {
     if (!verifyCsrfOrigin(req)) {
@@ -35,7 +38,10 @@ export async function POST(req: NextRequest) {
         activatedCount: result.activatedCount,
         promotions: result.promotions,
       },
-      { status: 200, headers: { 'Cache-Control': 'no-store' } }
+      {
+        status: 200,
+        headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' },
+      }
     );
   } catch (err) {
     console.error('[/api/promotions/sync][POST] Error:', err);

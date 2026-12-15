@@ -40,3 +40,27 @@ export function formatPointsValue(value: number | undefined | null): string {
     maximumFractionDigits: 4,
   });
 }
+
+export function parsePositiveOptionPrice(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const cleaned =
+    typeof raw === 'number'
+      ? raw
+      : Number(String(raw).trim().replace(/[$,\s]/g, ''));
+  if (!Number.isFinite(cleaned) || cleaned <= 0) return null;
+  return Number(cleaned.toFixed(2));
+}
+
+export function formatPositiveOptionPrice(
+  price: number | null | undefined
+): string | null {
+  if (price === null || price === undefined) return null;
+  const numeric = Number(price);
+  if (!Number.isFinite(numeric) || numeric <= 0) return null;
+  const rounded = Number(numeric.toFixed(2));
+  const isWhole = Number.isInteger(rounded);
+  return rounded.toLocaleString('en-US', {
+    minimumFractionDigits: isWhole ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+}
