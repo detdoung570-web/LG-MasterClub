@@ -72,17 +72,16 @@ async function fetchRefreshedRacModels(client: SupabaseClient): Promise<RacModel
 
 function createAdminScopedSupabaseClient(
   supabaseAccessToken?: string | null
-): SupabaseClient | null {
-  const { url, key, isConfigured } = getSupabaseServerConfig();
+): { client: SupabaseClient; hasServiceRole: boolean } | null {
+  const { url, key, isConfigured, hasServiceRole } = getSupabaseServerConfig();
   if (!isConfigured) return null;
 
-  const hasServiceRole = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim());
   const cleanToken =
     !hasServiceRole && supabaseAccessToken && supabaseAccessToken.trim()
       ? supabaseAccessToken.trim()
       : undefined;
 
-  return createClient(url, key, {
+  const client = createClient(url, key, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
@@ -97,6 +96,8 @@ function createAdminScopedSupabaseClient(
         }
       : {}),
   });
+
+  return { client, hasServiceRole };
 }
 
 async function requireAdmin(
@@ -131,15 +132,15 @@ export async function GET(req: NextRequest) {
     const auth = await requireAdmin(req);
     if (auth.errorResponse) return auth.errorResponse;
 
-    const client = createAdminScopedSupabaseClient(auth.supabaseAccessToken);
-    if (!client) {
+    const scoped = createAdminScopedSupabaseClient(auth.supabaseAccessToken);
+    if (!scoped) {
       return NextResponse.json(
         { success: false, error: 'Supabase is not configured on the server.' },
         { status: 500 }
       );
     }
 
-    const synced = await syncPromotionsAndBonusPointsOnServer(client);
+    const synced = await syncPromotionsAndBonusPointsOnServer(scoped.client);
     if (!synced.ok) {
       return NextResponse.json(
         { success: false, error: synced.error ?? 'Failed to fetch promotions.' },
@@ -147,7 +148,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const racModels = await fetchRefreshedRacModels(client);
+    const racModels = await fetchRefreshedRacModels(scoped.client);
 
     return NextResponse.json(
       {
@@ -196,8 +197,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const client = createAdminScopedSupabaseClient(auth.supabaseAccessToken);
-    if (!client) {
+    const scoped = createAdminScopedSupabaseClient(auth.supabaseAccessToken);
+    if (!scoped) {
       return NextResponse.json(
         { success: false, error: 'Supabase is not configured on the server.' },
         { status: 500 }
@@ -234,7 +235,7 @@ export async function POST(req: NextRequest) {
         {
           success: false,
           error:
-            'Promotion ID is required before updating (សូមផ្តល់លេខសម្គាល់ប្រូម៉ូសិនឱ្យបានត្រឹមត្រូវ).',
+            'Supabase update promotion error: Promotion ID is required before updating.',
         },
         { status: 400 }
       );
@@ -244,7 +245,7 @@ export async function POST(req: NextRequest) {
       ? payload.modelCodes.map((c) => String(c ?? '').trim().toUpperCase()).filter(Boolean)
       : [];
 
-    const result = await savePromotionOnServer(client, {
+    const result = await savePromotionOnServer(scoped.client, {
       id: rawId || null,
       isUpdate,
       badgeKm: typeof payload.badgeKm === 'string' ? payload.badgeKm : '',
@@ -267,12 +268,10 @@ export async function POST(req: NextRequest) {
     });
 
     if (!result.ok) {
-      const hasServiceRole = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim());
-      const missingElevatedClient = !hasServiceRole && !auth.supabaseAccessToken;
+      const missingElevatedClient = !scoped.hasServiceRole && !auth.supabaseAccessToken;
       const errMsg =
-        missingElevatedClient &&
-        result.error?.includes('RLS')
-          ? `${result.error} (Note: SUPABASE_SERVICE_ROLE_KEY is not configured and no Supabase Admin JWT was provided.)`
+        missingElevatedClient && result.error?.includes('RLS')
+          ? `${result.error} (Configure SUPABASE_SERVICE_ROLE_KEY on the server or sign in with a Supabase Admin account whose app_metadata.role = "admin".)`
           : result.error ?? 'Failed to save promotion.';
       return NextResponse.json(
         { success: false, error: errMsg },
@@ -280,7 +279,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const racModels = await fetchRefreshedRacModels(client);
+    const racModels = await fetchRefreshedRacModels(scoped.client);
 
     return NextResponse.json(
       {
@@ -320,8 +319,8 @@ export async function PATCH(req: NextRequest) {
     const auth = await requireAdmin(req);
     if (auth.errorResponse) return auth.errorResponse;
 
-    const client = createAdminScopedSupabaseClient(auth.supabaseAccessToken);
-    if (!client) {
+    const scoped = createAdminScopedSupabaseClient(auth.supabaseAccessToken);
+    if (!scoped) {
       return NextResponse.json(
         { success: false, error: 'Supabase is not configured on the server.' },
         { status: 500 }
@@ -363,15 +362,20 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const result = await endPromotionEarlyOnServer(client, id);
+    const result = await endPromotionEarlyOnServer(scoped.client, id);
     if (!result.ok) {
+      const missingElevatedClient = !scoped.hasServiceRole && !auth.supabaseAccessToken;
+      const errMsg =
+        missingElevatedClient && result.error?.includes('RLS')
+          ? `${result.error} (Configure SUPABASE_SERVICE_ROLE_KEY on the server or sign in with a Supabase Admin account whose app_metadata.role = "admin".)`
+          : result.error ?? 'Unable to end promotion.';
       return NextResponse.json(
-        { success: false, error: result.error ?? 'Unable to end promotion.' },
+        { success: false, error: errMsg },
         { status: result.status ?? 400 }
       );
     }
 
-    const racModels = await fetchRefreshedRacModels(client);
+    const racModels = await fetchRefreshedRacModels(scoped.client);
 
     return NextResponse.json(
       {
@@ -408,8 +412,8 @@ export async function DELETE(req: NextRequest) {
     const auth = await requireAdmin(req);
     if (auth.errorResponse) return auth.errorResponse;
 
-    const client = createAdminScopedSupabaseClient(auth.supabaseAccessToken);
-    if (!client) {
+    const scoped = createAdminScopedSupabaseClient(auth.supabaseAccessToken);
+    if (!scoped) {
       return NextResponse.json(
         { success: false, error: 'Supabase is not configured on the server.' },
         { status: 500 }
@@ -430,20 +434,28 @@ export async function DELETE(req: NextRequest) {
 
     if (!id) {
       return NextResponse.json(
-        { success: false, error: 'Promotion ID is required.' },
+        {
+          success: false,
+          error: 'Supabase delete promotion error: Promotion ID is required.',
+        },
         { status: 400 }
       );
     }
 
-    const result = await deletePromotionOnServer(client, id);
+    const result = await deletePromotionOnServer(scoped.client, id);
     if (!result.ok) {
+      const missingElevatedClient = !scoped.hasServiceRole && !auth.supabaseAccessToken;
+      const errMsg =
+        missingElevatedClient && result.error?.includes('RLS')
+          ? `${result.error} (Configure SUPABASE_SERVICE_ROLE_KEY on the server or sign in with a Supabase Admin account whose app_metadata.role = "admin".)`
+          : result.error ?? 'Unable to delete promotion.';
       return NextResponse.json(
-        { success: false, error: result.error ?? 'Unable to delete promotion.' },
+        { success: false, error: errMsg },
         { status: result.status ?? 400 }
       );
     }
 
-    const racModels = await fetchRefreshedRacModels(client);
+    const racModels = await fetchRefreshedRacModels(scoped.client);
 
     return NextResponse.json(
       {

@@ -276,7 +276,11 @@ export default function AdminDashboard({
     null
   );
   const [promoActionId, setPromoActionId] = useState<string | null>(null);
-  const [promoAlert, setPromoAlert] = useState<{
+  const [promoFormAlert, setPromoFormAlert] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const [promoHistoryAlert, setPromoHistoryAlert] = useState<{
     type: 'success' | 'error';
     message: string;
   } | null>(null);
@@ -451,7 +455,7 @@ export default function AdminDashboard({
           }));
         }
         if (res.warning) {
-          setPromoAlert({ type: 'error', message: res.warning });
+          setPromoHistoryAlert({ type: 'error', message: res.warning });
         }
       }
     } finally {
@@ -460,7 +464,7 @@ export default function AdminDashboard({
   }, [authToken, state.productSerials]);
 
   const handleSyncPromotionStatus = useCallback(async () => {
-    setPromoAlert(null);
+    setPromoHistoryAlert(null);
     await fetchAuthoritativePromotions();
     await onRefreshData();
   }, [fetchAuthoritativePromotions, onRefreshData]);
@@ -478,7 +482,7 @@ export default function AdminDashboard({
         }));
       }
       if (res.warning) {
-        setPromoAlert({ type: 'error', message: res.warning });
+        setPromoHistoryAlert({ type: 'error', message: res.warning });
       }
     });
     return () => {
@@ -697,7 +701,10 @@ export default function AdminDashboard({
     [promoSelectedModels, extractedPromoBonusPoints, promoMultiplierBadgeKm]
   );
 
-  const resetPromoForm = () => {
+  const resetPromoForm = (clearAlert = true) => {
+    if (clearAlert) {
+      setPromoFormAlert(null);
+    }
     setEditingPromoId(null);
     setPromoBadgeKm('ប្រូម៉ូសិនពិសេស');
     setPromoMultiplierBadgeKm('15ពិន្ទុបន្ថែម');
@@ -711,15 +718,17 @@ export default function AdminDashboard({
   };
 
   const handleEditPromotion = (promo: PromotionRecord) => {
-    setPromoAlert(null);
-    if (!promo.id || !promo.id.trim()) {
-      setPromoAlert({
+    setPromoFormAlert(null);
+    setConfirmDeletePromoId(null);
+    const cleanId = promo.id?.trim() ?? '';
+    if (!cleanId) {
+      setPromoFormAlert({
         type: 'error',
         message: 'មិនអាចកែប្រែប្រូម៉ូសិននេះបានទេ ដោយសារមិនមានលេខសម្គាល់ (Missing promotion ID).',
       });
       return;
     }
-    setEditingPromoId(promo.id.trim());
+    setEditingPromoId(cleanId);
     setPromoBadgeKm(promo.badgeKm);
     setPromoMultiplierBadgeKm(
       promo.multiplierBadgeKm || `${promo.bonusPoints}ពិន្ទុបន្ថែម`
@@ -734,10 +743,20 @@ export default function AdminDashboard({
 
   const handleSavePromo = async (e: React.FormEvent) => {
     e.preventDefault();
-    setPromoAlert(null);
+    setPromoFormAlert(null);
+
+    const isEditingMode = editingPromoId !== null;
+    const cleanEditingId = editingPromoId?.trim() ?? '';
+    if (isEditingMode && !cleanEditingId) {
+      setPromoFormAlert({
+        type: 'error',
+        message: 'មិនអាចរក្សាទុកការកែប្រែបានទេ ដោយសារមិនមានលេខសម្គាល់ប្រូម៉ូសិន (Missing promotion ID).',
+      });
+      return;
+    }
 
     if (promoSelectedModels.length === 0) {
-      setPromoAlert({
+      setPromoFormAlert({
         type: 'error',
         message:
           'សូមជ្រើសរើស ឬ បញ្ចូលលេខកូដម៉ូដែលយ៉ាងតិច ១ ម៉ូដែលជាមុនសិន។',
@@ -746,7 +765,7 @@ export default function AdminDashboard({
     }
 
     if (extractedPromoBonusPoints <= 0) {
-      setPromoAlert({
+      setPromoFormAlert({
         type: 'error',
         message:
           'សូមបញ្ចូលតម្លៃពិន្ទុបន្ថែមជាលេខធំជាង 0 ក្នុងប្រអប់ ស្លាកពិន្ទុបន្ថែម (Multiplier Badge) — ឧ. "15ពិន្ទុបន្ថែម" ឬ "15"។',
@@ -757,7 +776,7 @@ export default function AdminDashboard({
     const startIso = fromPhnomPenhInputValue(promoStartLocal);
     const endIso = fromPhnomPenhInputValue(promoEndLocal);
     if (!startIso || !endIso) {
-      setPromoAlert({
+      setPromoFormAlert({
         type: 'error',
         message:
           'សូមជ្រើសរើសកាលបរិច្ឆេទចាប់ផ្តើម និង បញ្ចប់ឱ្យបានត្រឹមត្រូវ (Asia/Phnom_Penh)។',
@@ -765,7 +784,7 @@ export default function AdminDashboard({
       return;
     }
     if (parsePromotionTimestampMs(endIso) <= parsePromotionTimestampMs(startIso)) {
-      setPromoAlert({
+      setPromoFormAlert({
         type: 'error',
         message:
           'កាលបរិច្ឆេទបញ្ចប់ត្រូវតែក្រោយកាលបរិច្ឆេទចាប់ផ្តើម។',
@@ -776,7 +795,7 @@ export default function AdminDashboard({
     setIsSavingPromo(true);
     const res = await savePromotionViaApi(
       {
-        id: editingPromoId,
+        id: isEditingMode ? cleanEditingId : null,
         badgeKm: promoBadgeKm.trim(),
         titleKm: promoTitleKm.trim() || previewPromoSummaryKm,
         subtitleKm: promoSubtitleKm.trim(),
@@ -792,7 +811,7 @@ export default function AdminDashboard({
     setIsSavingPromo(false);
 
     if (!res.success || !res.data) {
-      setPromoAlert({
+      setPromoFormAlert({
         type: 'error',
         message: res.error ?? 'មិនអាចរក្សាទុកប្រូម៉ូសិនបានទេ។',
       });
@@ -808,23 +827,31 @@ export default function AdminDashboard({
     }
     await onRefreshData();
 
-    setPromoAlert({
+    setPromoFormAlert({
       type: 'success',
-      message: editingPromoId
+      message: isEditingMode
         ? `បានកែប្រែប្រូម៉ូសិន និង Sync bonus_points (+${formatPointsValue(extractedPromoBonusPoints)} Pts) ដោយជោគជ័យ!`
         : `បានរក្សាទុកប្រូម៉ូសិនថ្មី និង Sync bonus_points (+${formatPointsValue(extractedPromoBonusPoints)} Pts) ទៅលើ ${promoSelectedModels.length} ម៉ូដែលរួចរាល់!`,
     });
-    resetPromoForm();
+    resetPromoForm(false);
   };
 
   const handleEndPromotionEarly = async (promo: PromotionRecord) => {
-    setPromoAlert(null);
-    setPromoActionId(promo.id);
-    const res = await endPromotionEarlyViaApi(promo.id, authToken);
+    setPromoHistoryAlert(null);
+    const cleanId = promo.id?.trim() ?? '';
+    if (!cleanId) {
+      setPromoHistoryAlert({
+        type: 'error',
+        message: 'មិនអាចបញ្ចប់ប្រូម៉ូសិនបានទេ ដោយសារមិនមានលេខសម្គាល់ (Missing promotion ID).',
+      });
+      return;
+    }
+    setPromoActionId(cleanId);
+    const res = await endPromotionEarlyViaApi(cleanId, authToken);
     setPromoActionId(null);
 
     if (!res.success || !res.data) {
-      setPromoAlert({
+      setPromoHistoryAlert({
         type: 'error',
         message: res.error ?? 'មិនអាចបញ្ចប់ប្រូម៉ូសិនបានទេ។',
       });
@@ -839,31 +866,40 @@ export default function AdminDashboard({
       }));
     }
     await onRefreshData();
-    setPromoAlert({
+    setPromoHistoryAlert({
       type: 'success',
       message: `បានបញ្ចប់ប្រូម៉ូសិន និង Reset bonus_points ទៅ 0 សម្រាប់ ${promo.modelCodes.join(', ')} រួចរាល់!`,
     });
   };
 
   const handleDeletePromotion = async (promo: PromotionRecord) => {
-    setPromoAlert(null);
-    setPromoActionId(promo.id);
-    const res = await deletePromotionViaApi(promo.id, authToken);
+    setPromoHistoryAlert(null);
+    const cleanId = promo.id?.trim() ?? '';
+    if (!cleanId) {
+      setConfirmDeletePromoId(null);
+      setPromoHistoryAlert({
+        type: 'error',
+        message: 'មិនអាចលុបប្រូម៉ូសិនបានទេ ដោយសារមិនមានលេខសម្គាល់ (Missing promotion ID).',
+      });
+      return;
+    }
+    setPromoActionId(cleanId);
+    const res = await deletePromotionViaApi(cleanId, authToken);
     setPromoActionId(null);
     setConfirmDeletePromoId(null);
 
     if (!res.success || !res.data) {
-      setPromoAlert({
+      setPromoHistoryAlert({
         type: 'error',
         message: res.error ?? 'មិនអាចលុបប្រូម៉ូសិនបានទេ។',
       });
       return;
     }
 
-    if (editingPromoId === promo.id) {
+    if (editingPromoId === cleanId) {
       resetPromoForm();
     }
-    if (viewingPromotion?.id === promo.id) {
+    if (viewingPromotion?.id === cleanId) {
       setViewingPromotion(null);
     }
 
@@ -875,7 +911,7 @@ export default function AdminDashboard({
       }));
     }
     await onRefreshData();
-    setPromoAlert({
+    setPromoHistoryAlert({
       type: 'success',
       message: `បានលុបប្រូម៉ូសិន និង Reset bonus_points ទៅ 0 សម្រាប់ម៉ូដែលដែលពាក់ព័ន្ធរួចរាល់!`,
     });
@@ -1664,7 +1700,7 @@ export default function AdminDashboard({
                     {editingPromoId && (
                       <button
                         type="button"
-                        onClick={resetPromoForm}
+                        onClick={() => resetPromoForm()}
                         className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 transition-colors"
                       >
                         <X className="w-3.5 h-3.5" />
@@ -1673,21 +1709,29 @@ export default function AdminDashboard({
                     )}
                   </div>
 
-                  {promoAlert && (
+                  {promoFormAlert && (
                     <div
                       role="alert"
                       className={`rounded-xl px-3.5 py-2.5 text-xs font-medium border flex items-start gap-2 ${
-                        promoAlert.type === 'success'
+                        promoFormAlert.type === 'success'
                           ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                           : 'bg-rose-50 border-rose-200 text-rose-800'
                       }`}
                     >
-                      {promoAlert.type === 'success' ? (
+                      {promoFormAlert.type === 'success' ? (
                         <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                       ) : (
                         <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                       )}
-                      <span>{promoAlert.message}</span>
+                      <span className="flex-1">{promoFormAlert.message}</span>
+                      <button
+                        type="button"
+                        onClick={() => setPromoFormAlert(null)}
+                        aria-label="Close alert"
+                        className="opacity-70 hover:opacity-100 shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   )}
 
@@ -1826,7 +1870,7 @@ export default function AdminDashboard({
                       {editingPromoId && (
                         <button
                           type="button"
-                          onClick={resetPromoForm}
+                          onClick={() => resetPromoForm()}
                           disabled={isSavingPromo}
                           className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors"
                         >
@@ -1879,6 +1923,32 @@ export default function AdminDashboard({
                       <span>Sync Status</span>
                     </button>
                   </div>
+
+                  {promoHistoryAlert && (
+                    <div
+                      role="alert"
+                      className={`rounded-xl px-3.5 py-2.5 text-xs font-medium border flex items-start gap-2 ${
+                        promoHistoryAlert.type === 'success'
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                          : 'bg-rose-50 border-rose-200 text-rose-800'
+                      }`}
+                    >
+                      {promoHistoryAlert.type === 'success' ? (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                      ) : (
+                        <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                      )}
+                      <span className="flex-1">{promoHistoryAlert.message}</span>
+                      <button
+                        type="button"
+                        onClick={() => setPromoHistoryAlert(null)}
+                        aria-label="Close history alert"
+                        className="opacity-70 hover:opacity-100 shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
 
                   {displayedPromotions.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-slate-200 py-8 px-4 text-center space-y-1.5">

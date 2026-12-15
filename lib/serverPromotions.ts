@@ -514,10 +514,11 @@ export async function savePromotionOnServer(
       return {
         ok: false,
         status: 500,
-        error: `Supabase promotion lookup error: ${existingErr.message}`,
+        error: `Supabase update promotion error: ${existingErr.message}`,
       };
     }
 
+    const foundBeforeUpdate = Boolean(existingPromo);
     if (existingPromo) {
       previousModelCodes = strArrayVal(existingPromo as DbRow, 'model_codes').map(
         (c) => c.toUpperCase()
@@ -545,9 +546,10 @@ export async function savePromotionOnServer(
     if (!data) {
       return {
         ok: false,
-        status: 404,
-        error:
-          'Supabase update promotion error: រកមិនឃើញប្រូម៉ូសិនសម្រាប់កែប្រែ ឬ Supabase RLS Policy បានបិទសិទ្ធិ Update/Select (Promotion record not found or Supabase RLS policy blocked the update).',
+        status: foundBeforeUpdate ? 403 : 404,
+        error: foundBeforeUpdate
+          ? 'Supabase update promotion error: Supabase RLS policy blocked updating or returning this promotion.'
+          : 'Supabase update promotion error: Promotion record not found or blocked by Supabase RLS policy.',
       };
     }
 
@@ -575,7 +577,7 @@ export async function savePromotionOnServer(
         ok: false,
         status: 403,
         error:
-          'Supabase insert promotion error: មិនអាចរក្សាទុក ឬ អានទិន្នន័យប្រូម៉ូសិនដែលបានបង្កើតទេ (Supabase RLS policy blocked insert or select on promotions).',
+          'Supabase insert promotion error: Supabase RLS policy blocked inserting or returning this promotion.',
       };
     }
 
@@ -642,7 +644,18 @@ export async function endPromotionEarlyOnServer(
 }> {
   const cleanId = promoId.trim();
   if (!cleanId) {
-    return { ok: false, status: 400, error: 'Promotion ID is required.' };
+    return {
+      ok: false,
+      status: 400,
+      error: 'Supabase end promotion error: Promotion ID is required.',
+    };
+  }
+  if (!isUuidString(cleanId)) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Supabase end promotion error: Invalid Promotion ID format.',
+    };
   }
 
   const { data: existing, error: fetchErr } = await client
@@ -655,11 +668,20 @@ export async function endPromotionEarlyOnServer(
     if (isMissingRelationError(fetchErr)) {
       return { ok: false, status: 400, error: PROMOTIONS_MIGRATION_MISSING_ERROR };
     }
-    return { ok: false, status: 500, error: fetchErr.message };
+    return {
+      ok: false,
+      status: 500,
+      error: `Supabase end promotion error: ${fetchErr.message}`,
+    };
   }
 
   if (!existing) {
-    return { ok: false, status: 404, error: 'រកមិនឃើញប្រូម៉ូសិននេះទេ (Promotion not found).' };
+    return {
+      ok: false,
+      status: 404,
+      error:
+        'Supabase end promotion error: Promotion record not found or blocked by Supabase RLS policy.',
+    };
   }
 
   const targetCodes = strArrayVal(existing as DbRow, 'model_codes').map((c) =>
@@ -677,7 +699,11 @@ export async function endPromotionEarlyOnServer(
     .maybeSingle();
 
   if (updErr) {
-    return { ok: false, status: 500, error: updErr.message };
+    return {
+      ok: false,
+      status: 500,
+      error: `Supabase end promotion error: ${updErr.message}`,
+    };
   }
 
   if (!endedRow) {
@@ -685,7 +711,7 @@ export async function endPromotionEarlyOnServer(
       ok: false,
       status: 403,
       error:
-        'Supabase update promotion error: Promotion record not found or blocked by Supabase RLS policy.',
+        'Supabase end promotion error: Supabase RLS policy blocked ending this promotion.',
     };
   }
 
@@ -723,7 +749,18 @@ export async function deletePromotionOnServer(
 }> {
   const cleanId = promoId.trim();
   if (!cleanId) {
-    return { ok: false, status: 400, error: 'Promotion ID is required.' };
+    return {
+      ok: false,
+      status: 400,
+      error: 'Supabase delete promotion error: Promotion ID is required.',
+    };
+  }
+  if (!isUuidString(cleanId)) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Supabase delete promotion error: Invalid Promotion ID format.',
+    };
   }
 
   const { data: existing, error: fetchErr } = await client
@@ -736,11 +773,20 @@ export async function deletePromotionOnServer(
     if (isMissingRelationError(fetchErr)) {
       return { ok: false, status: 400, error: PROMOTIONS_MIGRATION_MISSING_ERROR };
     }
-    return { ok: false, status: 500, error: fetchErr.message };
+    return {
+      ok: false,
+      status: 500,
+      error: `Supabase delete promotion error: ${fetchErr.message}`,
+    };
   }
 
   if (!existing) {
-    return { ok: false, status: 404, error: 'រកមិនឃើញប្រូម៉ូសិននេះទេ (Promotion not found).' };
+    return {
+      ok: false,
+      status: 404,
+      error:
+        'Supabase delete promotion error: Promotion record not found or blocked by Supabase RLS policy.',
+    };
   }
 
   const targetCodes = strArrayVal(existing as DbRow, 'model_codes').map((c) =>
@@ -754,7 +800,11 @@ export async function deletePromotionOnServer(
     .select('id');
 
   if (delErr) {
-    return { ok: false, status: 500, error: delErr.message };
+    return {
+      ok: false,
+      status: 500,
+      error: `Supabase delete promotion error: ${delErr.message}`,
+    };
   }
 
   if (!deletedRows || deletedRows.length === 0) {
@@ -762,7 +812,7 @@ export async function deletePromotionOnServer(
       ok: false,
       status: 403,
       error:
-        'Supabase delete promotion error: Promotion record not found or blocked by Supabase RLS policy.',
+        'Supabase delete promotion error: Supabase RLS policy blocked deleting this promotion.',
     };
   }
 

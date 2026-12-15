@@ -1,18 +1,29 @@
 import crypto from 'crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
+export function getSupabaseServiceRoleKey(): string {
+  return (
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    process.env.SUPABASE_SECRET_KEY?.trim() ||
+    process.env.SUPABASE_SERVICE_KEY?.trim() ||
+    ''
+  );
+}
+
 export function getSupabaseServerConfig(): {
   url: string;
   key: string;
   isConfigured: boolean;
+  hasServiceRole: boolean;
 } {
   const url =
     process.env.VITE_SUPABASE_URL?.trim() ||
     process.env.SUPABASE_URL?.trim() ||
     process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ||
     '';
+  const serviceKey = getSupabaseServiceRoleKey();
   const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    serviceKey ||
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
     process.env.VITE_SUPABASE_ANON_KEY?.trim() ||
     process.env.SUPABASE_ANON_KEY?.trim() ||
@@ -25,7 +36,7 @@ export function getSupabaseServerConfig(): {
     url.startsWith('https://') &&
     !url.includes('your-project-ref');
 
-  return { url, key, isConfigured };
+  return { url, key, isConfigured, hasServiceRole: Boolean(serviceKey) };
 }
 
 export function createServerSupabaseClient(): SupabaseClient | null {
