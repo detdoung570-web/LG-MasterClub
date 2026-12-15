@@ -1030,6 +1030,7 @@ export default function ClubApp() {
 
         <HeaderProfile
           profile={activeTechnician}
+          activeTab={activeTab}
           isSyncing={isSyncing}
           isProfileLoading={
             !hasCompletedInitialSync && currentUser.role === 'technician'
@@ -1127,7 +1128,18 @@ export default function ClubApp() {
           </AnimatePresence>
         </main>
 
-        <BottomNav activeTab={activeTab} onSelectTab={handleTabChange} />
+        <BottomNav
+          activeTab={activeTab}
+          isHistoryActive={showAllScanHistory}
+          onSelectTab={handleTabChange}
+          onOpenHistory={() => {
+            hapticSelection();
+            setActiveTab('home');
+            setShowAllScanHistory(true);
+            scrollMainViewToTop(mainContainerRef.current);
+            void refreshLiveData();
+          }}
+        />
       </div>
     </div>
   );

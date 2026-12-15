@@ -59,6 +59,12 @@
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
+.bayon-regular {
+  font-family: var(--font-bayon), "Bayon", sans-serif;
+  font-weight: 400;
+  font-style: normal;
+}
+
 @keyframes scan-beam {
   0%, 100% {
     transform: translateY(0%);

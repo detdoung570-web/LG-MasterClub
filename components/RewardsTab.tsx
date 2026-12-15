@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   Gift,
+  Phone,
   Ticket,
   X,
   XCircle,
@@ -115,19 +116,19 @@ export default function RewardsTab({
     setSelectedReward(null);
   };
 
-  const filterTabs: { id: RewardsFilterTab; label: string }[] = [
-    { id: 'all', label: 'ទាំងអស់' },
-    { id: 'redeemable', label: `អាចប្តូរបាន (${redeemableRewards.length})` },
+  const filterTabs: { id: RewardsFilterTab; label: string; count?: number }[] = [
+    { id: 'all', label: 'ទាំងអស់', count: rewards.length },
+    { id: 'redeemable', label: 'អាចប្តូរបាន', count: redeemableRewards.length },
     { id: 'history', label: 'ប្រវត្តិប្តូរ' },
   ];
 
   return (
     <div className="space-y-4">
-      {/* Three Filter Pill Tabs */}
+      {/* Three Pill Filter Tabs */}
       <div
         role="tablist"
         aria-label="Rewards filter tabs"
-        className="flex items-center justify-center gap-2 overflow-x-auto py-0.5"
+        className="flex items-center gap-2 overflow-x-auto py-0.5"
       >
         {filterTabs.map((tab) => {
           const isActive = activeFilterTab === tab.id;
@@ -139,13 +140,22 @@ export default function RewardsTab({
               aria-selected={isActive}
               onClick={() => handleSelectFilterTab(tab.id)}
               onDoubleClick={() => scrollMainViewToTop()}
-              className={`touch-manipulation min-h-[38px] px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#A51438] ${
+              className={`touch-manipulation min-h-[38px] px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap inline-flex items-center gap-1.5 transition-all active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#A51438] ${
                 isActive
-                  ? 'bg-[#A51438] text-white shadow-xs'
-                  : 'bg-[#7E7E7E] hover:bg-[#6E6E6E] text-white'
+                  ? 'bg-[#18181B] text-white shadow-xs'
+                  : 'bg-white border border-zinc-200/90 text-zinc-700 hover:border-zinc-300'
               }`}
             >
-              {tab.label}
+              <span>{tab.label}</span>
+              {tab.count !== undefined && (
+                <span
+                  className={`font-mono tabular-nums text-[11px] ${
+                    isActive ? 'text-zinc-300' : 'text-zinc-400'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              )}
             </button>
           );
         })}
@@ -155,7 +165,7 @@ export default function RewardsTab({
       {activeFilterTab === 'history' ? (
         <section aria-label="Redemption history" className="space-y-2.5">
           {redemptions.length === 0 ? (
-            <div className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-6 text-center space-y-3">
+            <div className="rounded-2xl bg-white border border-zinc-200/80 shadow-xs p-6 text-center space-y-3">
               <div className="w-11 h-11 rounded-2xl bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center mx-auto">
                 <Ticket className="w-5 h-5 text-[#A51438]" />
               </div>
@@ -176,28 +186,28 @@ export default function RewardsTab({
               </button>
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="rounded-2xl bg-white border border-zinc-200/80 shadow-xs divide-y divide-zinc-100 overflow-hidden">
               {redemptions.map((item) => (
                 <div
                   key={item.id}
-                  className="rounded-2xl bg-white border border-zinc-200 shadow-sm px-3.5 py-3 flex items-center justify-between gap-3"
+                  className="px-3.5 py-3 flex items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-9 h-9 rounded-xl bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center shrink-0">
                       <Ticket className="w-4 h-4 text-[#A51438]" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-zinc-900 truncate">
+                      <p className="text-xs font-bold text-zinc-950 truncate">
                         {item.rewardTitle}
                       </p>
                       <p className="text-[11px] text-zinc-500 font-mono truncate mt-0.5">
-                        {item.referenceCode} • {item.redeemedAt}
+                        {item.referenceCode} · {item.redeemedAt}
                       </p>
                     </div>
                   </div>
 
                   <div className="text-right shrink-0">
-                    <span className="text-xs font-mono font-bold text-zinc-900 tabular-nums block">
+                    <span className="text-xs font-mono font-bold text-zinc-950 tabular-nums block">
                       -{formatPointsValue(item.pointsCost)} ពិន្ទុ
                     </span>
                     {item.status === 'approved' ? (
@@ -223,9 +233,9 @@ export default function RewardsTab({
           )}
         </section>
       ) : (
-        <section aria-label="Available rewards">
+        <section aria-label="Available rewards" className="space-y-4">
           {visibleRewards.length === 0 ? (
-            <div className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-6 text-center space-y-3">
+            <div className="rounded-2xl bg-white border border-zinc-200/80 shadow-xs p-6 text-center space-y-3">
               <div className="w-11 h-11 rounded-2xl bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center mx-auto">
                 <Gift className="w-5 h-5 text-[#A51438]" />
               </div>
@@ -260,9 +270,9 @@ export default function RewardsTab({
                 return (
                   <article
                     key={reward.id}
-                    className="rounded-2xl bg-white border border-zinc-200/90 shadow-sm p-2.5 flex flex-col justify-between"
+                    className="rounded-2xl bg-white border border-zinc-200/80 shadow-xs p-2.5 flex flex-col justify-between"
                   >
-                    {/* Top Image Box */}
+                    {/* Top Image Box + Stock Badge */}
                     <div>
                       <div className="relative w-full aspect-[4/3] rounded-xl bg-[#F3F4F6] overflow-hidden flex items-center justify-center">
                         {reward.image && !failedImageIds[reward.id] ? (
@@ -279,7 +289,7 @@ export default function RewardsTab({
                                 [reward.id]: true,
                               }))
                             }
-                            className="object-contain p-2"
+                            className="object-contain p-2.5"
                           />
                         ) : (
                           <Gift
@@ -289,26 +299,26 @@ export default function RewardsTab({
                         )}
                       </div>
 
-                      {/* Model / Reward Code Label */}
-                      <h3 className="mt-2.5 text-[12.5px] font-bold text-zinc-900 leading-snug line-clamp-2 break-words">
+                      {/* Model / Reward Code Title */}
+                      <h3 className="mt-2.5 text-[12.5px] font-bold text-zinc-950 leading-snug line-clamp-2 break-words">
                         {reward.titleKm}
                       </h3>
                     </div>
 
-                    {/* Points + Optional Price + Action Button */}
+                    {/* Points + Optional Price + Full-Width Action Button */}
                     <div className="mt-auto pt-2 space-y-2.5">
                       <div className="flex items-baseline justify-between gap-1.5 min-h-[24px]">
                         <div className="flex items-baseline gap-1 min-w-0">
                           <span className="text-[16px] font-extrabold text-zinc-950 font-mono tabular-nums leading-none">
                             {formatPointsValue(reward.pointsCost)}
                           </span>
-                          <span className="text-[11.5px] font-medium text-zinc-600 leading-none">
+                          <span className="text-[11px] font-medium text-zinc-500 leading-none">
                             ពិន្ទុ
                           </span>
                         </div>
 
                         {formattedOptionPrice && (
-                          <span className="text-[11.5px] font-medium text-zinc-500 font-mono tabular-nums whitespace-nowrap shrink-0">
+                          <span className="text-[11px] font-medium text-zinc-500 font-mono tabular-nums whitespace-nowrap shrink-0">
                             ≈ ${formattedOptionPrice}
                           </span>
                         )}
@@ -333,7 +343,7 @@ export default function RewardsTab({
                             <span>អស់ស្តុក</span>
                           ) : (
                             <>
-                              <span>ខ្វះ</span>
+                              <span>ខ្វះ:</span>
                               <span className="font-bold text-zinc-800 font-mono tabular-nums">
                                 {formatPointsValue(missingPoints)}
                               </span>
@@ -348,6 +358,14 @@ export default function RewardsTab({
               })}
             </div>
           )}
+
+          {/* Subtle GGear Pickup Notice */}
+          <div className="flex items-center justify-center gap-1.5 px-2 pt-1 text-[11px] text-zinc-500">
+            <Phone className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+            <span>
+              បុគ្គលិក GGear នឹងទូរស័ព្ទទៅអ្នក ដើម្បីណាត់ពេលមកយករង្វាន់។
+            </span>
+          </div>
         </section>
       )}
 

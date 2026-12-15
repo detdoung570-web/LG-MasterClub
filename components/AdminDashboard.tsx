@@ -3871,7 +3871,7 @@ export default function AdminDashboard({
                   </span>
 
                   {viewingPromotion.multiplierBadgeKm && (
-                    <span className="text-xs font-semibold text-slate-600">
+                    <span className="bayon-regular text-sm text-slate-600">
                       ({viewingPromotion.multiplierBadgeKm})
                     </span>
                   )}

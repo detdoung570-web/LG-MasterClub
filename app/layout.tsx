@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Kantumruy_Pro, Plus_Jakarta_Sans, JetBrains_Mono } from 'next/font/google';
+import { Kantumruy_Pro, Plus_Jakarta_Sans, JetBrains_Mono, Bayon } from 'next/font/google';
 import TelegramScript from '@/components/TelegramScript';
 import './globals.css';
 
@@ -21,6 +21,13 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ['latin'],
   weight: ['400', '500', '600'],
   variable: '--font-jetbrains-mono',
+  display: 'swap',
+});
+
+const bayon = Bayon({
+  subsets: ['khmer', 'latin'],
+  weight: '400',
+  variable: '--font-bayon',
   display: 'swap',
 });
 
@@ -59,7 +66,7 @@ export default function RootLayout({
     <html
       lang="km"
       suppressHydrationWarning
-      className={`${kantumruyPro.variable} ${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
+      className={`${kantumruyPro.variable} ${plusJakartaSans.variable} ${jetbrainsMono.variable} ${bayon.variable}`}
     >
       <body suppressHydrationWarning className="bg-[#f5f5f7] text-zinc-900 antialiased">
         <TelegramScript />
