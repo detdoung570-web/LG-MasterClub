@@ -1043,7 +1043,7 @@ export default function ScanTab({
           aria-label={
             isCameraActive || isStartingCamera
               ? 'ចុចដើម្បីបិទកាមេរ៉ាស្កេន (Tap to stop camera)'
-              : 'ចុចដើម្បីស្កេន Barcode / QR ឬ អក្សរ Serial ផ្ទាល់'
+              : 'ចុចដើម្បីស្កេន Barcode'
           }
           className="touch-manipulation relative h-52 rounded-xl bg-zinc-950 border border-zinc-800 overflow-hidden flex flex-col items-center justify-center text-center cursor-pointer hover:border-[#E11D48]/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E0B32]"
         >
@@ -1088,7 +1088,7 @@ export default function ScanTab({
               <p className="mt-3 text-xs font-medium text-zinc-200 max-w-[260px] leading-relaxed">
                 {isStartingCamera
                   ? 'កំពុងស្នើសុំបើកកាមេរ៉ាក្រោយ...'
-                  : 'ចុចដើម្បីស្កេន Barcode / QR ឬ អក្សរ Serial ផ្ទាល់'}
+                  : 'ចុចដើម្បីស្កេន Barcode'}
               </p>
             </div>
           )}
@@ -1243,7 +1243,7 @@ export default function ScanTab({
                 <p className="mt-3 text-xs font-medium text-zinc-200 max-w-[250px] leading-relaxed">
                   {isCompressingRefPhoto
                     ? 'កំពុងបង្រួមរូបភាព...'
-                    : 'ចុចប៊ូតុង «ថតរូប» ខាងក្រោមដើម្បីថត ឬ ជ្រើសរូបភាពយោង'}
+                    : 'ចុចប៊ូតុង «ថតរូប» ខាងក្រោមដើម្បីថត'}
                 </p>
               </div>
             ) : (
@@ -1266,34 +1266,9 @@ export default function ScanTab({
 
           {referencePreviewUrl && isSerialValid && (
             <p className="text-center text-xs font-semibold text-emerald-700">
-              អ្នកបានថត ឬបញ្ចូលរូបភាពដោយជោគជ័យ
+              អ្នកបានថតរូបភាពដោយជោគជ័យ
             </p>
           )}
-
-          <button
-            ref={step2PrimaryButtonRef}
-            type="button"
-            disabled={!isSerialValid || isCompressingRefPhoto || isSubmitting}
-            onClick={() => {
-              onHapticImpact('medium');
-              referencePhotoInputRef.current?.click();
-            }}
-            onDoubleClick={() => scrollMainViewToTop()}
-            className="touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-2xs active:scale-[0.98] transition-all disabled:opacity-45 disabled:cursor-not-allowed"
-          >
-            {isCompressingRefPhoto ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                <span>កំពុងបង្រួមរូបភាព...</span>
-              </>
-            ) : (
-              <>
-                <Camera className="w-4 h-4 shrink-0" />
-                <span>ថតរូប</span>
-              </>
-            )}
-          </button>
-
           {referencePhotoError && (
             <div
               role="alert"
