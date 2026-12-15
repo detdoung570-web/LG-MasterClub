@@ -8,7 +8,6 @@ import {
   Camera,
   CheckCircle2,
   Clock,
-  ImageUp,
   Loader2,
   Lock,
   ScanBarcode,
@@ -70,7 +69,6 @@ export interface ScanTabProps {
 }
 
 const READER_ELEMENT_ID = 'lg-qr-reader';
-const PHOTO_READER_ELEMENT_ID = 'lg-photo-qr-reader';
 
 const IGNORED_SERIAL_WORDS = new Set([
   'SERIAL',
@@ -238,7 +236,6 @@ export default function ScanTab({
   const [serialNumber, setSerialNumber] = useState<string>('');
   const [isCameraActive, setIsCameraActive] = useState<boolean>(false);
   const [isStartingCamera, setIsStartingCamera] = useState<boolean>(false);
-  const [isScanningPhoto, setIsScanningPhoto] = useState<boolean>(false);
   const [isOcrScanning, setIsOcrScanning] = useState<boolean>(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [scanAttemptFailed, setScanAttemptFailed] = useState<boolean>(false);
@@ -265,8 +262,6 @@ export default function ScanTab({
   const [lightboxImageUrl, setLightboxImageUrl] = useState<string | null>(null);
 
   const html5QrRef = useRef<Html5Qrcode | null>(null);
-  const photoScannerRef = useRef<Html5Qrcode | null>(null);
-  const photoFileInputRef = useRef<HTMLInputElement | null>(null);
   const referencePhotoInputRef = useRef<HTMLInputElement | null>(null);
 
   const step2ContainerRef = useRef<HTMLDivElement | null>(null);
@@ -601,11 +596,6 @@ export default function ScanTab({
     return () => {
       isMountedRef.current = false;
       void stopCameraScanner();
-      if (photoScannerRef.current) {
-        try {
-          photoScannerRef.current.clear();
-        } catch {}
-      }
       if (ocrWorkerRef.current) {
         void ocrWorkerRef.current.terminate().catch(() => {});
         ocrWorkerRef.current = null;
@@ -651,49 +641,6 @@ export default function ScanTab({
       return extractSerialNumber(text);
     },
     [getOcrWorker]
-  );
-
-  const decodeSerialFromImageFile = useCallback(
-    async (file: File): Promise<string | null> => {
-      try {
-        const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import(
-          'html5-qrcode'
-        );
-
-        if (!photoScannerRef.current) {
-          photoScannerRef.current = new Html5Qrcode(PHOTO_READER_ELEMENT_ID, {
-            verbose: false,
-            experimentalFeatures: {
-              useBarCodeDetectorIfSupported: true,
-            },
-            formatsToSupport: [
-              Html5QrcodeSupportedFormats.CODE_128,
-              Html5QrcodeSupportedFormats.CODE_39,
-              Html5QrcodeSupportedFormats.CODE_93,
-              Html5QrcodeSupportedFormats.QR_CODE,
-              Html5QrcodeSupportedFormats.DATA_MATRIX,
-              Html5QrcodeSupportedFormats.EAN_13,
-              Html5QrcodeSupportedFormats.EAN_8,
-              Html5QrcodeSupportedFormats.UPC_A,
-              Html5QrcodeSupportedFormats.UPC_E,
-              Html5QrcodeSupportedFormats.ITF,
-              Html5QrcodeSupportedFormats.CODABAR,
-            ],
-          });
-        }
-
-        const decodedText = await photoScannerRef.current.scanFile(file, true);
-        if (decodedText.trim()) return decodedText;
-      } catch {}
-
-      try {
-        const extracted = await runOcrOnBlob(file);
-        if (isValidSerialFormat(extracted)) return extracted;
-      } catch {}
-
-      return null;
-    },
-    [runOcrOnBlob]
   );
 
   const startCameraOcrPolling = useCallback(() => {
@@ -763,7 +710,7 @@ export default function ScanTab({
       !navigator.mediaDevices?.getUserMedia
     ) {
       setCameraError(
-        'កម្មវិធីរុករកនេះមិនគាំទ្រការបើកកាមេរ៉ាផ្ទាល់ទេ — សូមប្រើ «ស្កេនពីរូបភាព (Scan Photo)»។'
+        'កម្មវិធីរុករកនេះមិនគាំទ្រការបើកកាមេរ៉ាផ្ទាល់ទេ — សូមបើកតាមកម្មវិធី Telegram ឬ ឧបករណ៍ដែលមានកាមេរ៉ា។'
       );
       return;
     }
@@ -838,63 +785,19 @@ export default function ScanTab({
         errMsg.toLowerCase().includes('permission')
       ) {
         setCameraError(
-          'សិទ្ធិប្រើកាមេរ៉ាត្រូវបានបដិសេធ — សូមអនុញ្ញាតកាមេរ៉ាក្នុង Browser ឬ ប្រើប៊ូតុង «ស្កេនពីរូបភាព» ខាងក្រោម។'
+          'សិទ្ធិប្រើកាមេរ៉ាត្រូវបានបដិសេធ — សូមអនុញ្ញាតកាមេរ៉ាក្នុង Browser ឬ Telegram Settings។'
         );
       } else if (
         errName === 'NotFoundError' ||
         errMsg.toLowerCase().includes('not found') ||
         errMsg.toLowerCase().includes('no camera')
       ) {
-        setCameraError(
-          'រកមិនឃើញកាមេរ៉ានៅលើឧបករណ៍នេះទេ — សូមប្រើប៊ូតុង «ស្កេនពីរូបភាព» ខាងក្រោម។'
-        );
+        setCameraError('រកមិនឃើញកាមេរ៉ានៅលើឧបករណ៍នេះទេ។');
       } else {
         setCameraError(
-          'មិនអាចបើកកាមេរ៉ាផ្ទាល់បានទេ — សូមប្រើប៊ូតុង «ស្កេនពីរូបភាព» ខាងក្រោមដើម្បីស្កេន Barcode/Serial ពីរូបភាព។'
+          'មិនអាចបើកកាមេរ៉ាផ្ទាល់បានទេ — សូមពិនិត្យសិទ្ធិកាមេរ៉ា ហើយព្យាយាមម្តងទៀត។'
         );
       }
-    }
-  };
-
-  const handlePhotoFileChange = async (
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const file = e.target.files?.[0];
-    if (photoFileInputRef.current) photoFileInputRef.current.value = '';
-    if (!file) return;
-
-    onHapticImpact('medium');
-    setErrorMessage(null);
-    setCameraError(null);
-    setScanAttemptFailed(false);
-
-    if (isCameraActive) await stopCameraScanner();
-
-    if (!file.type.startsWith('image/')) {
-      setCameraError(
-        'សូមជ្រើសរើសឯកសាររូបភាព (JPG, PNG, WebP) ដែលមាន Barcode ឬ Serial Number លើម៉ាស៊ីនត្រជាក់។'
-      );
-      return;
-    }
-
-    setIsScanningPhoto(true);
-    try {
-      const detected = await decodeSerialFromImageFile(file);
-      if (!isMountedRef.current) return;
-
-      if (detected) {
-        applyScannedValue(detected);
-        onHapticImpact('light');
-      } else {
-        setSerialNumber('');
-        clearReferencePhoto();
-        setScanAttemptFailed(true);
-        setCameraError(
-          'មិនអាចអាន Barcode/Serial ពីរូបភាពនេះបានទេ — សូមថតឱ្យច្បាស់ល្អ រួចស្កេនម្តងទៀត។'
-        );
-      }
-    } finally {
-      if (isMountedRef.current) setIsScanningPhoto(false);
     }
   };
 
@@ -1055,16 +958,7 @@ export default function ScanTab({
     Boolean(referenceFile);
 
   return (
-    <div className="space-y-5">
-      <div id={PHOTO_READER_ELEMENT_ID} className="hidden" aria-hidden="true" />
-
-      <input
-        ref={photoFileInputRef}
-        type="file"
-        accept="image/*"
-        onChange={(e) => void handlePhotoFileChange(e)}
-        className="hidden"
-      />
+    <div className="space-y-4">
       <input
         ref={referencePhotoInputRef}
         type="file"
@@ -1168,7 +1062,7 @@ export default function ScanTab({
           <div
             aria-hidden="true"
             className={`pointer-events-none z-20 absolute inset-x-5 top-7 bottom-7 overflow-hidden transition-opacity duration-200 ${
-              isCameraActive || isScanningPhoto ? 'opacity-100' : 'opacity-45'
+              isCameraActive ? 'opacity-100' : 'opacity-45'
             }`}
           >
             <div className="h-full w-full relative">
@@ -1180,12 +1074,12 @@ export default function ScanTab({
             <div className="relative z-10 flex flex-col items-center px-6">
               <div
                 className={`w-12 h-12 rounded-2xl flex items-center justify-center border transition-colors ${
-                  isStartingCamera || isScanningPhoto
+                  isStartingCamera
                     ? 'bg-[#9E0B32]/30 border-[#FB7185]/60 text-[#FDA4AF]'
                     : 'bg-zinc-800 border-zinc-700 text-zinc-200'
                 }`}
               >
-                {isScanningPhoto ? (
+                {isStartingCamera ? (
                   <Loader2 className="w-6 h-6 animate-spin" />
                 ) : (
                   <ScanBarcode className="w-6 h-6" strokeWidth={1.8} />
@@ -1194,9 +1088,7 @@ export default function ScanTab({
               <p className="mt-3 text-xs font-medium text-zinc-200 max-w-[260px] leading-relaxed">
                 {isStartingCamera
                   ? 'កំពុងស្នើសុំបើកកាមេរ៉ាក្រោយ...'
-                  : isScanningPhoto
-                    ? 'កំពុងអាន Barcode / Serial ពីរូបភាព...'
-                    : 'ចុចដើម្បីស្កេន Barcode / QR ឬ អក្សរ Serial ផ្ទាល់'}
+                  : 'ចុចដើម្បីស្កេន Barcode / QR ឬ អក្សរ Serial ផ្ទាល់'}
               </p>
             </div>
           )}
@@ -1221,29 +1113,6 @@ export default function ScanTab({
             <span className="leading-relaxed">{cameraError}</span>
           </div>
         )}
-
-        <button
-          type="button"
-          onClick={() => {
-            onHapticImpact('light');
-            photoFileInputRef.current?.click();
-          }}
-          onDoubleClick={() => scrollMainViewToTop()}
-          disabled={isScanningPhoto || isStartingCamera}
-          className="touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-xs active:scale-[0.98] transition-all disabled:opacity-50"
-        >
-          {isScanningPhoto ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-              <span>កំពុងអានរូបភាព...</span>
-            </>
-          ) : (
-            <>
-              <ImageUp className="w-4 h-4 shrink-0" />
-              <span>ស្កេនពីរូបភាព</span>
-            </>
-          )}
-        </button>
 
         {serialInputStatus && (
           <div
@@ -1374,7 +1243,7 @@ export default function ScanTab({
                 <p className="mt-3 text-xs font-medium text-zinc-200 max-w-[250px] leading-relaxed">
                   {isCompressingRefPhoto
                     ? 'កំពុងបង្រួមរូបភាព...'
-                    : 'ចុចប៊ូតុង «បញ្ចូលរូបភាព» ខាងក្រោមដើម្បីថត ឬ ជ្រើសរូបភាពយោង'}
+                    : 'ចុចប៊ូតុង «ថតរូប» ខាងក្រោមដើម្បីថត ឬ ជ្រើសរូបភាពយោង'}
                 </p>
               </div>
             ) : (
@@ -1420,7 +1289,7 @@ export default function ScanTab({
             ) : (
               <>
                 <Camera className="w-4 h-4 shrink-0" />
-                <span>បញ្ចូលរូបភាព</span>
+                <span>ថតរូប</span>
               </>
             )}
           </button>

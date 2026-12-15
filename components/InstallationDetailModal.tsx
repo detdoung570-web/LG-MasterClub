@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
 import {
   AirVent,
   Calendar,
@@ -54,6 +55,7 @@ export default function InstallationDetailModal({
   onClose,
 }: InstallationDetailModalProps) {
   const [copiedSerial, setCopiedSerial] = useState(false);
+  const [failedPhotoId, setFailedPhotoId] = useState<string | null>(null);
 
   const handleCopySerial = async (serialNumber: string) => {
     try {
@@ -176,6 +178,29 @@ export default function InstallationDetailModal({
                   <span>{installation.rejectionReason}</span>
                 </div>
               )}
+
+              {(installation.referenceImageUrl ||
+                installation.referencePhotoUrl ||
+                installation.serialPhotoUrl) &&
+                failedPhotoId !== installation.id && (
+                  <div className="relative w-full h-40 rounded-xl overflow-hidden bg-zinc-100 border border-zinc-200">
+                    <Image
+                      src={
+                        installation.referenceImageUrl ||
+                        installation.referencePhotoUrl ||
+                        installation.serialPhotoUrl ||
+                        ''
+                      }
+                      alt={`${installation.modelCode} · ${installation.serialNumber}`}
+                      fill
+                      sizes="360px"
+                      unoptimized
+                      referrerPolicy="no-referrer"
+                      onError={() => setFailedPhotoId(installation.id)}
+                      className="object-cover"
+                    />
+                  </div>
+                )}
 
               {/* Detailed Info Rows */}
               <div className="rounded-xl bg-white border border-zinc-200 divide-y divide-zinc-200">

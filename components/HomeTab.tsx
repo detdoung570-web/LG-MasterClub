@@ -2,7 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import { AirVent, Gift } from "lucide-react";
+import {
+  AirVent,
+  ArrowUpRight,
+  Gift,
+  ScanBarcode,
+} from "lucide-react";
 import { motion } from "motion/react";
 import InstallationDetailModal, {
   getInstallationStatusKind,
@@ -42,15 +47,15 @@ const HOME_RECENT_LIMIT = 3;
 function formatMemberNumber(profile: TechnicianProfile): string {
   if (profile.telegramId && profile.telegramId > 0) {
     const raw = String(profile.telegramId);
-    const tail = raw.slice(-6).padStart(4, "0");
+    const tail = raw.slice(-5).padStart(5, "0");
     return `LGM ${tail}`;
   }
   const digits = profile.phone.replace(/\D/g, "");
   if (digits.length >= 4) {
-    return `LGM ${digits.slice(-6)}`;
+    return `LGM ${digits.slice(-5).padStart(5, "0")}`;
   }
   const cleanId = profile.id.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
-  return `LGM ${cleanId.slice(0, 6) || "CLUB"}`;
+  return `LGM ${(cleanId.slice(0, 5) || "00001").padStart(5, "0")}`;
 }
 
 export default function HomeTab({
@@ -68,6 +73,9 @@ export default function HomeTab({
     useState<InstallationRecord | null>(null);
   const [failedRewardImageId, setFailedRewardImageId] = useState<string | null>(
     null
+  );
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>(
+    {}
   );
   const [promoClockMs, setPromoClockMs] = useState<number>(() => Date.now());
 
@@ -140,14 +148,6 @@ export default function HomeTab({
     });
   }, [promotions, racModels, promoClockMs]);
 
-  const pendingInstallationsCount = useMemo(
-    () =>
-      installations.filter(
-        (item) => getInstallationStatusKind(item.status) === "pending"
-      ).length,
-    [installations]
-  );
-
   const recentInstallations = installations.slice(0, HOME_RECENT_LIMIT);
 
   const nextReward = useMemo(() => {
@@ -219,7 +219,7 @@ export default function HomeTab({
               className="touch-manipulation w-full text-left rounded-2xl bg-white border border-zinc-200/80 shadow-xs hover:border-[#F3C6D0] active:scale-[0.99] transition-all overflow-hidden flex items-stretch focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
             >
               {/* Crimson Multiplier / Bonus Left Badge */}
-              <div className="w-24 shrink-0 bg-[#A51438] text-white px-2.5 py-3.5 flex items-center justify-center text-center">
+              <div className="w-24 shrink-0 bg-gradient-to-br from-[#A51438] to-[#7F0827] text-white px-2.5 py-3.5 flex items-center justify-center text-center">
                 <span className="bayon-regular text-xl tracking-wide leading-tight break-words">
                   {bonusLabel}
                 </span>
@@ -245,18 +245,29 @@ export default function HomeTab({
 
   return (
     <div className="space-y-4">
-      {/* Dark Charcoal Member Points Card */}
+      {/* Dark Gradient / Crimson Member Points Card */}
       <section aria-label="Member points card">
-        <div className="rounded-[22px] bg-[#141416] text-white p-5 border border-zinc-800 shadow-md">
-          <div className="rounded-2xl border border-white/10 p-4 space-y-5">
-            <p className="text-[10px] font-semibold tracking-[0.14em] text-zinc-400 uppercase leading-relaxed">
-              LG MASTER
-              <br />
-              INSTALLATION CLUB
-            </p>
+        <div className="relative overflow-hidden rounded-[22px] bg-gradient-to-br from-[#18181B] via-[#2D1018] to-[#8A0F2E] text-white p-5 border border-[#A51438]/40 shadow-lg shadow-[#A51438]/15">
+          {/* Subtle Crimson Radial Highlight */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-12 -right-12 w-44 h-44 rounded-full bg-[#E11D48]/20 blur-2xl"
+          />
+
+          <div className="relative rounded-2xl border border-white/12 bg-black/20 backdrop-blur-[2px] p-4 space-y-5">
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-[10px] font-semibold tracking-[0.14em] text-zinc-300 uppercase leading-relaxed">
+                LG MASTER
+                <br />
+                INSTALLATION CLUB
+              </p>
+              <span className="text-[11px] font-bold tracking-wider text-white/90 font-mono tabular-nums">
+                {memberNumberLabel}
+              </span>
+            </div>
 
             <div>
-              <p className="text-xs font-medium text-zinc-300">
+              <p className="text-xs font-medium text-zinc-200">
                 ពិន្ទុរបស់អ្នក
               </p>
               <div className="mt-1 flex items-baseline justify-between gap-2">
@@ -266,38 +277,38 @@ export default function HomeTab({
                     initial={{ scale: 1.04 }}
                     animate={{ scale: 1 }}
                     transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                    className="text-[42px] font-extrabold text-white font-mono tabular-nums tracking-tight leading-none"
+                    className="text-[44px] font-extrabold text-white font-mono tabular-nums tracking-tight leading-none"
                   >
                     {formatPointsValue(profile.points)}
                   </motion.span>
-                  <span className="text-sm font-semibold text-zinc-300">
+                  <span className="text-sm font-semibold text-zinc-200">
                     ពិន្ទុ
                   </span>
                 </div>
 
                 {formattedDollarValue && (
-                  <span className="text-sm font-medium text-zinc-300 font-mono tabular-nums shrink-0">
+                  <span className="text-sm font-medium text-zinc-200 font-mono tabular-nums shrink-0">
                     ≈ ${formattedDollarValue}
                   </span>
                 )}
               </div>
             </div>
 
-            <div className="flex items-end justify-between gap-3 pt-1">
+            <div className="flex items-end justify-between gap-3 pt-1 border-t border-white/10">
               <div className="min-w-0">
-                <p className="text-[9.5px] font-semibold tracking-widest text-zinc-500 uppercase">
+                <p className="text-[9.5px] font-semibold tracking-widest text-zinc-300/80 uppercase">
                   MEMBER
                 </p>
-                <p className="text-xs font-bold tracking-wide text-zinc-100 truncate mt-0.5 uppercase">
+                <p className="text-xs font-bold tracking-wide text-white truncate mt-0.5 uppercase">
                   {profile.displayName}
                 </p>
               </div>
               <div className="text-right shrink-0">
-                <p className="text-[9.5px] font-semibold tracking-widest text-zinc-500 uppercase">
-                  MEMBER NO.
+                <p className="text-[9.5px] font-semibold tracking-widest text-zinc-300/80 uppercase">
+                  TIER
                 </p>
-                <p className="text-xs font-bold tracking-wider text-zinc-100 font-mono tabular-nums mt-0.5">
-                  {memberNumberLabel}
+                <p className="text-xs font-bold text-[#FDA4AF] mt-0.5">
+                  {profile.tierName}
                 </p>
               </div>
             </div>
@@ -308,36 +319,62 @@ export default function HomeTab({
       {/* Active Time-Windowed Promotion Banner (hidden when none active/expired/ended) */}
       {activePromoSection}
 
-      {/* 3-Column Summary Stat Row */}
+      {/* Large Crimson Scan CTA Card */}
+      <section aria-label="Quick barcode scan action">
+        <button
+          type="button"
+          onClick={onNavigateToScan}
+          onDoubleClick={() => scrollMainViewToTop()}
+          className="touch-manipulation w-full text-left rounded-2xl bg-gradient-to-r from-[#A51438] via-[#9E0B32] to-[#7F0827] hover:from-[#8A0F2E] hover:to-[#6E0721] text-white px-4 py-3.5 shadow-md shadow-[#A51438]/20 active:scale-[0.99] transition-all flex items-center justify-between gap-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#A51438]"
+        >
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+              <ScanBarcode className="w-5 h-5 text-white" strokeWidth={2.1} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[16px] font-extrabold tracking-tight leading-tight">
+                ស្កេន
+              </p>
+              <p className="text-[11px] text-white/85 truncate mt-0.5">
+                ស្កេនបាកូដម៉ាស៊ីនត្រជាក់ ដើម្បីទទួលពិន្ទុ
+              </p>
+            </div>
+          </div>
+
+          <span className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+            <ArrowUpRight className="w-4 h-4 text-white" strokeWidth={2.3} />
+          </span>
+        </button>
+      </section>
+
+      {/* 2-Column Stat Cards with Large Numbers, Units & Minimalist Icons */}
       <section
         aria-label="Technician summary statistics"
-        className="grid grid-cols-3 gap-2.5"
+        className="grid grid-cols-2 gap-3"
       >
         <button
           type="button"
           onClick={onViewAllHistory}
           onDoubleClick={() => scrollMainViewToTop()}
-          className="touch-manipulation text-left rounded-2xl bg-white border border-zinc-200/80 shadow-xs hover:border-[#F3C6D0] active:scale-[0.98] transition-all p-3.5 min-h-[82px] flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
+          className="touch-manipulation text-left rounded-2xl bg-white border border-zinc-200/80 shadow-xs hover:border-[#F3C6D0] active:scale-[0.98] transition-all p-4 min-h-[140px] flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
         >
-          <p className="text-xl font-extrabold text-zinc-950 font-mono tabular-nums leading-none">
-            {profile.totalInstallations}
-          </p>
-          <p className="text-[11px] font-medium text-zinc-500 leading-tight mt-2">
-            ម៉ាស៊ីនបានតម្លើង
-          </p>
-        </button>
+          <div className="flex items-start justify-between gap-2 w-full">
+            <div className="flex items-baseline gap-1.5 min-w-0">
+              <span className="text-[40px] font-extrabold text-[#4A0518] font-mono tabular-nums leading-none tracking-tight">
+                {profile.totalInstallations}
+              </span>
+              <span className="text-[13.5px] font-bold text-zinc-900 leading-none">
+                គ្រឿង
+              </span>
+            </div>
+            <AirVent
+              className="w-12 h-12 text-zinc-500 shrink-0 -mt-0.5"
+              strokeWidth={1.35}
+            />
+          </div>
 
-        <button
-          type="button"
-          onClick={onViewAllHistory}
-          onDoubleClick={() => scrollMainViewToTop()}
-          className="touch-manipulation text-left rounded-2xl bg-white border border-zinc-200/80 shadow-xs hover:border-[#F3C6D0] active:scale-[0.98] transition-all p-3.5 min-h-[82px] flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
-        >
-          <p className="text-xl font-extrabold text-zinc-950 font-mono tabular-nums leading-none">
-            {pendingInstallationsCount}
-          </p>
-          <p className="text-[11px] font-medium text-zinc-500 leading-tight mt-2">
-            កំពុងពិនិត្យ
+          <p className="text-[13px] font-bold text-zinc-950 leading-snug mt-4">
+            ម៉ាស៊ីនបានតម្លើង
           </p>
         </button>
 
@@ -345,103 +382,28 @@ export default function HomeTab({
           type="button"
           onClick={onNavigateToRewards}
           onDoubleClick={() => scrollMainViewToTop()}
-          className="touch-manipulation text-left rounded-2xl bg-white border border-zinc-200/80 shadow-xs hover:border-[#F3C6D0] active:scale-[0.98] transition-all p-3.5 min-h-[82px] flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
+          className="touch-manipulation text-left rounded-2xl bg-white border border-zinc-200/80 shadow-xs hover:border-[#F3C6D0] active:scale-[0.98] transition-all p-4 min-h-[140px] flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
         >
-          <p className="text-xl font-extrabold text-zinc-950 font-mono tabular-nums leading-none">
-            {profile.totalRedeemed}
-          </p>
-          <p className="text-[11px] font-medium text-zinc-500 leading-tight mt-2">
-            រង្វាន់បានប្តូរ
+          <div className="flex items-start justify-between gap-2 w-full">
+            <div className="flex items-baseline gap-1.5 min-w-0">
+              <span className="text-[40px] font-extrabold text-[#4A0518] font-mono tabular-nums leading-none tracking-tight">
+                {profile.totalRedeemed}
+              </span>
+              <span className="text-[13.5px] font-bold text-zinc-900 leading-none">
+                រង្វាន់
+              </span>
+            </div>
+            <Gift
+              className="w-12 h-12 text-zinc-500 shrink-0 -mt-0.5"
+              strokeWidth={1.35}
+            />
+          </div>
+
+          <p className="text-[13px] font-bold text-zinc-950 leading-snug mt-4">
+            រង្វាន់ដែលបានប្តូរ
           </p>
         </button>
       </section>
-
-      {/* Recent Activity List */}
-      <section aria-label="Recent installation activity" className="space-y-2">
-        <div className="flex items-center justify-between gap-2 px-0.5">
-          <h3 className="text-[15px] font-bold text-zinc-950">
-            សកម្មភាពថ្មីៗ
-          </h3>
-          <button
-            type="button"
-            onClick={onViewAllHistory}
-            onDoubleClick={() => scrollMainViewToTop()}
-            className="touch-manipulation min-h-[40px] px-2 -mr-2 rounded-xl text-xs font-bold text-[#A51438] hover:bg-[#FDF2F4] active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
-          >
-            មើលទាំងអស់
-          </button>
-        </div>
-
-        {installations.length === 0 ? (
-          <div className="rounded-2xl bg-white border border-zinc-200/80 shadow-xs p-5 text-center">
-            <p className="text-sm font-semibold text-zinc-800">
-              មិនទាន់មានប្រវត្តិដំឡើងនៅឡើយទេ
-            </p>
-            <p className="text-xs text-zinc-500 mt-1">
-              ចុចប៊ូតុងស្កេនខាងក្រោមដើម្បីទទួលពិន្ទុដំបូងរបស់អ្នក
-            </p>
-          </div>
-        ) : (
-          <div className="rounded-2xl bg-white border border-zinc-200/80 shadow-xs divide-y divide-zinc-100 overflow-hidden">
-            {recentInstallations.map((item) => {
-              const statusKind = getInstallationStatusKind(item.status);
-              const statusLabel =
-                statusKind === "approved"
-                  ? "បានអនុម័ត"
-                  : statusKind === "pending"
-                    ? "កំពុងពិនិត្យ"
-                    : "បដិសេធ";
-              const pointsToneClass =
-                statusKind === "approved"
-                  ? "text-emerald-700"
-                  : statusKind === "pending"
-                    ? "text-amber-700"
-                    : "text-rose-700";
-
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setSelectedInstallation(item)}
-                  onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation w-full min-h-[64px] text-left hover:bg-zinc-50/80 active:bg-zinc-100/70 transition-colors px-3.5 py-3 flex items-center justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A51438]"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-zinc-100 flex items-center justify-center shrink-0">
-                      <AirVent
-                        className="w-4 h-4 text-zinc-600"
-                        strokeWidth={1.8}
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[13.5px] font-bold text-zinc-950 font-mono tracking-tight truncate">
-                        {item.modelCode}
-                      </p>
-                      <p className="text-[11px] text-zinc-500 truncate mt-0.5">
-                        {item.installedAt} · {statusLabel}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="text-right shrink-0 flex items-baseline gap-1">
-                    <span
-                      className={`text-[15px] font-extrabold font-mono tabular-nums ${pointsToneClass}`}
-                    >
-                      +{formatPointsValue(item.totalPoints)}
-                    </span>
-                    {item.bonusPoints > 0 && (
-                      <span className="text-[11px] font-semibold text-zinc-500 font-mono tabular-nums">
-                        +{formatPointsValue(item.bonusPoints)}
-                      </span>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
       {/* Next Reward Progress Card */}
       {nextReward && (
         <section aria-label="Next reward progress">

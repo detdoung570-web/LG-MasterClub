@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Image from 'next/image';
 import {
   AirVent,
   AlertCircle,
@@ -32,13 +33,6 @@ interface ScanHistoryViewProps {
 
 type HistoryFilter = 'all' | InstallationStatusKind;
 
-const FILTER_OPTIONS: { id: HistoryFilter; labelKm: string }[] = [
-  { id: 'all', labelKm: 'ទាំងអស់' },
-  { id: 'approved', labelKm: 'បានអនុម័ត' },
-  { id: 'pending', labelKm: 'កំពុងពិនិត្យ' },
-  { id: 'rejected', labelKm: 'បដិសេធ' },
-];
-
 export default function ScanHistoryView({
   installations,
   isLoading = false,
@@ -51,6 +45,9 @@ export default function ScanHistoryView({
     useState<InstallationRecord | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<HistoryFilter>('all');
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>(
+    {}
+  );
 
   const statusCounts = useMemo(() => {
     const counts: Record<HistoryFilter, number> = {
@@ -64,6 +61,18 @@ export default function ScanHistoryView({
     }
     return counts;
   }, [installations]);
+
+  const filterOptions = useMemo(() => {
+    const base: { id: HistoryFilter; labelKm: string }[] = [
+      { id: 'all', labelKm: 'ទាំងអស់' },
+      { id: 'approved', labelKm: 'បានអនុម័ត' },
+    ];
+    if (statusCounts.pending > 0) {
+      base.push({ id: 'pending', labelKm: 'កំពុងពិនិត្យ' });
+    }
+    base.push({ id: 'rejected', labelKm: 'បដិសេធ' });
+    return base;
+  }, [statusCounts.pending]);
 
   const filteredInstallations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -94,34 +103,34 @@ export default function ScanHistoryView({
           type="button"
           onClick={onBack}
           onDoubleClick={() => scrollMainViewToTop()}
-          className="touch-manipulation inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 -ml-1 rounded-xl bg-white border border-zinc-200 hover:border-[#9E0B32]/40 text-xs font-bold text-zinc-800 shadow-xs active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E0B32]"
+          className="touch-manipulation inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 -ml-1 rounded-xl bg-white border border-zinc-200/90 hover:border-[#A51438]/40 text-xs font-bold text-zinc-800 shadow-2xs active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
         >
-          <ArrowLeft className="w-4 h-4 text-[#9E0B32] shrink-0" />
+          <ArrowLeft className="w-4 h-4 text-[#A51438] shrink-0" />
           <span>ត្រឡប់ក្រោយ</span>
         </button>
 
         <div className="text-right min-w-0">
-          <h2 className="text-[15px] font-bold text-zinc-900 leading-tight truncate">
-            ប្រវត្តិស្កេនទាំងអស់
+          <h2 className="text-[17px] font-extrabold text-zinc-950 leading-tight truncate">
+            ប្រវត្តិ
           </h2>
           <p className="text-[11px] text-zinc-500 font-mono tabular-nums mt-0.5">
-            {installations.length} កំណត់ត្រា
+            {filteredInstallations.length} កំណត់ត្រា
           </p>
         </div>
       </div>
 
-      {/* Search & Status Filters (shown when records exist) */}
+      {/* Search & Status Pill Filters (shown when records exist) */}
       {installations.length > 0 && (
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           <div className="relative">
             <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="ស្វែងរកម៉ូដែល ឬ លេខស៊េរី (Search model / serial)..."
-              aria-label="Search scan history by model or serial number"
-              className="w-full min-h-[44px] pl-10 pr-10 rounded-xl bg-white border border-zinc-200 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#9E0B32] focus:outline-none focus:ring-1 focus:ring-[#9E0B32] shadow-xs"
+              placeholder="ស្វែងរកម៉ូដែល ឬ លេខស៊េរី"
+              aria-label="ស្វែងរកម៉ូដែល ឬ លេខស៊េរី"
+              className="w-full min-h-[44px] pl-10 pr-10 rounded-2xl bg-white border border-zinc-200/90 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#A51438] focus:outline-none focus:ring-1 focus:ring-[#A51438] shadow-2xs"
             />
             {searchQuery && (
               <button
@@ -138,9 +147,9 @@ export default function ScanHistoryView({
           <div
             role="tablist"
             aria-label="Filter scan history by status"
-            className="grid grid-cols-4 gap-1.5"
+            className="flex items-center gap-2 overflow-x-auto py-0.5"
           >
-            {FILTER_OPTIONS.map((option) => {
+            {filterOptions.map((option) => {
               const isActive = statusFilter === option.id;
               return (
                 <button
@@ -150,15 +159,15 @@ export default function ScanHistoryView({
                   aria-selected={isActive}
                   onClick={() => setStatusFilter(option.id)}
                   onDoubleClick={() => scrollMainViewToTop()}
-                  className={`touch-manipulation min-h-[40px] px-2 py-1.5 rounded-xl text-[11px] font-bold border transition-all flex flex-col items-center justify-center leading-tight ${
+                  className={`touch-manipulation min-h-[38px] px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap inline-flex items-center gap-1.5 transition-all active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-[#A51438] ${
                     isActive
-                      ? 'bg-[#9E0B32] border-[#9E0B32] text-white shadow-xs'
-                      : 'bg-white border-zinc-200 text-zinc-700 hover:border-zinc-300'
+                      ? 'bg-[#A51438] text-white shadow-xs'
+                      : 'bg-white border border-zinc-200/90 text-zinc-700 hover:border-zinc-300'
                   }`}
                 >
-                  <span className="truncate max-w-full">{option.labelKm}</span>
+                  <span>{option.labelKm}</span>
                   <span
-                    className={`text-[10px] font-mono tabular-nums mt-0.5 ${
+                    className={`font-mono tabular-nums text-[11px] ${
                       isActive ? 'text-white/85' : 'text-zinc-400'
                     }`}
                   >
@@ -203,14 +212,18 @@ export default function ScanHistoryView({
 
       {/* Loading Skeleton (only when initial list is empty & syncing) */}
       {isLoading && installations.length === 0 ? (
-        <div className="space-y-2.5" aria-busy="true" aria-label="Loading scan history">
+        <div
+          className="space-y-2.5"
+          aria-busy="true"
+          aria-label="Loading scan history"
+        >
           {[1, 2, 3, 4].map((skeleton) => (
             <div
               key={skeleton}
               className="rounded-2xl bg-white border border-zinc-200 p-3.5 flex items-center justify-between gap-3"
             >
               <div className="flex items-center gap-3 flex-1">
-                <div className="w-10 h-10 rounded-xl bg-zinc-100 animate-pulse shrink-0" />
+                <div className="w-14 h-14 rounded-xl bg-zinc-100 animate-pulse shrink-0" />
                 <div className="space-y-2 flex-1">
                   <div className="h-3.5 w-28 rounded bg-zinc-200 animate-pulse" />
                   <div className="h-3 w-44 rounded bg-zinc-100 animate-pulse" />
@@ -225,9 +238,9 @@ export default function ScanHistoryView({
         </div>
       ) : installations.length === 0 ? (
         /* Empty State */
-        <div className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-6 text-center space-y-3">
+        <div className="rounded-2xl bg-white border border-zinc-200/80 shadow-xs p-6 text-center space-y-3">
           <div className="w-12 h-12 rounded-2xl bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center mx-auto">
-            <AirVent className="w-6 h-6 text-[#9E0B32]" />
+            <AirVent className="w-6 h-6 text-[#A51438]" />
           </div>
           <div>
             <p className="text-sm font-bold text-zinc-900">
@@ -241,7 +254,7 @@ export default function ScanHistoryView({
             type="button"
             onClick={onNavigateToScan}
             onDoubleClick={() => scrollMainViewToTop()}
-            className="touch-manipulation min-h-[44px] px-4 py-2.5 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-sm transition-colors"
+            className="touch-manipulation min-h-[44px] px-4 py-2.5 rounded-xl bg-[#A51438] hover:bg-[#8A0F2E] text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-xs transition-colors"
           >
             <QrCode className="w-4 h-4 shrink-0" />
             <span>ស្កេនបាកូដឥឡូវនេះ</span>
@@ -249,7 +262,7 @@ export default function ScanHistoryView({
         </div>
       ) : filteredInstallations.length === 0 ? (
         /* Filtered Empty State */
-        <div className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-6 text-center space-y-3">
+        <div className="rounded-2xl bg-white border border-zinc-200/80 shadow-xs p-6 text-center space-y-3">
           <p className="text-sm font-bold text-zinc-900">
             មិនមានកំណត់ត្រាត្រូវនឹងការស្វែងរកទេ
           </p>
@@ -270,14 +283,26 @@ export default function ScanHistoryView({
           )}
         </div>
       ) : (
-        /* Full Scan History List */
-        <section aria-label="All submitted AC installations" className="space-y-2.5">
+        /* Full Scan History List with Technician-Captured Photos */
+        <section
+          aria-label="All submitted AC installations"
+          className="space-y-2.5"
+        >
           {filteredInstallations.map((item) => {
             const statusKind = getInstallationStatusKind(item.status);
             const showModelName =
               Boolean(item.modelName) &&
               item.modelName.trim().toLowerCase() !==
                 item.modelCode.trim().toLowerCase();
+            const photoUrl =
+              item.referenceImageUrl ||
+              item.referencePhotoUrl ||
+              item.serialPhotoUrl;
+            const hasPhoto = Boolean(photoUrl) && !failedThumbIds[item.id];
+            const pointsDisplay =
+              statusKind === 'rejected'
+                ? '0 Pts'
+                : `+${formatPointsValue(item.totalPoints)} Pts`;
 
             return (
               <button
@@ -285,46 +310,74 @@ export default function ScanHistoryView({
                 type="button"
                 onClick={() => setSelectedInstallation(item)}
                 onDoubleClick={() => scrollMainViewToTop()}
-                className="touch-manipulation w-full min-h-[68px] text-left rounded-2xl bg-white border border-zinc-200 hover:border-[#9E0B32]/45 active:scale-[0.99] transition-all shadow-sm px-3.5 py-3.5 flex items-center justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E0B32]"
+                className="touch-manipulation w-full min-h-[82px] text-left rounded-2xl bg-white border border-zinc-200/85 hover:border-[#A51438]/40 active:scale-[0.99] transition-all shadow-xs p-3.5 flex items-center justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-center shrink-0">
-                    <AirVent
-                      className="w-5 h-5 text-zinc-700"
-                      strokeWidth={1.8}
-                    />
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  {/* Technician-Captured Photo Thumbnail (with clean placeholder fallback) */}
+                  <div className="relative w-14 h-14 rounded-xl bg-[#F4F4F5] border border-zinc-200/80 overflow-hidden flex items-center justify-center shrink-0">
+                    {hasPhoto && photoUrl ? (
+                      <Image
+                        src={photoUrl}
+                        alt={`${item.modelCode} · ${item.serialNumber}`}
+                        fill
+                        sizes="56px"
+                        unoptimized
+                        referrerPolicy="no-referrer"
+                        onError={() =>
+                          setFailedThumbIds((prev) => ({
+                            ...prev,
+                            [item.id]: true,
+                          }))
+                        }
+                        className="object-cover"
+                      />
+                    ) : (
+                      <AirVent
+                        className="w-6 h-6 text-[#A51438]/75"
+                        strokeWidth={1.75}
+                      />
+                    )}
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-zinc-900 font-mono tracking-tight truncate">
+
+                  {/* Model Code, Description, Serial & Date */}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[14px] font-bold text-zinc-950 font-mono tracking-tight truncate leading-snug">
                       {item.modelCode}
                     </p>
                     {showModelName && (
-                      <p className="text-[11px] text-zinc-600 truncate">
+                      <p className="text-[11.5px] font-medium text-zinc-600 truncate mt-0.5">
                         {item.modelName}
                       </p>
                     )}
-                    <p className="text-[11.5px] text-zinc-500 font-mono truncate mt-0.5">
-                      {item.serialNumber} • {item.installedAt}
+                    <p className="text-[11px] text-zinc-500 font-mono truncate mt-0.5">
+                      {item.serialNumber} · {item.installedAt}
                     </p>
                   </div>
                 </div>
 
-                <div className="text-right shrink-0 flex flex-col items-end">
-                  <p className="text-sm font-bold text-[#9E0B32] font-mono tabular-nums">
-                    +{formatPointsValue(item.totalPoints)} Pts
+                {/* Points & Status Badge */}
+                <div className="text-right shrink-0 flex flex-col items-end justify-center gap-1.5">
+                  <p
+                    className={`text-[14px] font-extrabold font-mono tabular-nums leading-none ${
+                      statusKind === 'rejected'
+                        ? 'text-zinc-500'
+                        : 'text-[#A51438]'
+                    }`}
+                  >
+                    {pointsDisplay}
                   </p>
                   {statusKind === 'approved' ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10.5px] font-semibold text-emerald-700 mt-1 whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10.5px] font-semibold text-emerald-700 whitespace-nowrap">
                       <CheckCircle2 className="w-3 h-3 shrink-0 text-emerald-600" />
-                      <span>ត្រូវបានអនុម័ត</span>
+                      <span>បានអនុម័ត</span>
                     </span>
                   ) : statusKind === 'pending' ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[10.5px] font-semibold text-amber-800 mt-1 whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[10.5px] font-semibold text-amber-800 whitespace-nowrap">
                       <Clock className="w-3 h-3 shrink-0 text-amber-700" />
                       <span>កំពុងពិនិត្យ</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[10.5px] font-semibold text-rose-700 mt-1 whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[10.5px] font-semibold text-rose-700 whitespace-nowrap">
                       <XCircle className="w-3 h-3 shrink-0" />
                       <span>បដិសេធ</span>
                     </span>

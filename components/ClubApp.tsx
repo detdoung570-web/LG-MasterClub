@@ -1108,6 +1108,8 @@ export default function ClubApp() {
                   currentPoints={activeTechnician.points}
                   rewards={clubState.rewards}
                   redemptions={technicianRedemptions}
+                  isSyncing={isSyncing}
+                  onRefresh={() => void refreshLiveData()}
                   onRedeemReward={handleRedeemReward}
                   onHapticImpact={hapticImpact}
                 />

@@ -7,6 +7,7 @@ import {
   Clock,
   Gift,
   Phone,
+  RefreshCw,
   Ticket,
   X,
   XCircle,
@@ -23,6 +24,8 @@ interface RewardsTabProps {
   currentPoints: number;
   rewards: RewardItem[];
   redemptions: RedemptionRecord[];
+  isSyncing?: boolean;
+  onRefresh?: () => void;
   onRedeemReward: (payload: {
     rewardId: string;
     fulfillmentNote?: string;
@@ -42,6 +45,8 @@ export default function RewardsTab({
   currentPoints,
   rewards,
   redemptions,
+  isSyncing = false,
+  onRefresh,
   onRedeemReward,
   onHapticImpact,
 }: RewardsTabProps) {
@@ -55,6 +60,26 @@ export default function RewardsTab({
   const [failedImageIds, setFailedImageIds] = useState<Record<string, boolean>>(
     {}
   );
+  const [failedHistoryImageIds, setFailedHistoryImageIds] = useState<
+    Record<string, boolean>
+  >({});
+
+  const rewardLookup = useMemo(() => {
+    const byId = new Map<string, RewardItem>();
+    const byTitle = new Map<string, RewardItem>();
+    for (const reward of rewards) {
+      if (reward.id) {
+        byId.set(reward.id, reward);
+      }
+      if (reward.titleKm) {
+        byTitle.set(reward.titleKm.trim().toLowerCase(), reward);
+      }
+      if (reward.titleEn) {
+        byTitle.set(reward.titleEn.trim().toLowerCase(), reward);
+      }
+    }
+    return { byId, byTitle };
+  }, [rewards]);
 
   const redeemableRewards = useMemo(
     () =>
@@ -124,6 +149,52 @@ export default function RewardsTab({
 
   return (
     <div className="space-y-4">
+      {/* Rewards Heading + Points Pill + Refresh Row */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[11px] font-medium text-zinc-500 truncate leading-tight">
+            ប្តូរពិន្ទុយកផលិតផល LG
+          </p>
+          <h2 className="text-[22px] font-extrabold text-zinc-950 tracking-tight truncate leading-tight mt-0.5">
+            រង្វាន់
+          </h2>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <motion.div
+            key={currentPoints}
+            initial={{ scale: 1.05 }}
+            animate={{ scale: 1 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            className="inline-flex items-baseline gap-1.5 px-3.5 py-2 rounded-full bg-[#18181B] text-white shadow-xs"
+          >
+            <span className="text-[15px] font-bold font-mono tabular-nums leading-none">
+              {formatPointsValue(currentPoints)}
+            </span>
+            <span className="text-[11px] font-medium text-zinc-300 leading-none">
+              ពិន្ទុ
+            </span>
+          </motion.div>
+
+          {onRefresh && (
+            <button
+              type="button"
+              onClick={onRefresh}
+              onDoubleClick={() => scrollMainViewToTop()}
+              disabled={isSyncing}
+              aria-label="Refresh rewards data"
+              title="ធ្វើបច្ចុប្បន្នភាពទិន្នន័យ (Refresh)"
+              className="touch-manipulation min-w-[36px] min-h-[36px] rounded-full bg-white border border-zinc-200/90 hover:border-[#F3C6D0] hover:bg-[#FDF2F4] text-zinc-600 hover:text-[#A51438] flex items-center justify-center transition-colors disabled:opacity-60 shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`}
+                strokeWidth={2}
+              />
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Three Pill Filter Tabs */}
       <div
         role="tablist"
@@ -186,49 +257,87 @@ export default function RewardsTab({
               </button>
             </div>
           ) : (
-            <div className="rounded-2xl bg-white border border-zinc-200/80 shadow-xs divide-y divide-zinc-100 overflow-hidden">
-              {redemptions.map((item) => (
-                <div
-                  key={item.id}
-                  className="px-3.5 py-3 flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center shrink-0">
-                      <Ticket className="w-4 h-4 text-[#A51438]" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-zinc-950 truncate">
-                        {item.rewardTitle}
-                      </p>
-                      <p className="text-[11px] text-zinc-500 font-mono truncate mt-0.5">
-                        {item.referenceCode} · {item.redeemedAt}
-                      </p>
-                    </div>
-                  </div>
+            <div className="space-y-2.5">
+              {redemptions.map((item) => {
+                const matchedReward =
+                  rewardLookup.byId.get(item.rewardId) ??
+                  rewardLookup.byTitle.get(
+                    item.rewardTitle.trim().toLowerCase()
+                  );
+                const rewardImage = matchedReward?.image;
+                const showRewardImage =
+                  Boolean(rewardImage) && !failedHistoryImageIds[item.id];
 
-                  <div className="text-right shrink-0">
-                    <span className="text-xs font-mono font-bold text-zinc-950 tabular-nums block">
-                      -{formatPointsValue(item.pointsCost)} ពិន្ទុ
-                    </span>
-                    {item.status === 'approved' ? (
-                      <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-700 mt-0.5">
-                        <CheckCircle2 className="w-3 h-3" />
-                        <span>បានអនុម័ត</span>
+                return (
+                  <article
+                    key={item.id}
+                    className="rounded-2xl bg-white border border-zinc-200/80 shadow-xs px-3.5 py-3 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`relative w-12 h-12 rounded-xl overflow-hidden flex items-center justify-center shrink-0 border ${
+                          showRewardImage
+                            ? 'bg-[#F4F4F5] border-zinc-200/80'
+                            : 'bg-[#FDF2F4] border-[#F3C6D0]'
+                        }`}
+                      >
+                        {showRewardImage && rewardImage ? (
+                          <Image
+                            src={rewardImage}
+                            alt={item.rewardTitle}
+                            fill
+                            sizes="48px"
+                            unoptimized
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setFailedHistoryImageIds((prev) => ({
+                                ...prev,
+                                [item.id]: true,
+                              }))
+                            }
+                            className="object-contain p-1"
+                          />
+                        ) : (
+                          <Gift
+                            className="w-5 h-5 text-[#A51438]"
+                            strokeWidth={1.8}
+                          />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[13.5px] font-bold text-zinc-950 truncate leading-snug">
+                          {item.rewardTitle}
+                        </p>
+                        <p className="text-[11px] text-zinc-500 font-mono truncate mt-0.5">
+                          {item.referenceCode} · {item.redeemedAt}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <span className="text-[13px] font-mono font-bold text-zinc-950 tabular-nums block">
+                        -{formatPointsValue(item.pointsCost)} ពិន្ទុ
                       </span>
-                    ) : item.status === 'rejected' ? (
-                      <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-rose-700 mt-0.5">
-                        <XCircle className="w-3 h-3" />
-                        <span>បដិសេធ</span>
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-amber-700 mt-0.5">
-                        <Clock className="w-3 h-3" />
-                        <span>កំពុងពិនិត្យ</span>
-                      </span>
-                    )}
-                  </div>
-                </div>
-              ))}
+                      {item.status === 'approved' ? (
+                        <span className="inline-flex items-center justify-end gap-1 text-[10.5px] font-semibold text-emerald-700 mt-0.5">
+                          <CheckCircle2 className="w-3 h-3 shrink-0" />
+                          <span>បានអនុម័ត</span>
+                        </span>
+                      ) : item.status === 'rejected' ? (
+                        <span className="inline-flex items-center justify-end gap-1 text-[10.5px] font-semibold text-rose-700 mt-0.5">
+                          <XCircle className="w-3 h-3 shrink-0" />
+                          <span>បដិសេធ</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center justify-end gap-1 text-[10.5px] font-semibold text-amber-700 mt-0.5">
+                          <Clock className="w-3 h-3 shrink-0" />
+                          <span>កំពុងពិនិត្យ</span>
+                        </span>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           )}
         </section>
