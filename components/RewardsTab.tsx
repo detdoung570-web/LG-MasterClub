@@ -5,10 +5,13 @@ import Image from 'next/image';
 import {
   AlertCircle,
   Award,
+  Calendar,
   Check,
   CheckCircle2,
   Clock,
+  FileText,
   Gift,
+  Hash,
   Phone,
   Ticket,
   X,
@@ -79,6 +82,8 @@ export default function RewardsTab({
   const [activeFilterTab, setActiveFilterTab] =
     useState<RewardsFilterTab>('all');
   const [selectedReward, setSelectedReward] = useState<RewardItem | null>(null);
+  const [selectedRedemption, setSelectedRedemption] =
+    useState<RedemptionRecord | null>(null);
   const [shirtSize, setShirtSize] = useState<string>('L');
   const [accountInput, setAccountInput] = useState<string>('');
   const [isRedeeming, setIsRedeeming] = useState<boolean>(false);
@@ -132,6 +137,11 @@ export default function RewardsTab({
     setAccountInput('');
     setShirtSize('L');
     setSelectedReward(reward);
+  };
+
+  const openRedemptionModal = (record: RedemptionRecord) => {
+    onHapticImpact('light');
+    setSelectedRedemption(record);
   };
 
   const handleConfirmRedeem = async () => {
@@ -191,6 +201,22 @@ export default function RewardsTab({
   const selectedFeatureLines = selectedReward
     ? parseRewardFeatureLines(selectedReward.descriptionKm)
     : [];
+
+  const selectedRedemptionReward = selectedRedemption
+    ? rewardLookup.byId.get(selectedRedemption.rewardId) ??
+      rewardLookup.byTitle.get(
+        selectedRedemption.rewardTitle.trim().toLowerCase()
+      )
+    : undefined;
+  const selectedRedemptionImage = selectedRedemptionReward?.image;
+  const showSelectedRedemptionImage = Boolean(
+    selectedRedemption &&
+      selectedRedemptionImage &&
+      !failedHistoryImageIds[selectedRedemption.id]
+  );
+  const selectedRedemptionOptionPrice = selectedRedemptionReward
+    ? formatPositiveOptionPrice(selectedRedemptionReward.optionPrice)
+    : null;
 
   return (
     <div className="space-y-4">
@@ -293,7 +319,16 @@ export default function RewardsTab({
                 return (
                   <article
                     key={item.id}
-                    className="rounded-2xl bg-white border border-zinc-200/80 shadow-xs px-3.5 py-3 flex items-center justify-between gap-3"
+                    onClick={() => openRedemptionModal(item)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        openRedemptionModal(item);
+                      }
+                    }}
+                    className="rounded-2xl bg-white border border-zinc-200/80 hover:border-[#A51438]/60 hover:bg-[#FFF9FA] active:scale-[0.99] transition-all cursor-pointer shadow-xs px-3.5 py-3 flex items-center justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div
@@ -496,7 +531,7 @@ export default function RewardsTab({
                           ) : (
                             <>
                               <span className="font-medium text-white/90">
-                                ខ្វះ:
+                                ខ្វះ
                               </span>
                               <span className="font-extrabold font-mono tabular-nums text-white">
                                 {formatPointsValue(missingPoints)}
@@ -752,6 +787,165 @@ export default function RewardsTab({
                   បិទ (Close)
                 </button>
               )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Redemption History Detail Preview Modal */}
+      <AnimatePresence>
+        {selectedRedemption && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-zinc-950/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
+            onClick={() => setSelectedRedemption(null)}
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 24, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 16, scale: 0.96 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="redemption-preview-title"
+              className="w-full max-w-sm max-h-[88vh] overflow-y-auto rounded-[28px] bg-white border border-zinc-200/90 p-5 shadow-2xl space-y-4"
+            >
+              {/* Header: Reward Title + Compact Badges + Close (×) */}
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 space-y-1.5">
+                  <h3
+                    id="redemption-preview-title"
+                    className="text-[15.5px] font-extrabold text-zinc-950 leading-snug break-words"
+                  >
+                    {selectedRedemption.rewardTitle}
+                  </h3>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FDF2F4] border border-[#F3C6D0] text-[11px] font-mono font-bold text-[#A51438] tabular-nums">
+                      -{formatPointsValue(selectedRedemption.pointsCost)} ពិន្ទុ
+                    </span>
+
+                    {selectedRedemption.status === 'approved' ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-700">
+                        <CheckCircle2 className="w-3 h-3 shrink-0" />
+                        <span>បានអនុម័ត</span>
+                      </span>
+                    ) : selectedRedemption.status === 'rejected' ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-700">
+                        <XCircle className="w-3 h-3 shrink-0" />
+                        <span>បដិសេធ</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-700">
+                        <Clock className="w-3 h-3 shrink-0" />
+                        <span>កំពុងពិនិត្យ</span>
+                      </span>
+                    )}
+
+                    {selectedRedemptionOptionPrice && (
+                      <span className="text-[11px] font-mono font-semibold text-zinc-500 tabular-nums">
+                        ≈ ${selectedRedemptionOptionPrice}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedRedemption(null)}
+                  onDoubleClick={() => scrollMainViewToTop()}
+                  aria-label="Close modal"
+                  className="touch-manipulation w-9 h-9 rounded-full border border-zinc-300/90 bg-white hover:bg-zinc-50 text-zinc-600 hover:text-zinc-950 flex items-center justify-center transition-colors shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Centered Reward Image Frame */}
+              <div className="rounded-2xl bg-[#FBF2F4] p-3">
+                <div className="relative w-full h-40 rounded-xl bg-white overflow-hidden flex items-center justify-center">
+                  {showSelectedRedemptionImage && selectedRedemptionImage ? (
+                    <Image
+                      src={selectedRedemptionImage}
+                      alt={selectedRedemption.rewardTitle}
+                      fill
+                      sizes="320px"
+                      unoptimized
+                      referrerPolicy="no-referrer"
+                      onError={() =>
+                        setFailedHistoryImageIds((prev) => ({
+                          ...prev,
+                          [selectedRedemption.id]: true,
+                        }))
+                      }
+                      className="object-contain p-3"
+                    />
+                  ) : (
+                    <Gift
+                      className="w-12 h-12 text-[#A51438]"
+                      strokeWidth={1.6}
+                    />
+                  )}
+                </div>
+              </div>
+
+              {/* Key Metadata Details */}
+              <div className="rounded-2xl bg-zinc-50/80 border border-zinc-200/90 p-3.5 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="inline-flex items-center gap-1.5 text-zinc-500 font-medium">
+                    <Hash className="w-3.5 h-3.5 text-[#A51438] shrink-0" />
+                    <span>លេខកូដយោង</span>
+                  </span>
+                  <span className="font-mono font-bold text-zinc-900 truncate">
+                    {selectedRedemption.referenceCode}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 border-t border-zinc-200/70 pt-2.5">
+                  <span className="inline-flex items-center gap-1.5 text-zinc-500 font-medium">
+                    <Calendar className="w-3.5 h-3.5 text-[#A51438] shrink-0" />
+                    <span>កាលបរិច្ឆេទប្តូរ</span>
+                  </span>
+                  <span className="font-mono font-semibold text-zinc-800 truncate">
+                    {selectedRedemption.redeemedAt}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 border-t border-zinc-200/70 pt-2.5">
+                  <span className="inline-flex items-center gap-1.5 text-zinc-500 font-medium">
+                    <Award className="w-3.5 h-3.5 text-[#A51438] shrink-0" />
+                    <span>ពិន្ទុបានកាត់</span>
+                  </span>
+                  <span className="font-mono font-bold text-[#A51438] tabular-nums">
+                    -{formatPointsValue(selectedRedemption.pointsCost)} ពិន្ទុ
+                  </span>
+                </div>
+
+                {selectedRedemption.fulfillmentNote?.trim() && (
+                  <div className="flex items-start justify-between gap-3 border-t border-zinc-200/70 pt-2.5">
+                    <span className="inline-flex items-center gap-1.5 text-zinc-500 font-medium shrink-0">
+                      <FileText className="w-3.5 h-3.5 text-[#A51438] shrink-0" />
+                      <span>កំណត់សម្គាល់</span>
+                    </span>
+                    <span className="font-medium text-zinc-800 text-right break-words">
+                      {selectedRedemption.fulfillmentNote.trim()}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Bottom Close Action */}
+              <button
+                type="button"
+                onClick={() => setSelectedRedemption(null)}
+                onDoubleClick={() => scrollMainViewToTop()}
+                className="touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-full bg-gradient-to-r from-[#A51438] to-[#870C2B] hover:from-[#8E102F] hover:to-[#720923] text-white text-xs font-bold shadow-sm transition-all active:scale-[0.99]"
+              >
+                បិទ (Close)
+              </button>
             </motion.div>
           </motion.div>
         )}
