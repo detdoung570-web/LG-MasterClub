@@ -515,7 +515,7 @@ export default function AccountSettingsView({
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="detdoung@example.com"
+                  placeholder="youremail@example.com"
                   autoComplete="email"
                   className="w-full min-h-[40px] rounded-full border border-zinc-300 bg-white px-3.5 text-[13.5px] text-zinc-800 placeholder:text-zinc-400 focus:border-[#A51438] focus:outline-none focus:ring-2 focus:ring-[#A51438]/15 transition-colors"
                 />

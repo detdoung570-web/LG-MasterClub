@@ -10,6 +10,7 @@ import {
   Clock,
   Loader2,
   Lock,
+  RotateCcw,
   ScanBarcode,
   Sparkles,
   UploadCloud,
@@ -22,7 +23,7 @@ import type { Html5Qrcode } from 'html5-qrcode';
 import { formatPointsValue, sumPointsValue } from '@/lib/pointsUtils';
 import {
   parsePromotionTimestampMs,
-  resolveActivePromotionForModel,
+  resolveActivePromotionForModel, 
 } from '@/lib/promoUtils';
 import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import {
@@ -244,6 +245,10 @@ export default function ScanTab({
   const [referencePreviewUrl, setReferencePreviewUrl] = useState<string | null>(
     null
   );
+  const [isStep2CameraActive, setIsStep2CameraActive] =
+    useState<boolean>(false);
+  const [isStartingStep2Camera, setIsStartingStep2Camera] =
+    useState<boolean>(false);
   const [isCompressingRefPhoto, setIsCompressingRefPhoto] =
     useState<boolean>(false);
   const [referencePhotoError, setReferencePhotoError] = useState<string | null>(
@@ -263,6 +268,8 @@ export default function ScanTab({
 
   const html5QrRef = useRef<Html5Qrcode | null>(null);
   const referencePhotoInputRef = useRef<HTMLInputElement | null>(null);
+  const step2VideoRef = useRef<HTMLVideoElement | null>(null);
+  const step2StreamRef = useRef<MediaStream | null>(null);
 
   const step2ContainerRef = useRef<HTMLDivElement | null>(null);
   const step2PrimaryButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -548,7 +555,27 @@ export default function ScanTab({
     }
   }, [isSerialValid, normalizedSerial, advanceToStep2]);
 
+  const stopStep2Camera = useCallback(() => {
+    const stream = step2StreamRef.current;
+    step2StreamRef.current = null;
+    if (stream) {
+      for (const track of stream.getTracks()) {
+        try {
+          track.stop();
+        } catch {}
+      }
+    }
+    if (step2VideoRef.current) {
+      step2VideoRef.current.srcObject = null;
+    }
+    if (isMountedRef.current) {
+      setIsStep2CameraActive(false);
+      setIsStartingStep2Camera(false);
+    }
+  }, []);
+
   const clearReferencePhoto = useCallback(() => {
+    stopStep2Camera();
     setReferencePreviewUrl((prev) => {
       if (prev && prev.startsWith('blob:')) {
         URL.revokeObjectURL(prev);
@@ -560,7 +587,7 @@ export default function ScanTab({
     if (referencePhotoInputRef.current) {
       referencePhotoInputRef.current.value = '';
     }
-  }, []);
+  }, [stopStep2Camera]);
 
   const clearOcrTimer = useCallback(() => {
     if (ocrTimerRef.current !== null) {
@@ -595,13 +622,25 @@ export default function ScanTab({
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      stopStep2Camera();
       void stopCameraScanner();
       if (ocrWorkerRef.current) {
         void ocrWorkerRef.current.terminate().catch(() => {});
         ocrWorkerRef.current = null;
       }
     };
-  }, [stopCameraScanner]);
+  }, [stopCameraScanner, stopStep2Camera]);
+
+  useEffect(() => {
+    if (!isStep2CameraActive || !step2VideoRef.current || !step2StreamRef.current) {
+      return;
+    }
+    const videoEl = step2VideoRef.current;
+    if (videoEl.srcObject !== step2StreamRef.current) {
+      videoEl.srcObject = step2StreamRef.current;
+    }
+    void videoEl.play().catch(() => {});
+  }, [isStep2CameraActive]);
 
   useEffect(() => {
     return () => {
@@ -689,6 +728,7 @@ export default function ScanTab({
     setErrorMessage(null);
     setCameraError(null);
     setScanAttemptFailed(false);
+    stopStep2Camera();
 
     if (isCameraActive || isStartingCamera) {
       await stopCameraScanner();
@@ -801,6 +841,181 @@ export default function ScanTab({
     }
   };
 
+  const saveCapturedReferenceFile = useCallback(
+    async (file: File) => {
+      onHapticImpact('medium');
+      setIsCompressingRefPhoto(true);
+      try {
+        const compressed = await compressMobileImage(file, {
+          maxDimension: 1280,
+          quality: 0.78,
+          defaultName: 'jobsite-reference',
+        });
+        if (!isMountedRef.current) return;
+
+        const nextPreviewUrl = URL.createObjectURL(compressed);
+        setReferencePreviewUrl((prev) => {
+          if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+          return nextPreviewUrl;
+        });
+        setReferenceFile(compressed);
+        setReferencePhotoError(null);
+        onHapticImpact('light');
+      } catch {
+        if (isMountedRef.current) {
+          setReferencePhotoError(
+            'មិនអាចរៀបចំរូបភាពយោងបានទេ — សូមថតម្តងទៀត (Could not process image).'
+          );
+        }
+      } finally {
+        if (isMountedRef.current) setIsCompressingRefPhoto(false);
+      }
+    },
+    [onHapticImpact]
+  );
+
+  const handleOpenStep2Camera = async () => {
+    if (!isSerialValid || isCompressingRefPhoto || isSubmitting) return;
+
+    onHapticImpact('medium');
+    setReferencePhotoError(null);
+    setErrorMessage(null);
+
+    if (isStep2CameraActive || isStartingStep2Camera) {
+      stopStep2Camera();
+      return;
+    }
+
+    if (isCameraActive || isStartingCamera) {
+      await stopCameraScanner();
+    }
+
+    if (
+      typeof navigator !== 'undefined' &&
+      navigator.mediaDevices?.getUserMedia
+    ) {
+      setIsStartingStep2Camera(true);
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1280 },
+            height: { ideal: 960 },
+          },
+          audio: false,
+        });
+
+        if (!isMountedRef.current) {
+          for (const track of stream.getTracks()) track.stop();
+          return;
+        }
+
+        step2StreamRef.current = stream;
+        setIsStep2CameraActive(true);
+        setIsStartingStep2Camera(false);
+        return;
+      } catch (err: unknown) {
+        stopStep2Camera();
+        if (!isMountedRef.current) return;
+
+        const errName =
+          err instanceof Error ? err.name : typeof err === 'string' ? err : '';
+        const errMsg = err instanceof Error ? err.message : String(err ?? '');
+
+        if (
+          errName === 'NotAllowedError' ||
+          errName === 'PermissionDeniedError' ||
+          errMsg.toLowerCase().includes('permission')
+        ) {
+          setReferencePhotoError(
+            'សិទ្ធិប្រើកាមេរ៉ាត្រូវបានបដិសេធ — សូមអនុញ្ញាតកាមេរ៉ាក្នុង Browser ឬ Telegram Settings ដើម្បីថតរូបផ្ទាល់។'
+          );
+          return;
+        }
+
+        if (
+          errName === 'NotFoundError' ||
+          errName === 'DevicesNotFoundError' ||
+          errMsg.toLowerCase().includes('not found') ||
+          errMsg.toLowerCase().includes('no camera')
+        ) {
+          setReferencePhotoError(
+            'រកមិនឃើញកាមេរ៉ានៅលើឧបករណ៍នេះទេ — ជំហានទី ២ ត្រូវតែថតរូបជាក់ស្ដែងពីកាមេរ៉ាប៉ុណ្ណោះ។'
+          );
+          return;
+        }
+
+        // Fallback to native mobile rear camera capture ONLY on touch devices
+        const isTouchMobile =
+          typeof window !== 'undefined' &&
+          ('ontouchstart' in window || navigator.maxTouchPoints > 0);
+        if (isTouchMobile && referencePhotoInputRef.current) {
+          referencePhotoInputRef.current.click();
+          return;
+        }
+
+        setReferencePhotoError(
+          'មិនអាចបើកកាមេរ៉ាផ្ទាល់បានទេ — សូមពិនិត្យសិទ្ធិកាមេរ៉ា ហើយសាកល្បងម្តងទៀត។'
+        );
+        return;
+      }
+    }
+
+    const isTouchMobile =
+      typeof window !== 'undefined' &&
+      ('ontouchstart' in window || navigator.maxTouchPoints > 0);
+    if (isTouchMobile && referencePhotoInputRef.current) {
+      referencePhotoInputRef.current.click();
+      return;
+    }
+
+    setReferencePhotoError(
+      'កម្មវិធីរុករកនេះមិនគាំទ្រការបើកកាមេរ៉ាផ្ទាល់ទេ (មិនអនុញ្ញាតឲ្យ Upload ពីវិចិត្រសាលឡើយ)។'
+    );
+  };
+
+  const handleCaptureStep2Frame = async () => {
+    const video = step2VideoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      setReferencePhotoError(
+        'កាមេរ៉ាមិនទាន់រួចរាល់ទេ — សូមរង់ចាំបន្តិច រួចចុចថតម្តងទៀត។'
+      );
+      return;
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    const blob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob((result) => resolve(result), 'image/jpeg', 0.88);
+    });
+
+    stopStep2Camera();
+
+    if (!blob) {
+      setReferencePhotoError(
+        'មិនអាចថតរូបបានទេ — សូមបើកកាមេរ៉ាថតម្តងទៀត។'
+      );
+      return;
+    }
+
+    const capturedFile = new File(
+      [blob],
+      `jobsite-reference-${Date.now()}.jpg`,
+      {
+        type: 'image/jpeg',
+        lastModified: Date.now(),
+      }
+    );
+
+    await saveCapturedReferenceFile(capturedFile);
+  };
+
   const handleReferencePhotoSelected = async (
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
@@ -812,37 +1027,20 @@ export default function ScanTab({
     setErrorMessage(null);
     if (!file.type.startsWith('image/')) {
       setReferencePhotoError(
-        'សូមជ្រើសរើសឯកសាររូបភាពប៉ុណ្ណោះ (JPG, PNG, WebP) — Invalid image format.'
+        'ត្រូវតែថតរូបជាក់ស្ដែងពីកាមេរ៉ា (JPG, PNG, WebP) — Invalid image format.'
       );
       return;
     }
 
-    onHapticImpact('medium');
-    setIsCompressingRefPhoto(true);
-    try {
-      const compressed = await compressMobileImage(file, {
-        maxDimension: 1280,
-        quality: 0.78,
-        defaultName: 'jobsite-reference',
-      });
-      if (!isMountedRef.current) return;
-
-      const previewUrl = URL.createObjectURL(compressed);
-      setReferencePreviewUrl((prev) => {
-        if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
-        return previewUrl;
-      });
-      setReferenceFile(compressed);
-      onHapticImpact('light');
-    } catch {
-      if (isMountedRef.current) {
-        setReferencePhotoError(
-          'មិនអាចរៀបចំរូបភាពយោងបានទេ — សូមថតម្តងទៀត (Could not process image).'
-        );
-      }
-    } finally {
-      if (isMountedRef.current) setIsCompressingRefPhoto(false);
+    // Reject stale gallery images on mobile browsers that fall back to file picker
+    if (file.lastModified > 0 && Date.now() - file.lastModified > 3 * 60 * 1000) {
+      setReferencePhotoError(
+        'ត្រូវតែថតរូបជាក់ស្ដែង'
+      );
+      return;
     }
+
+    await saveCapturedReferenceFile(file);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -867,12 +1065,13 @@ export default function ScanTab({
 
     if (!referenceFile) {
       setReferencePhotoError(
-        'ជំហានទី ២៖ សូមថត ឬ ជ្រើសរើសរូបភាពយោងទីតាំងការងារជាមុនសិន'
+        'ជំហានទី ២៖ សូមថតរូបភាពយោងជាក់ស្ដែងពីកាមេរ៉ាជាមុនសិន'
       );
       return;
     }
 
     if (isCameraActive) await stopCameraScanner();
+    if (isStep2CameraActive) stopStep2Camera();
 
     const modelCode =
       resolvedModel?.code ??
@@ -963,6 +1162,7 @@ export default function ScanTab({
         ref={referencePhotoInputRef}
         type="file"
         accept="image/*"
+        capture="environment"
         onChange={(e) => void handleReferencePhotoSelected(e)}
         className="hidden"
       />
@@ -984,7 +1184,7 @@ export default function ScanTab({
           >
             <span
               className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
-                isSerialValid ? 'bg-emerald-600 text-white' : 'bg-[#9E0B32] text-white'
+                isSerialValid ? 'bg-emerald-600 text-white' : 'bg-[#A51438] text-white'
               }`}
             >
               {isSerialValid ? '✓' : '១'}
@@ -1001,7 +1201,7 @@ export default function ScanTab({
               referenceFile && isSerialValid
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : isSerialValid
-                  ? 'bg-[#FDF2F4] border-[#9E0B32] text-zinc-900'
+                  ? 'bg-[#FDF2F4] border-[#A51438] text-zinc-900'
                   : 'bg-zinc-100 border-zinc-200 text-zinc-500'
             }`}
           >
@@ -1010,7 +1210,7 @@ export default function ScanTab({
                 referenceFile && isSerialValid
                   ? 'bg-emerald-600 text-white'
                   : isSerialValid
-                    ? 'bg-[#9E0B32] text-white'
+                    ? 'bg-[#A51438] text-white'
                     : 'bg-zinc-300 text-zinc-700'
               }`}
             >
@@ -1178,7 +1378,7 @@ export default function ScanTab({
             referenceFile && isSerialValid
               ? 'bg-emerald-50/40 border-emerald-300'
               : isSerialValid
-                ? 'bg-[#FDF2F4] border-[#9E0B32]'
+                ? 'bg-[#FDF2F4] border-[#A51438]'
                 : 'bg-zinc-50 border-zinc-200'
           }`}
         >
@@ -1197,32 +1397,26 @@ export default function ScanTab({
                 <span>Locked</span>
               </span>
             ) : (
-              <span className="text-[11px] font-bold text-amber-700 shrink-0">
+              <span className="text-[11px] font-bold text-[#A51438] shrink-0">
                 Required
               </span>
             )}
           </div>
 
-          <div
-            onClick={() => {
-              if (!isSerialValid || isCompressingRefPhoto || isSubmitting) return;
-              if (referencePreviewUrl) {
-                setLightboxImageUrl(referencePreviewUrl);
-              } else {
-                onHapticImpact('medium');
-                referencePhotoInputRef.current?.click();
-              }
-            }}
-            className={`relative h-48 rounded-xl bg-zinc-950 border border-zinc-800 overflow-hidden flex flex-col items-center justify-center text-center transition-colors ${
-              isSerialValid ? 'cursor-pointer hover:border-[#E11D48]/60' : 'opacity-80'
-            }`}
-          >
-            <span className="pointer-events-none z-20 absolute top-3 left-3 w-5 h-5 border-t-2 border-l-2 border-[#FB7185] rounded-tl-md" />
-            <span className="pointer-events-none z-20 absolute top-3 right-3 w-5 h-5 border-t-2 border-r-2 border-[#FB7185] rounded-tr-md" />
-            <span className="pointer-events-none z-20 absolute bottom-3 left-3 w-5 h-5 border-b-2 border-l-2 border-[#FB7185] rounded-bl-md" />
-            <span className="pointer-events-none z-20 absolute bottom-3 right-3 w-5 h-5 border-b-2 border-r-2 border-[#FB7185] rounded-br-md" />
+          <div className="rounded-lg bg-amber-50/90 border border-amber-200/90 px-3 py-2 flex items-start gap-2 text-[11px] font-semibold text-amber-900">
+            <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+            <span className="leading-snug">
+              ត្រូវតែថតរូបជាក់ស្ដែង (មិនអនុញ្ញាតឲ្យ Upload ពីវិចិត្រសាលឡើយ)
+            </span>
+          </div>
 
-            {!isSerialValid ? (
+          {!isSerialValid ? (
+            <div className="relative h-48 rounded-xl bg-zinc-950 border border-zinc-800 overflow-hidden flex flex-col items-center justify-center text-center opacity-80">
+              <span className="pointer-events-none z-20 absolute top-3 left-3 w-5 h-5 border-t-2 border-l-2 border-[#FB7185] rounded-tl-md" />
+              <span className="pointer-events-none z-20 absolute top-3 right-3 w-5 h-5 border-t-2 border-r-2 border-[#FB7185] rounded-tr-md" />
+              <span className="pointer-events-none z-20 absolute bottom-3 left-3 w-5 h-5 border-b-2 border-l-2 border-[#FB7185] rounded-bl-md" />
+              <span className="pointer-events-none z-20 absolute bottom-3 right-3 w-5 h-5 border-b-2 border-r-2 border-[#FB7185] rounded-br-md" />
+
               <div className="relative z-10 flex flex-col items-center px-5">
                 <div className="w-11 h-11 rounded-2xl bg-zinc-800 border border-zinc-700 text-zinc-300 flex items-center justify-center">
                   <Lock className="w-5 h-5" />
@@ -1231,23 +1425,65 @@ export default function ScanTab({
                   សូមស្កេនលេខស៊េរីត្រឹមត្រូវក្នុងជំហានទី ១ ជាមុនសិន ដើម្បីដោះសោជំហានទី ២
                 </p>
               </div>
-            ) : !referencePreviewUrl ? (
-              <div className="relative z-10 flex flex-col items-center px-5">
-                <div className="w-11 h-11 rounded-2xl bg-zinc-800 border border-zinc-700 text-[#FDA4AF] flex items-center justify-center">
-                  {isCompressingRefPhoto ? (
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                  ) : (
-                    <Camera className="w-5 h-5" />
-                  )}
-                </div>
-                <p className="mt-3 text-xs font-medium text-zinc-200 max-w-[250px] leading-relaxed">
-                  {isCompressingRefPhoto
-                    ? 'កំពុងបង្រួមរូបភាព...'
-                    : 'ចុចប៊ូតុង «ថតរូប» ខាងក្រោមដើម្បីថត'}
-                </p>
+            </div>
+          ) : isStep2CameraActive ? (
+            <div className="relative h-56 rounded-xl bg-zinc-950 border border-[#A51438]/70 overflow-hidden flex flex-col items-center justify-center">
+              <video
+                ref={step2VideoRef}
+                autoPlay
+                playsInline
+                muted
+                className="absolute inset-0 w-full h-full object-cover"
+              />
+
+              <span className="pointer-events-none z-20 absolute top-3 left-3 w-5 h-5 border-t-2 border-l-2 border-[#FB7185] rounded-tl-md" />
+              <span className="pointer-events-none z-20 absolute top-3 right-3 w-5 h-5 border-t-2 border-r-2 border-[#FB7185] rounded-tr-md" />
+              <span className="pointer-events-none z-20 absolute bottom-3 left-3 w-5 h-5 border-b-2 border-l-2 border-[#FB7185] rounded-bl-md" />
+              <span className="pointer-events-none z-20 absolute bottom-3 right-3 w-5 h-5 border-b-2 border-r-2 border-[#FB7185] rounded-br-md" />
+
+              <div className="z-20 absolute bottom-3 inset-x-3 flex items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={stopStep2Camera}
+                  onDoubleClick={() => scrollMainViewToTop()}
+                  aria-label="បិទកាមេរ៉ា"
+                  className="touch-manipulation min-h-[40px] px-3.5 rounded-full bg-zinc-900/80 hover:bg-zinc-900 text-white border border-white/20 text-xs font-bold inline-flex items-center gap-1.5 backdrop-blur-sm transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>បិទ</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleCaptureStep2Frame()}
+                  onDoubleClick={() => scrollMainViewToTop()}
+                  className="touch-manipulation min-h-[40px] px-5 rounded-full bg-[#A51438] hover:bg-[#8A0D2B] active:scale-[0.97] text-white border border-white/30 text-xs font-bold inline-flex items-center gap-1.5 shadow-lg transition-all"
+                >
+                  <Camera className="w-4 h-4" />
+                  <span>ថតរូប</span>
+                </button>
               </div>
-            ) : (
-              <>
+            </div>
+          ) : referencePreviewUrl ? (
+            <div className="space-y-2.5">
+              <div
+                onClick={() => setLightboxImageUrl(referencePreviewUrl)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setLightboxImageUrl(referencePreviewUrl);
+                  }
+                }}
+                aria-label="ពង្រីកមើលរូបភាពយោង"
+                className="touch-manipulation relative h-48 rounded-xl bg-zinc-950 border border-zinc-800 overflow-hidden cursor-pointer hover:border-[#E11D48]/60 transition-colors"
+              >
+                <span className="pointer-events-none z-20 absolute top-3 left-3 w-5 h-5 border-t-2 border-l-2 border-[#FB7185] rounded-tl-md" />
+                <span className="pointer-events-none z-20 absolute top-3 right-3 w-5 h-5 border-t-2 border-r-2 border-[#FB7185] rounded-tr-md" />
+                <span className="pointer-events-none z-20 absolute bottom-3 left-3 w-5 h-5 border-b-2 border-l-2 border-[#FB7185] rounded-bl-md" />
+                <span className="pointer-events-none z-20 absolute bottom-3 right-3 w-5 h-5 border-b-2 border-r-2 border-[#FB7185] rounded-br-md" />
+
                 <Image
                   src={referencePreviewUrl}
                   alt="Work site reference photo preview"
@@ -1260,15 +1496,61 @@ export default function ScanTab({
                 <span className="pointer-events-none z-20 absolute bottom-2.5 right-2.5 w-7 h-7 rounded-lg bg-zinc-900/80 text-white flex items-center justify-center border border-white/15">
                   <ZoomIn className="w-3.5 h-3.5" />
                 </span>
-              </>
-            )}
-          </div>
+              </div>
 
-          {referencePreviewUrl && isSerialValid && (
-            <p className="text-center text-xs font-semibold text-emerald-700">
-              អ្នកបានថតរូបភាពដោយជោគជ័យ
-            </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-emerald-700 inline-flex items-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>អ្នកបានថតរូបភាពដោយជោគជ័យ</span>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void handleOpenStep2Camera()}
+                  onDoubleClick={() => scrollMainViewToTop()}
+                  disabled={isCompressingRefPhoto || isSubmitting}
+                  className="touch-manipulation min-h-[34px] px-3 rounded-lg bg-white hover:bg-[#FDF2F4] border border-zinc-200 hover:border-[#A51438]/40 text-[11.5px] font-bold text-[#A51438] inline-flex items-center gap-1.5 shrink-0 transition-colors disabled:opacity-50"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>ថតរូបម្តងទៀត</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              ref={step2PrimaryButtonRef}
+              type="button"
+              onClick={() => void handleOpenStep2Camera()}
+              onDoubleClick={() => scrollMainViewToTop()}
+              disabled={isCompressingRefPhoto || isSubmitting || isStartingStep2Camera}
+              className="touch-manipulation w-full relative h-48 rounded-xl bg-zinc-950 border border-zinc-800 overflow-hidden flex flex-col items-center justify-center text-center cursor-pointer hover:border-[#E11D48]/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438] disabled:opacity-75"
+            >
+              <span className="pointer-events-none z-20 absolute top-3 left-3 w-5 h-5 border-t-2 border-l-2 border-[#FB7185] rounded-tl-md" />
+              <span className="pointer-events-none z-20 absolute top-3 right-3 w-5 h-5 border-t-2 border-r-2 border-[#FB7185] rounded-tr-md" />
+              <span className="pointer-events-none z-20 absolute bottom-3 left-3 w-5 h-5 border-b-2 border-l-2 border-[#FB7185] rounded-bl-md" />
+              <span className="pointer-events-none z-20 absolute bottom-3 right-3 w-5 h-5 border-b-2 border-r-2 border-[#FB7185] rounded-br-md" />
+
+              <div className="relative z-10 flex flex-col items-center px-5">
+                <div className="w-12 h-12 rounded-2xl bg-zinc-800 border border-[#A51438]/50 text-[#FDA4AF] flex items-center justify-center">
+                  {isCompressingRefPhoto || isStartingStep2Camera ? (
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                  ) : (
+                    <Camera className="w-5 h-5" strokeWidth={1.9} />
+                  )}
+                </div>
+                <p className="mt-3 text-xs font-bold text-white max-w-[260px] leading-relaxed">
+                  {isCompressingRefPhoto
+                    ? 'កំពុងបង្រួមរូបភាព...'
+                    : isStartingStep2Camera
+                      ? 'កំពុងស្នើសុំបើកកាមេរ៉ាថតរូប...'
+                      : 'ចុចដើម្បីបើកកាមេរ៉ាថតរូប'}
+                </p>
+                <span className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[10.5px] font-medium text-zinc-300">
+                  ថតផ្ទាល់ពីកាមេរ៉ាប៉ុណ្ណោះ
+                </span>
+              </div>
+            </button>
           )}
+
           {referencePhotoError && (
             <div
               role="alert"
@@ -1294,7 +1576,7 @@ export default function ScanTab({
           type="submit"
           disabled={!canSubmit}
           onDoubleClick={() => scrollMainViewToTop()}
-          className="touch-manipulation w-full min-h-[50px] px-4 py-3 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] active:scale-[0.98] transition-all text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md shadow-[#9E0B32]/20 disabled:opacity-45 disabled:cursor-not-allowed"
+          className="touch-manipulation w-full min-h-[50px] px-4 py-3 rounded-xl bg-[#A51438] hover:bg-[#8A0D2B] active:scale-[0.98] transition-all text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md shadow-[#A51438]/20 disabled:opacity-45 disabled:cursor-not-allowed"
         >
           {isSubmitting ? (
             <>
