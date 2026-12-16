@@ -43,6 +43,7 @@ export default function HeaderProfile({
 
   if (isAccountSettingsOpen || activeTab === 'home' || activeTab === 'rewards') {
     const monogram = getInitialMonogram(profile.displayName);
+    const isRewardsHeader = activeTab === 'rewards' && !isAccountSettingsOpen;
 
     return (
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md text-zinc-900 border-b border-zinc-200/70">
@@ -55,7 +56,11 @@ export default function HeaderProfile({
               onDoubleClick={() => scrollMainViewToTop()}
               aria-label="Open account settings"
               title="ការកំណត់គណនី (Account Setting)"
-              className="touch-manipulation w-11 h-11 rounded-xl bg-[#FDF2F4] border border-[#E8BCC6] flex items-center justify-center text-[#A51438] font-bold text-[17px] shrink-0 overflow-hidden hover:border-[#A51438]/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
+              className={`touch-manipulation w-11 h-11 bg-[#FDF2F4] flex items-center justify-center text-[#A51438] font-bold text-[17px] shrink-0 overflow-hidden hover:border-[#A51438] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438] ${
+                isRewardsHeader
+                  ? 'rounded-full border-[1.5px] border-[#C83B5E]/85'
+                  : 'rounded-xl border border-[#E8BCC6]'
+              }`}
             >
               {activeHeaderPhotoUrl ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
@@ -91,7 +96,7 @@ export default function HeaderProfile({
 
           {/* Right: Clean Unboxed Action Icons (Account, Refresh, Logout) */}
           <div className="flex items-center shrink-0">
-            {onOpenAccountSettings && (
+            {onOpenAccountSettings && !isRewardsHeader && (
               <button
                 type="button"
                 onClick={onOpenAccountSettings}

@@ -3,11 +3,13 @@
 import { useMemo, useState } from 'react';
 import Image from 'next/image';
 import {
+  AlertCircle,
+  Award,
+  Check,
   CheckCircle2,
   Clock,
   Gift,
   Phone,
-  RefreshCw,
   Ticket,
   X,
   XCircle,
@@ -41,12 +43,36 @@ type RewardsFilterTab = 'all' | 'redeemable' | 'history';
 
 const SHIRT_SIZES = ['M', 'L', 'XL', 'XXL'];
 
+function parseRewardFeatureLines(description?: string): string[] {
+  const raw = (description ?? '').trim();
+  if (!raw) return [];
+
+  let lines = raw
+    .split(/\r?\n+/)
+    .map((line) =>
+      line
+        .replace(/^\s*(?:[•●▪◦\-–—*✓✔☑]|\d+[.)])\s*/, '')
+        .trim()
+    )
+    .filter(Boolean);
+
+  if (lines.length === 1 && (lines[0].includes('•') || lines[0].includes(';'))) {
+    const split = lines[0]
+      .split(/[•;]/)
+      .map((part) => part.trim())
+      .filter(Boolean);
+    if (split.length > 1) {
+      lines = split;
+    }
+  }
+
+  return lines;
+}
+
 export default function RewardsTab({
   currentPoints,
   rewards,
   redemptions,
-  isSyncing = false,
-  onRefresh,
   onRedeemReward,
   onHapticImpact,
 }: RewardsTabProps) {
@@ -100,7 +126,7 @@ export default function RewardsTab({
     setActiveFilterTab(nextTab);
   };
 
-  const openConfirmModal = (reward: RewardItem) => {
+  const openRewardModal = (reward: RewardItem) => {
     onHapticImpact('light');
     setModalError(null);
     setAccountInput('');
@@ -147,12 +173,31 @@ export default function RewardsTab({
     { id: 'history', label: 'ប្រវត្តិប្តូរ' },
   ];
 
+  const selectedInStock = selectedReward ? selectedReward.stock > 0 : false;
+  const selectedCanAfford = selectedReward
+    ? selectedInStock && currentPoints >= selectedReward.pointsCost
+    : false;
+  const selectedMissingPoints = selectedReward
+    ? Math.max(0, Number((selectedReward.pointsCost - currentPoints).toFixed(4)))
+    : 0;
+  const selectedProgressPercent = selectedReward
+    ? selectedReward.pointsCost > 0
+      ? Math.min(100, Math.max(0, (currentPoints / selectedReward.pointsCost) * 100))
+      : 100
+    : 0;
+  const selectedOptionPrice = selectedReward
+    ? formatPositiveOptionPrice(selectedReward.optionPrice)
+    : null;
+  const selectedFeatureLines = selectedReward
+    ? parseRewardFeatureLines(selectedReward.descriptionKm)
+    : [];
+
   return (
     <div className="space-y-4">
-      {/* Rewards Heading + Points Pill + Refresh Row */}
+      {/* Rewards Heading + Dark Burgundy Points Pill */}
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-medium text-zinc-500 truncate leading-tight">
+          <p className="text-[11px] font-medium text-zinc-600 truncate leading-tight">
             ប្តូរពិន្ទុយកផលិតផល LG
           </p>
           <h2 className="text-[22px] font-extrabold text-zinc-950 tracking-tight truncate leading-tight mt-0.5">
@@ -160,42 +205,23 @@ export default function RewardsTab({
           </h2>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <motion.div
-            key={currentPoints}
-            initial={{ scale: 1.05 }}
-            animate={{ scale: 1 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="inline-flex items-baseline gap-1.5 px-3.5 py-2 rounded-full bg-[#18181B] text-white shadow-xs"
-          >
-            <span className="text-[15px] font-bold font-mono tabular-nums leading-none">
-              {formatPointsValue(currentPoints)}
-            </span>
-            <span className="text-[11px] font-medium text-zinc-300 leading-none">
-              ពិន្ទុ
-            </span>
-          </motion.div>
-
-          {onRefresh && (
-            <button
-              type="button"
-              onClick={onRefresh}
-              onDoubleClick={() => scrollMainViewToTop()}
-              disabled={isSyncing}
-              aria-label="Refresh rewards data"
-              title="ធ្វើបច្ចុប្បន្នភាពទិន្នន័យ (Refresh)"
-              className="touch-manipulation min-w-[36px] min-h-[36px] rounded-full bg-white border border-zinc-200/90 hover:border-[#F3C6D0] hover:bg-[#FDF2F4] text-zinc-600 hover:text-[#A51438] flex items-center justify-center transition-colors disabled:opacity-60 shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
-            >
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`}
-                strokeWidth={2}
-              />
-            </button>
-          )}
-        </div>
+        <motion.div
+          key={currentPoints}
+          initial={{ scale: 1.04 }}
+          animate={{ scale: 1 }}
+          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+          className="inline-flex items-baseline gap-1.5 px-5 py-2.5 rounded-full bg-gradient-to-r from-[#2D0813] via-[#3B0C1A] to-[#22060E] text-white shadow-xs shrink-0"
+        >
+          <span className="text-[15px] font-extrabold font-mono tabular-nums leading-none">
+            {formatPointsValue(currentPoints)}
+          </span>
+          <span className="text-[12px] font-bold text-white/95 leading-none">
+            ពិន្ទុ
+          </span>
+        </motion.div>
       </div>
 
-      {/* Three Pill Filter Tabs */}
+      {/* Three Crimson/White Filter Pill Tabs */}
       <div
         role="tablist"
         aria-label="Rewards filter tabs"
@@ -211,20 +237,16 @@ export default function RewardsTab({
               aria-selected={isActive}
               onClick={() => handleSelectFilterTab(tab.id)}
               onDoubleClick={() => scrollMainViewToTop()}
-              className={`touch-manipulation min-h-[38px] px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap inline-flex items-center gap-1.5 transition-all active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#A51438] ${
+              className={`touch-manipulation min-h-[38px] px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap inline-flex items-center gap-1 transition-all active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#A51438] ${
                 isActive
-                  ? 'bg-[#18181B] text-white shadow-xs'
-                  : 'bg-white border border-zinc-200/90 text-zinc-700 hover:border-zinc-300'
+                  ? 'bg-[#A51438] text-white shadow-xs border border-[#A51438]'
+                  : 'bg-white border border-[#A51438]/75 text-[#4A0B1B] hover:bg-[#FDF2F4]'
               }`}
             >
               <span>{tab.label}</span>
               {tab.count !== undefined && (
-                <span
-                  className={`font-mono tabular-nums text-[11px] ${
-                    isActive ? 'text-zinc-300' : 'text-zinc-400'
-                  }`}
-                >
-                  {tab.count}
+                <span className="font-mono tabular-nums text-[12px]">
+                  ({tab.count})
                 </span>
               )}
             </button>
@@ -251,7 +273,7 @@ export default function RewardsTab({
               <button
                 type="button"
                 onClick={() => handleSelectFilterTab('all')}
-                className="touch-manipulation min-h-[40px] px-4 py-2 rounded-xl bg-[#A51438] hover:bg-[#8A0F2E] text-white text-xs font-bold transition-colors"
+                className="touch-manipulation min-h-[40px] px-4 py-2 rounded-full bg-[#A51438] hover:bg-[#8A0F2E] text-white text-xs font-bold transition-colors"
               >
                 មើលរង្វាន់ទាំងអស់
               </button>
@@ -357,14 +379,14 @@ export default function RewardsTab({
                 <button
                   type="button"
                   onClick={() => handleSelectFilterTab('all')}
-                  className="touch-manipulation min-h-[40px] px-4 py-2 rounded-xl bg-[#A51438] hover:bg-[#8A0F2E] text-white text-xs font-bold transition-colors"
+                  className="touch-manipulation min-h-[40px] px-4 py-2 rounded-full bg-[#A51438] hover:bg-[#8A0F2E] text-white text-xs font-bold transition-colors"
                 >
                   បង្ហាញរង្វាន់ទាំងអស់
                 </button>
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3.5">
               {visibleRewards.map((reward) => {
                 const inStock = reward.stock > 0;
                 const canAfford = inStock && currentPoints >= reward.pointsCost;
@@ -379,55 +401,66 @@ export default function RewardsTab({
                 return (
                   <article
                     key={reward.id}
-                    className="rounded-2xl bg-white border border-zinc-200/80 shadow-xs p-2.5 flex flex-col justify-between"
+                    onClick={() => openRewardModal(reward)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        openRewardModal(reward);
+                      }
+                    }}
+                    className="rounded-[18px] bg-white border border-[#5A1828]/80 shadow-2xs p-2.5 flex flex-col justify-between cursor-pointer hover:border-[#A51438] active:scale-[0.99] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
                   >
-                    {/* Top Image Box + Stock Badge */}
+                    {/* Top Image Frame: Soft blush container with crisp white inner product box */}
                     <div>
-                      <div className="relative w-full aspect-[4/3] rounded-xl bg-[#F3F4F6] overflow-hidden flex items-center justify-center">
-                        {reward.image && !failedImageIds[reward.id] ? (
-                          <Image
-                            src={reward.image}
-                            alt={reward.titleEn || reward.titleKm}
-                            fill
-                            sizes="(max-width: 640px) 44vw, 180px"
-                            unoptimized
-                            referrerPolicy="no-referrer"
-                            onError={() =>
-                              setFailedImageIds((prev) => ({
-                                ...prev,
-                                [reward.id]: true,
-                              }))
-                            }
-                            className="object-contain p-2.5"
-                          />
-                        ) : (
-                          <Gift
-                            className="w-8 h-8 text-[#A51438]"
-                            strokeWidth={1.7}
-                          />
-                        )}
+                      <div className="rounded-[14px] bg-[#FBF2F4] p-2.5">
+                        <div className="relative w-full aspect-square rounded-[10px] bg-white overflow-hidden flex items-center justify-center">
+                          {reward.image && !failedImageIds[reward.id] ? (
+                            <Image
+                              src={reward.image}
+                              alt={reward.titleEn || reward.titleKm}
+                              fill
+                              sizes="(max-width: 640px) 42vw, 170px"
+                              unoptimized
+                              referrerPolicy="no-referrer"
+                              onError={() =>
+                                setFailedImageIds((prev) => ({
+                                  ...prev,
+                                  [reward.id]: true,
+                                }))
+                              }
+                              className="object-contain p-2"
+                            />
+                          ) : (
+                            <Gift
+                              className="w-8 h-8 text-[#A51438]"
+                              strokeWidth={1.7}
+                            />
+                          )}
+                        </div>
                       </div>
 
-                      {/* Model / Reward Code Title */}
-                      <h3 className="mt-2.5 text-[12.5px] font-bold text-zinc-950 leading-snug line-clamp-2 break-words">
+                      {/* Product Title / Model */}
+                      <h3 className="mt-2.5 text-[12px] font-bold text-zinc-950 leading-snug line-clamp-2 break-words">
                         {reward.titleKm}
                       </h3>
                     </div>
 
-                    {/* Points + Optional Price + Full-Width Action Button */}
+                    {/* Points Cost + Conditional Option Price + Action Pill */}
                     <div className="mt-auto pt-2 space-y-2.5">
-                      <div className="flex items-baseline justify-between gap-1.5 min-h-[24px]">
-                        <div className="flex items-baseline gap-1 min-w-0">
-                          <span className="text-[16px] font-extrabold text-zinc-950 font-mono tabular-nums leading-none">
+                      <div className="flex items-baseline justify-between gap-1.5 min-h-[20px]">
+                        <div className="flex items-baseline gap-0.5 min-w-0">
+                          <span className="text-[15px] font-extrabold text-[#6E0D25] font-mono tabular-nums leading-none">
                             {formatPointsValue(reward.pointsCost)}
                           </span>
-                          <span className="text-[11px] font-medium text-zinc-500 leading-none">
+                          <span className="text-[11px] font-bold text-[#6E0D25] leading-none">
                             ពិន្ទុ
                           </span>
                         </div>
 
                         {formattedOptionPrice && (
-                          <span className="text-[11px] font-medium text-zinc-500 font-mono tabular-nums whitespace-nowrap shrink-0">
+                          <span className="text-[10.5px] font-semibold text-zinc-500 font-mono tabular-nums whitespace-nowrap shrink-0">
                             ≈ ${formattedOptionPrice}
                           </span>
                         )}
@@ -436,27 +469,41 @@ export default function RewardsTab({
                       {canAfford ? (
                         <button
                           type="button"
-                          onClick={() => openConfirmModal(reward)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openRewardModal(reward);
+                          }}
                           onDoubleClick={() => scrollMainViewToTop()}
-                          className="touch-manipulation w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#A51438] hover:bg-[#8A0F2E] text-white text-xs font-bold shadow-xs active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-[#A51438]"
+                          className="touch-manipulation w-full min-h-[34px] px-3 py-1.5 rounded-full bg-gradient-to-r from-[#A51438] to-[#870C2B] hover:from-[#8E102F] hover:to-[#720923] text-white text-[11.5px] font-bold shadow-xs active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-[#A51438]"
                         >
                           ប្តូរយក
                         </button>
                       ) : (
                         <button
                           type="button"
-                          disabled
-                          className="w-full min-h-[40px] px-2.5 py-2 rounded-xl bg-[#F3F4F6] text-zinc-500 text-xs font-medium cursor-not-allowed flex items-center justify-center gap-1 whitespace-nowrap"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openRewardModal(reward);
+                          }}
+                          className={`w-full min-h-[34px] px-2.5 py-1.5 rounded-full text-[11px] font-bold flex items-center justify-center gap-1 whitespace-nowrap transition-opacity ${
+                            !inStock
+                              ? 'bg-zinc-200 text-zinc-600'
+                              : 'bg-gradient-to-r from-[#2D0813] via-[#5B0B21] to-[#2D0813] text-white'
+                          }`}
                         >
                           {!inStock ? (
                             <span>អស់ស្តុក</span>
                           ) : (
                             <>
-                              <span>ខ្វះ:</span>
-                              <span className="font-bold text-zinc-800 font-mono tabular-nums">
+                              <span className="font-medium text-white/90">
+                                ខ្វះ:
+                              </span>
+                              <span className="font-extrabold font-mono tabular-nums text-white">
                                 {formatPointsValue(missingPoints)}
                               </span>
-                              <span>ពិន្ទុ</span>
+                              <span className="font-medium text-white/90">
+                                ពិន្ទុ
+                              </span>
                             </>
                           )}
                         </button>
@@ -478,14 +525,14 @@ export default function RewardsTab({
         </section>
       )}
 
-      {/* Confirmation Modal */}
+      {/* Reward Detail & Confirmation Modal */}
       <AnimatePresence>
         {selectedReward && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-zinc-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-zinc-950/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
             onClick={() => !isRedeeming && setSelectedReward(null)}
           >
             <motion.div
@@ -497,44 +544,54 @@ export default function RewardsTab({
               role="dialog"
               aria-modal="true"
               aria-labelledby="redeem-modal-title"
-              className="w-full max-w-sm rounded-3xl bg-white border border-zinc-200 p-5 shadow-2xl space-y-4"
+              className="w-full max-w-sm max-h-[88vh] overflow-y-auto rounded-[28px] bg-white border border-zinc-200/90 p-5 shadow-2xl space-y-4"
             >
+              {/* 1. Modal Header & Circular Close Button */}
               <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <div className="w-9 h-9 rounded-xl bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center">
-                    <Gift className="w-4 h-4 text-[#A51438]" />
-                  </div>
-                  <div>
-                    <h3
-                      id="redeem-modal-title"
-                      className="text-sm font-bold text-zinc-900"
-                    >
-                      បញ្ជាក់ការដោះដូររង្វាន់
-                    </h3>
-                    <p className="text-[11px] text-zinc-500">
-                      Confirm Reward Redemption
-                    </p>
+                <div className="min-w-0">
+                  <h3
+                    id="redeem-modal-title"
+                    className="text-[15.5px] font-extrabold text-zinc-950 leading-snug break-words"
+                  >
+                    {selectedReward.titleKm}
+                  </h3>
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1 text-xs text-zinc-500">
+                    <Award className="w-3.5 h-3.5 text-[#A51438] shrink-0" />
+                    <span className="font-bold text-[#A51438] font-mono tabular-nums">
+                      {formatPointsValue(selectedReward.pointsCost)} ពិន្ទុ
+                    </span>
+                    {selectedOptionPrice && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono font-semibold text-zinc-600 tabular-nums">
+                          ≈ ${selectedOptionPrice}
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
+
                 <button
                   type="button"
+                  disabled={isRedeeming}
                   onClick={() => setSelectedReward(null)}
                   onDoubleClick={() => scrollMainViewToTop()}
                   aria-label="Close modal"
-                  className="touch-manipulation min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-900 hover:bg-zinc-100 transition-colors"
+                  className="touch-manipulation w-9 h-9 rounded-full border border-zinc-300/90 bg-white hover:bg-zinc-50 text-zinc-600 hover:text-zinc-950 flex items-center justify-center transition-colors shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="flex items-center gap-3 rounded-2xl bg-zinc-50 border border-zinc-200 p-3">
-                <div className="relative w-14 h-14 rounded-xl overflow-hidden shrink-0 border border-zinc-200 flex items-center justify-center bg-[#F3F4F6]">
+              {/* 2. Clean Product Showcase */}
+              <div className="rounded-2xl bg-[#FBF2F4] p-3">
+                <div className="relative w-full h-44 rounded-xl bg-white overflow-hidden flex items-center justify-center">
                   {selectedReward.image && !failedImageIds[selectedReward.id] ? (
                     <Image
                       src={selectedReward.image}
                       alt={selectedReward.titleEn || selectedReward.titleKm}
                       fill
-                      sizes="56px"
+                      sizes="320px"
                       unoptimized
                       referrerPolicy="no-referrer"
                       onError={() =>
@@ -543,35 +600,84 @@ export default function RewardsTab({
                           [selectedReward.id]: true,
                         }))
                       }
-                      className="object-contain p-1"
+                      className="object-contain p-3"
                     />
                   ) : (
-                    <Gift className="w-6 h-6 text-[#A51438]" />
+                    <Gift
+                      className="w-12 h-12 text-[#A51438]"
+                      strokeWidth={1.6}
+                    />
                   )}
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-zinc-900 leading-snug">
-                    {selectedReward.titleKm}
-                  </p>
-                  <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 mt-1">
-                    <p className="text-xs font-mono font-bold text-[#A51438] tabular-nums">
-                      {formatPointsValue(selectedReward.pointsCost)} ពិន្ទុ
-                    </p>
-                    {(() => {
-                      const modalOptionPrice = formatPositiveOptionPrice(
-                        selectedReward.optionPrice
-                      );
-                      return modalOptionPrice ? (
-                        <span className="text-[11px] font-mono font-semibold text-zinc-500 tabular-nums">
-                          ≈ ${modalOptionPrice}
-                        </span>
-                      ) : null;
-                    })()}
-                  </div>
                 </div>
               </div>
 
-              {selectedReward.requiresDetail === 'size' && (
+              {/* 3. Compact Points Progress & Gap Indicator */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  {!selectedInStock ? (
+                    <span className="inline-flex items-center gap-1.5 font-bold text-zinc-600">
+                      <AlertCircle className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                      <span>អស់ស្តុកបណ្តោះអាសន្ន</span>
+                    </span>
+                  ) : selectedCanAfford ? (
+                    <span className="inline-flex items-center gap-1.5 font-bold text-emerald-700">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span>គ្រប់គ្រាន់អាចប្តូរបាន</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 font-bold text-[#A51438]">
+                      <AlertCircle className="w-3.5 h-3.5 text-[#A51438] shrink-0" />
+                      <span>
+                        អ្នកនៅខ្វះ {formatPointsValue(selectedMissingPoints)}{' '}
+                        ពិន្ទុ
+                      </span>
+                    </span>
+                  )}
+
+                  <span className="font-mono font-bold text-zinc-800 tabular-nums shrink-0">
+                    {formatPointsValue(currentPoints)}/
+                    {formatPointsValue(selectedReward.pointsCost)}
+                  </span>
+                </div>
+
+                <div className="h-1.5 w-full rounded-full bg-zinc-200/80 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      selectedCanAfford
+                        ? 'bg-emerald-600'
+                        : 'bg-gradient-to-r from-[#A51438] to-[#870C2B]'
+                    }`}
+                    style={{ width: `${selectedProgressPercent}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* 4. Icon-Driven Features (លក្ខណៈពិសេស) */}
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-zinc-900">ពិពណ៌នា (Description)</p>
+                <div className="rounded-2xl bg-zinc-50/70 border border-zinc-200/90 p-3.5 space-y-2">
+                  {(selectedFeatureLines.length > 0
+                    ? selectedFeatureLines
+                    : ['រង្វាន់ផ្លូវការ LG MasterClub']
+                  ).map((line, idx) => (
+                    <div
+                      key={`${selectedReward.id}-feat-${idx}`}
+                      className="flex items-start gap-2 text-xs text-zinc-700 leading-relaxed"
+                    >
+                      <span className="w-4 h-4 rounded-full bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center shrink-0 mt-0.5">
+                        <Check
+                          className="w-2.5 h-2.5 text-[#A51438]"
+                          strokeWidth={2.6}
+                        />
+                      </span>
+                      <span className="break-words">{line}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Conditional Fulfillment Inputs (only when eligible to redeem) */}
+              {selectedCanAfford && selectedReward.requiresDetail === 'size' && (
                 <div className="space-y-1.5">
                   <p className="text-xs font-semibold text-zinc-700">
                     {selectedReward.detailLabelKm}
@@ -583,7 +689,7 @@ export default function RewardsTab({
                         type="button"
                         onClick={() => setShirtSize(size)}
                         onDoubleClick={() => scrollMainViewToTop()}
-                        className={`touch-manipulation min-h-[40px] rounded-xl text-xs font-bold border transition-all ${
+                        className={`touch-manipulation min-h-[38px] rounded-xl text-xs font-bold border transition-all ${
                           shirtSize === size
                             ? 'bg-[#A51438] border-[#A51438] text-white shadow-xs'
                             : 'bg-zinc-50 border-zinc-300 text-zinc-700 hover:border-zinc-400'
@@ -596,74 +702,56 @@ export default function RewardsTab({
                 </div>
               )}
 
-              {selectedReward.requiresDetail === 'phone' && (
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="voucher-account-input"
-                    className="block text-xs font-semibold text-zinc-700"
-                  >
-                    {selectedReward.detailLabelKm}
-                  </label>
-                  <input
-                    id="voucher-account-input"
-                    type="text"
-                    value={accountInput}
-                    onChange={(e) => setAccountInput(e.target.value)}
-                    placeholder={selectedReward.detailPlaceholder}
-                    className="w-full min-h-[44px] rounded-xl bg-zinc-50 border border-zinc-300 text-zinc-900 placeholder:text-zinc-400 focus:bg-white focus:border-[#A51438] focus:outline-none focus:ring-1 focus:ring-[#A51438] px-3 text-xs transition-colors"
-                  />
-                </div>
-              )}
-
-              <div className="rounded-xl bg-zinc-50 border border-zinc-200 p-3 space-y-1.5 text-xs">
-                <div className="flex justify-between text-zinc-600">
-                  <span>ពិន្ទុបច្ចុប្បន្ន</span>
-                  <span className="font-mono tabular-nums text-zinc-900 font-medium">
-                    {formatPointsValue(currentPoints)} ពិន្ទុ
-                  </span>
-                </div>
-                <div className="flex justify-between text-zinc-600">
-                  <span>ត្រូវកាត់ពិន្ទុ</span>
-                  <span className="font-mono tabular-nums text-[#A51438] font-bold">
-                    -{formatPointsValue(selectedReward.pointsCost)} ពិន្ទុ
-                  </span>
-                </div>
-                <div className="border-t border-zinc-200 pt-1.5 flex justify-between font-semibold">
-                  <span className="text-zinc-900">ពិន្ទុនៅសល់</span>
-                  <span className="font-mono tabular-nums text-emerald-700 font-bold">
-                    {formatPointsValue(
-                      currentPoints - selectedReward.pointsCost
-                    )}{' '}
-                    ពិន្ទុ
-                  </span>
-                </div>
-              </div>
+              {selectedCanAfford &&
+                selectedReward.requiresDetail === 'phone' && (
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="voucher-account-input"
+                      className="block text-xs font-semibold text-zinc-700"
+                    >
+                      {selectedReward.detailLabelKm}
+                    </label>
+                    <input
+                      id="voucher-account-input"
+                      type="text"
+                      value={accountInput}
+                      onChange={(e) => setAccountInput(e.target.value)}
+                      placeholder={selectedReward.detailPlaceholder}
+                      className="w-full min-h-[42px] rounded-xl bg-zinc-50 border border-zinc-300 text-zinc-900 placeholder:text-zinc-400 focus:bg-white focus:border-[#A51438] focus:outline-none focus:ring-1 focus:ring-[#A51438] px-3 text-xs transition-colors"
+                    />
+                  </div>
+                )}
 
               {modalError && (
                 <p className="text-xs text-rose-700 font-medium">{modalError}</p>
               )}
 
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  disabled={isRedeeming}
-                  onClick={() => setSelectedReward(null)}
-                  onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation min-h-[44px] px-3 py-2.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-900 text-xs font-bold transition-all"
-                >
-                  បោះបង់ (Cancel)
-                </button>
+              {/* Prominent Full-Width Footer Action */}
+              {selectedCanAfford ? (
                 <button
                   type="button"
                   disabled={isRedeeming}
                   onClick={handleConfirmRedeem}
                   onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation min-h-[44px] px-3 py-2.5 rounded-xl bg-[#A51438] hover:bg-[#8A0F2E] text-white text-xs font-bold shadow-sm transition-all inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
+                  className="touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-full bg-gradient-to-r from-[#A51438] to-[#870C2B] hover:from-[#8E102F] hover:to-[#720923] text-white text-xs font-bold shadow-sm transition-all inline-flex items-center justify-center gap-1.5 disabled:opacity-60 active:scale-[0.99]"
                 >
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>{isRedeeming ? 'កំពុងដំណើរការ...' : 'បញ្ជាក់ប្តូរ'}</span>
+                  <span>
+                    {isRedeeming
+                      ? 'កំពុងដំណើរការ...'
+                      : `ប្តូរយក (${formatPointsValue(selectedReward.pointsCost)} ពិន្ទុ)`}
+                  </span>
                 </button>
-              </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setSelectedReward(null)}
+                  onDoubleClick={() => scrollMainViewToTop()}
+                  className="touch-manipulation w-full min-h-[46px] px-4 py-2.5 rounded-full bg-gradient-to-r from-[#2D0813] via-[#5B0B21] to-[#2D0813] hover:opacity-95 text-white text-xs font-bold shadow-sm transition-all active:scale-[0.99]"
+                >
+                  បិទ (Close)
+                </button>
+              )}
             </motion.div>
           </motion.div>
         )}
