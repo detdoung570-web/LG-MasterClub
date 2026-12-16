@@ -970,7 +970,7 @@ export default function ScanTab({
     }
 
     setReferencePhotoError(
-      'កម្មវិធីរុករកនេះមិនគាំទ្រការបើកកាមេរ៉ាផ្ទាល់ទេ (មិនអនុញ្ញាតឲ្យ Upload ពីវិចិត្រសាលឡើយ)។'
+      'កម្មវិធីរុករកនេះមិនគាំទ្រការបើកកាមេរ៉ាផ្ទាល់ទេ។'
     );
   };
 
@@ -1406,7 +1406,7 @@ export default function ScanTab({
           <div className="rounded-lg bg-amber-50/90 border border-amber-200/90 px-3 py-2 flex items-start gap-2 text-[11px] font-semibold text-amber-900">
             <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
             <span className="leading-snug">
-              ត្រូវតែថតរូបជាក់ស្ដែង (មិនអនុញ្ញាតឲ្យ Upload ពីវិចិត្រសាលឡើយ)
+              ត្រូវថតរូបជាក់ស្ដែង
             </span>
           </div>
 
