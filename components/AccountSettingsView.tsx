@@ -423,7 +423,7 @@ export default function AccountSettingsView({
                   type="text"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Det Doung"
+                  placeholder="Your Full Name"
                   autoComplete="name"
                   className="w-full min-h-[40px] rounded-full border border-zinc-300 bg-white px-3.5 text-[13.5px] text-zinc-800 placeholder:text-zinc-400 focus:border-[#A51438] focus:outline-none focus:ring-2 focus:ring-[#A51438]/15 transition-colors"
                 />
@@ -447,7 +447,7 @@ export default function AccountSettingsView({
                   inputMode="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="012 345 678"
+                  placeholder="your phone number"
                   autoComplete="tel"
                   className="w-full min-h-[40px] rounded-full border border-zinc-300 bg-white px-3.5 text-[13.5px] text-zinc-800 placeholder:text-zinc-400 focus:border-[#A51438] focus:outline-none focus:ring-2 focus:ring-[#A51438]/15 transition-colors tabular-nums"
                 />
@@ -470,7 +470,7 @@ export default function AccountSettingsView({
                   type="text"
                   value={shopLocation}
                   onChange={(e) => setShopLocation(e.target.value)}
-                  placeholder="Phnom Penh"
+                  placeholder="your location"
                   className="w-full min-h-[40px] rounded-full border border-zinc-300 bg-white px-3.5 text-[13.5px] text-zinc-800 placeholder:text-zinc-400 focus:border-[#A51438] focus:outline-none focus:ring-2 focus:ring-[#A51438]/15 transition-colors"
                 />
               </div>
