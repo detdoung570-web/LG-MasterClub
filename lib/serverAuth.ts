@@ -953,7 +953,9 @@ export async function verifyTechnicianAutoLogin(params: {
       error:
         rowStatus === 'pending'
           ? 'គណនីរបស់អ្នកកំពុងរង់ចាំការអនុម័ត (Pending Admin Approval).'
-          : 'គណនីរបស់អ្នកមិនសកម្ម ឬ ត្រូវបានបិទ (Account is inactive or blocked).',
+          : rowStatus === 'suspended'
+            ? 'គណនីរបស់អ្នកត្រូវបានផ្អាកបណ្តោះអាសន្នដោយ Admin (Account Suspended).'
+            : 'គណនីរបស់អ្នកមិនសកម្ម ឬ ត្រូវបានបិទ (Account is inactive or blocked).',
     };
   }
 
@@ -1178,6 +1180,14 @@ async function verifyTechnicianCredentialsCore(
                 'គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin (Account Rejected).',
             };
           }
+          if (matchedStatus === 'suspended') {
+            return {
+              ok: false,
+              approvalStatus: 'rejected',
+              error:
+                'គណនីរបស់អ្នកត្រូវបានផ្អាកបណ្តោះអាសន្នដោយ Admin (Account Suspended).',
+            };
+          }
           const localMatch = DEFAULT_TECHNICIANS.find(
             (t) =>
               t.username?.toLowerCase() === emailPrefix ||
@@ -1236,6 +1246,15 @@ async function verifyTechnicianCredentialsCore(
           email: supaRow.email,
           error:
             'គណនីរបស់អ្នកត្រូវបានបដិសេធដោយ Admin (Registration Rejected).',
+        };
+      }
+      if (supaStatus === 'suspended') {
+        return {
+          ok: false,
+          approvalStatus: 'rejected',
+          email: supaRow.email,
+          error:
+            'គណនីរបស់អ្នកត្រូវបានផ្អាកបណ្តោះអាសន្នដោយ Admin (Account Suspended).',
         };
       }
       const hasStoredPassword =

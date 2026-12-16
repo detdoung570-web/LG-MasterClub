@@ -78,3 +78,32 @@ export function safeCompareSecret(input: string, expected: string): boolean {
   const expectedDigest = crypto.createHash('sha256').update(expected).digest();
   return crypto.timingSafeEqual(inputDigest, expectedDigest);
 }
+
+const globalForPasswordTimestamps = globalThis as typeof globalThis & {
+  __lgMasterClubPasswordUpdatedAt?: Map<string, string>;
+};
+
+function getPasswordTimestampStore(): Map<string, string> {
+  if (!globalForPasswordTimestamps.__lgMasterClubPasswordUpdatedAt) {
+    globalForPasswordTimestamps.__lgMasterClubPasswordUpdatedAt = new Map();
+  }
+  return globalForPasswordTimestamps.__lgMasterClubPasswordUpdatedAt;
+}
+
+export function recordPasswordUpdatedAt(
+  technicianId: string,
+  isoTimestamp?: string
+): string {
+  const ts = isoTimestamp || new Date().toISOString();
+  if (technicianId.trim()) {
+    getPasswordTimestampStore().set(technicianId.trim(), ts);
+  }
+  return ts;
+}
+
+export function getRecordedPasswordUpdatedAt(
+  technicianId: string
+): string | undefined {
+  if (!technicianId.trim()) return undefined;
+  return getPasswordTimestampStore().get(technicianId.trim());
+}

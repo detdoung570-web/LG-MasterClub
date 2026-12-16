@@ -400,7 +400,8 @@ function mapTechnicianRow(row: DbRow): TechnicianProfile {
     rawStatus === 'pending' ||
     rawStatus === 'rejected' ||
     rawStatus === 'approved' ||
-    rawStatus === 'active'
+    rawStatus === 'active' ||
+    rawStatus === 'suspended'
       ? rawStatus
       : 'approved';
 
@@ -421,6 +422,8 @@ function mapTechnicianRow(row: DbRow): TechnicianProfile {
     totalInstallations: numVal(row, 0, 'total_installations'),
     totalRedeemed: numVal(row, 0, 'total_redeemed'),
     status,
+    passwordUpdatedAt: strVal(row, 'password_updated_at') || undefined,
+    createdAt: strVal(row, 'created_at') || undefined,
   };
 }
 
@@ -3248,6 +3251,254 @@ export async function updateAccountProfileViaApi(
         err instanceof Error
           ? err.message
           : 'Network error updating account profile.',
+    };
+  }
+}
+
+// ============================================================================
+// Admin Technicians Management API Helpers
+// ============================================================================
+
+async function fetchAdminWithRetry(
+  url: string,
+  init: Omit<RequestInit, 'headers'>,
+  authToken?: string | null,
+  includeJsonContentType = true
+): Promise<Response> {
+  const headers = await resolveAdminRequestHeaders(
+    authToken,
+    includeJsonContentType
+  );
+  const res = await fetch(url, {
+    ...init,
+    credentials: 'same-origin',
+    headers,
+  });
+
+  if (res.status === 401) {
+    const fallbackHeaders = await resolveAdminRequestHeaders(
+      null,
+      includeJsonContentType
+    );
+    if (
+      fallbackHeaders.Authorization &&
+      fallbackHeaders.Authorization !== headers.Authorization
+    ) {
+      return fetch(url, {
+        ...init,
+        credentials: 'same-origin',
+        headers: fallbackHeaders,
+      });
+    }
+  }
+
+  return res;
+}
+
+export async function fetchAdminTechnicians(
+  authToken?: string | null
+): Promise<{
+  success: boolean;
+  technicians: TechnicianProfile[];
+  error?: string;
+}> {
+  try {
+    const res = await fetchAdminWithRetry(
+      '/api/admin/technicians',
+      { method: 'GET', cache: 'no-store' },
+      authToken,
+      false
+    );
+    const data = (await res.json()) as {
+      success?: boolean;
+      technicians?: TechnicianProfile[];
+      error?: string;
+    };
+    if (!res.ok || !data.success) {
+      return {
+        success: false,
+        technicians: [],
+        error:
+          data.error ?? `Failed to load technicians (HTTP ${res.status}).`,
+      };
+    }
+    return {
+      success: true,
+      technicians: data.technicians ?? [],
+    };
+  } catch (err) {
+    return {
+      success: false,
+      technicians: [],
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Network error loading technicians.',
+    };
+  }
+}
+
+export interface AdminTechnicianUpdatePayload {
+  technicianId: string;
+  displayName?: string;
+  phone?: string;
+  department?: string;
+  username?: string;
+  email?: string;
+  points?: number;
+  tierName?: TechnicianTier;
+  status?: TechnicianStatus;
+  newPassword?: string;
+}
+
+export async function createAdminTechnicianViaApi(
+  payload: {
+    displayName: string;
+    phone: string;
+    department?: string;
+    username?: string;
+    email?: string;
+    tierName?: TechnicianTier;
+    initialPoints?: number;
+    status?: TechnicianStatus;
+    newPassword?: string;
+  },
+  authToken?: string | null
+): Promise<MutationResult<TechnicianProfile>> {
+  try {
+    const res = await fetchAdminWithRetry(
+      '/api/admin/technicians',
+      {
+        method: 'POST',
+        cache: 'no-store',
+        body: JSON.stringify(payload),
+      },
+      authToken,
+      true
+    );
+    const data = (await res.json()) as {
+      success?: boolean;
+      technician?: TechnicianProfile;
+      error?: string;
+    };
+    if (!res.ok || !data.success) {
+      return {
+        success: false,
+        error:
+          data.error ?? `Failed to create technician (HTTP ${res.status}).`,
+      };
+    }
+    return { success: true, data: data.technician };
+  } catch (err) {
+    return {
+      success: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Network error creating technician.',
+    };
+  }
+}
+
+export async function updateAdminTechnicianViaApi(
+  payload: AdminTechnicianUpdatePayload,
+  authToken?: string | null
+): Promise<
+  MutationResult<{
+    technician?: TechnicianProfile;
+    passwordUpdatedAt?: string;
+  }>
+> {
+  try {
+    const res = await fetchAdminWithRetry(
+      '/api/admin/technicians',
+      {
+        method: 'PATCH',
+        cache: 'no-store',
+        body: JSON.stringify(payload),
+      },
+      authToken,
+      true
+    );
+    const data = (await res.json()) as {
+      success?: boolean;
+      technician?: TechnicianProfile;
+      passwordUpdatedAt?: string;
+      error?: string;
+    };
+    if (!res.ok || !data.success) {
+      return {
+        success: false,
+        error:
+          data.error ?? `Failed to update technician (HTTP ${res.status}).`,
+      };
+    }
+    return {
+      success: true,
+      data: {
+        technician: data.technician,
+        passwordUpdatedAt: data.passwordUpdatedAt,
+      },
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Network error updating technician.',
+    };
+  }
+}
+
+export async function deleteAdminTechnicianViaApi(
+  technicianId: string,
+  mode: 'delete' | 'deactivate' = 'delete',
+  authToken?: string | null
+): Promise<
+  MutationResult<{
+    action?: 'deleted' | 'deactivated';
+    technician?: TechnicianProfile;
+  }>
+> {
+  try {
+    const res = await fetchAdminWithRetry(
+      '/api/admin/technicians',
+      {
+        method: 'DELETE',
+        cache: 'no-store',
+        body: JSON.stringify({ technicianId, mode }),
+      },
+      authToken,
+      true
+    );
+    const data = (await res.json()) as {
+      success?: boolean;
+      action?: 'deleted' | 'deactivated';
+      technician?: TechnicianProfile;
+      error?: string;
+    };
+    if (!res.ok || !data.success) {
+      return {
+        success: false,
+        error:
+          data.error ?? `Failed to remove technician (HTTP ${res.status}).`,
+      };
+    }
+    return {
+      success: true,
+      data: {
+        action: data.action,
+        technician: data.technician,
+      },
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Network error removing technician.',
     };
   }
 }

@@ -15,7 +15,12 @@ export type AuthRole = 'technician' | 'admin';
 
 export type TechnicianTier = 'Silver' | 'Gold' | 'VIP';
 
-export type UserApprovalStatus = 'pending' | 'approved' | 'rejected' | 'active';
+export type UserApprovalStatus =
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'active'
+  | 'suspended';
 
 export type TechnicianStatus = UserApprovalStatus;
 
@@ -104,6 +109,8 @@ export interface TechnicianProfile {
   totalInstallations: number;
   totalRedeemed: number;
   status?: TechnicianStatus;
+  passwordUpdatedAt?: string;
+  createdAt?: string;
 }
 
 export interface RacModel {

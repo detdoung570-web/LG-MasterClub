@@ -3,6 +3,7 @@ import {
   createServerSupabaseClient,
   getSupabaseServerConfig,
   hashPassword,
+  recordPasswordUpdatedAt,
   safeCompareSecret,
   verifyPasswordHash,
 } from '@/lib/serverSupabase';
@@ -573,13 +574,14 @@ export async function updateAccountProfileOnServer(params: {
     }
   }
 
+  const nowIso = new Date().toISOString();
   const techPatch: Record<string, unknown> = {
     display_name: cleanName,
     phone: cleanPhone,
     department: cleanLocation || null,
     username: cleanUsername || null,
     email: cleanEmail || null,
-    updated_at: new Date().toISOString(),
+    updated_at: nowIso,
   };
 
   if (cleanPhotoUrl) {
@@ -590,6 +592,8 @@ export async function updateAccountProfileOnServer(params: {
     techPatch.password_hash = newPasswordHash;
     techPatch.password_set = true;
     techPatch.can_set_password = false;
+    techPatch.password_updated_at = nowIso;
+    recordPasswordUpdatedAt(techRow.id, nowIso);
   }
 
   const techUpdate = await updateRowResilient(
@@ -635,6 +639,7 @@ export async function updateAccountProfileOnServer(params: {
         regPatch.password_hash = newPasswordHash;
         regPatch.password_set = true;
         regPatch.can_set_password = false;
+        regPatch.password_updated_at = nowIso;
       }
       await updateRowResilient(
         supabase,

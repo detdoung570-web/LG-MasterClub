@@ -35,6 +35,7 @@ import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import {
   claimInitialRolePassword,
   claimSerialNumber,
+  createAdminTechnicianViaApi,
   createEmptyClubState,
   createTechnicianInSupabase,
   deleteChecklistItemFromSupabase,
@@ -56,6 +57,7 @@ import {
   subscribeToClubRealtime,
   syncPromotionsViaApi,
   toggleChecklistForTechnicianState,
+  updateAdminTechnicianViaApi,
   updateInstallationStatusInSupabase,
   updateRedemptionStatusInSupabase,
   updateTechnicianAccountInSupabase,
@@ -843,14 +845,20 @@ export default function ClubApp() {
   const handleCreateTechnician = async (payload: {
     displayName: string;
     phone: string;
+    department?: string;
     username?: string;
+    email?: string;
     tierName: TechnicianTier;
     initialPoints?: number;
+    newPassword?: string;
   }): Promise<MutationResult<TechnicianProfile>> => {
-    const res = await createTechnicianInSupabase({
-      ...payload,
-      status: 'approved',
-    });
+    const res = await createAdminTechnicianViaApi(
+      {
+        ...payload,
+        status: 'active',
+      },
+      authToken
+    );
     if (!res.success) {
       pushToast('error', 'មិនអាចបង្កើតគណនីជាងថ្មីបានទេ', res.error);
       return { success: false, error: res.error };
@@ -885,14 +893,13 @@ export default function ClubApp() {
           return { success: true };
         }
       } catch {
-        // Fall through to direct Supabase update
+        // Fall through to server technician endpoint
       }
     }
 
-    const res = await updateTechnicianAccountInSupabase(
-      clubState,
-      technicianId,
-      { status }
+    const res = await updateAdminTechnicianViaApi(
+      { technicianId, status },
+      authToken
     );
     if (!res.success) {
       pushToast('error', 'មិនអាចធ្វើបច្ចុប្បន្នភាពស្ថានភាពជាងបានទេ', res.error);
@@ -914,10 +921,12 @@ export default function ClubApp() {
       status?: TechnicianStatus;
     }
   ): Promise<MutationResult> => {
-    const res = await updateTechnicianAccountInSupabase(
-      clubState,
-      technicianId,
-      updates
+    const res = await updateAdminTechnicianViaApi(
+      {
+        technicianId,
+        ...updates,
+      },
+      authToken
     );
     if (!res.success) {
       pushToast('error', 'មិនអាចធ្វើបច្ចុប្បន្នភាពគណនីជាងបានទេ', res.error);

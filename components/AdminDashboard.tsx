@@ -21,12 +21,18 @@ import {
   LayoutDashboard,
   Link2,
   Loader2,
+  Lock,
   LogOut,
+  Mail,
+  MapPin,
+  Phone,
   Plus,
   PowerOff,
   RefreshCw,
   Save,
   Search,
+  Send,
+  Settings2,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -36,11 +42,13 @@ import {
   UserPlus,
   Users,
   Video,
+  Wrench,
   X,
   XCircle,
 } from 'lucide-react';
 import Image from 'next/image';
 import AdminSubmissionReview from '@/components/AdminSubmissionReview';
+import AdminTechnicianManageModal from '@/components/AdminTechnicianManageModal';
 import AdminUserApprovals from '@/components/AdminUserApprovals';
 import PromoModelSelector from '@/components/PromoModelSelector';
 import {
@@ -71,6 +79,7 @@ import {
   deletePromotionViaApi,
   endPromotionEarlyViaApi,
   fetchAdminPromotions,
+  fetchAdminTechnicians,
   resolveAdminRequestHeaders,
   savePromotionViaApi,
   syncParsedSerialImport,
@@ -78,6 +87,12 @@ import {
   uploadRewardImageToSupabase,
   type MutationResult,
 } from '@/lib/supabaseClient';
+import {
+  formatDisplayEmail,
+  formatPasswordLastUpdated,
+  formatTechnicianMemberId,
+  getTechnicianInitial,
+} from '@/lib/technicianFormat';
 import { parseSafeVideoUrl } from '@/lib/videoUtils';
 import type {
   AdminTabId,
@@ -142,9 +157,12 @@ interface AdminDashboardProps {
   onCreateTechnician?: (payload: {
     displayName: string;
     phone: string;
+    department?: string;
     username?: string;
+    email?: string;
     tierName: TechnicianTier;
     initialPoints?: number;
+    newPassword?: string;
   }) => Promise<MutationResult<TechnicianProfile>>;
   onUpdateTechnicianApproval?: (
     technicianId: string,
@@ -362,13 +380,26 @@ export default function AdminDashboard({
 
   // --- Tab 5: Technicians Management & Add Technician State ---
   const [techSearch, setTechSearch] = useState('');
+  const [techStatusFilter, setTechStatusFilter] = useState<'all' | 'active' | 'suspended'>('all');
+  const [liveTechniciansSnapshot, setLiveTechniciansSnapshot] = useState<
+    TechnicianProfile[] | null
+  >(null);
+  const [isLoadingTechnicians, setIsLoadingTechnicians] = useState(false);
+  const [managingTechnician, setManagingTechnician] =
+    useState<TechnicianProfile | null>(null);
+  const [failedTechAvatarUrls, setFailedTechAvatarUrls] = useState<
+    Record<string, boolean>
+  >({});
   const [pointsDrafts, setPointsDrafts] = useState<Record<string, string>>({});
   const [showAddTechForm, setShowAddTechForm] = useState(false);
   const [newTechName, setNewTechName] = useState('');
   const [newTechPhone, setNewTechPhone] = useState('');
+  const [newTechDepartment, setNewTechDepartment] = useState('');
   const [newTechUsername, setNewTechUsername] = useState('');
+  const [newTechEmail, setNewTechEmail] = useState('');
   const [newTechTier, setNewTechTier] = useState<TechnicianTier>('Silver');
   const [newTechPoints, setNewTechPoints] = useState('0');
+  const [newTechPassword, setNewTechPassword] = useState('');
   const [isCreatingTech, setIsCreatingTech] = useState(false);
   const [updatingApprovalId, setUpdatingApprovalId] = useState<string | null>(null);
   const [techAlert, setTechAlert] = useState<{
@@ -490,6 +521,20 @@ export default function AdminDashboard({
     };
   }, [activeTab, authToken, state.productSerials]);
 
+  const fetchAuthoritativeTechnicians = useCallback(async () => {
+    setIsLoadingTechnicians(true);
+    try {
+      const res = await fetchAdminTechnicians(authToken);
+      if (res.success && res.technicians.length > 0) {
+        setLiveTechniciansSnapshot(res.technicians);
+      } else if (res.success) {
+        setLiveTechniciansSnapshot(res.technicians);
+      }
+    } finally {
+      setIsLoadingTechnicians(false);
+    }
+  }, [authToken]);
+
   const syncApprovedUsersToTechnicians = useCallback(async () => {
     try {
       const headers = await resolveAdminRequestHeaders(authToken, false);
@@ -514,8 +559,10 @@ export default function AdminDashboard({
 
   useEffect(() => {
     if (activeTab !== 'technicians') return;
-    void syncApprovedUsersToTechnicians();
-  }, [activeTab, syncApprovedUsersToTechnicians]);
+    void syncApprovedUsersToTechnicians().then(() =>
+      fetchAuthoritativeTechnicians()
+    );
+  }, [activeTab, syncApprovedUsersToTechnicians, fetchAuthoritativeTechnicians]);
 
   useEffect(() => {
     return () => {
@@ -532,7 +579,9 @@ export default function AdminDashboard({
     } else if (nextTab === 'models') {
       void fetchAuthoritativeModelsAndSerials();
     } else if (nextTab === 'technicians') {
-      void syncApprovedUsersToTechnicians().then(() => onRefreshData());
+      void syncApprovedUsersToTechnicians()
+        .then(() => fetchAuthoritativeTechnicians())
+        .then(() => onRefreshData());
     } else {
       void onRefreshData();
     }
@@ -644,9 +693,14 @@ export default function AdminDashboard({
       state.installations.filter((i) => i.status !== 'rejected').length,
     [state.installations]
   );
+  const displayedTechnicians = useMemo(
+    () => liveTechniciansSnapshot ?? state.technicians,
+    [liveTechniciansSnapshot, state.technicians]
+  );
+
   const pendingTechnicians = useMemo(
-    () => state.technicians.filter((t) => t.status === 'pending'),
-    [state.technicians]
+    () => displayedTechnicians.filter((t) => t.status === 'pending'),
+    [displayedTechnicians]
   );
 
   const filteredSerials = useMemo(() => {
@@ -660,21 +714,42 @@ export default function AdminDashboard({
     );
   }, [state.installations, serialQuery]);
 
-  const filteredTechnicians = useMemo(() => {
-    const q = techSearch.trim().toLowerCase();
-    const list = state.technicians.filter(
+  const technicianCounts = useMemo(() => {
+    const base = displayedTechnicians.filter(
       (t) => t.status !== 'pending' && t.status !== 'rejected'
     );
+    const activeCount = base.filter((t) => t.status !== 'suspended').length;
+    const suspendedCount = base.filter((t) => t.status === 'suspended').length;
+    return {
+      all: base.length,
+      active: activeCount,
+      suspended: suspendedCount,
+    };
+  }, [displayedTechnicians]);
+
+  const filteredTechnicians = useMemo(() => {
+    const q = techSearch.trim().toLowerCase();
+    const list = displayedTechnicians.filter((t) => {
+      if (t.status === 'pending' || t.status === 'rejected') return false;
+      if (techStatusFilter === 'active') return t.status !== 'suspended';
+      if (techStatusFilter === 'suspended') return t.status === 'suspended';
+      return true;
+    });
     if (!q) return list;
-    return list.filter(
-      (t) =>
+    return list.filter((t) => {
+      const memberId = formatTechnicianMemberId(t).toLowerCase();
+      const displayEmail = formatDisplayEmail(t.email).toLowerCase();
+      return (
         t.displayName.toLowerCase().includes(q) ||
         t.phone.toLowerCase().includes(q) ||
-        t.tierName.toLowerCase().includes(q) ||
-        (t.email?.toLowerCase().includes(q) ?? false) ||
-        (t.username?.toLowerCase().includes(q) ?? false)
-    );
-  }, [state.technicians, techSearch]);
+        memberId.includes(q) ||
+        (t.department?.toLowerCase().includes(q) ?? false) ||
+        (t.username?.toLowerCase().includes(q) ?? false) ||
+        displayEmail.includes(q) ||
+        t.tierName.toLowerCase().includes(q)
+      );
+    });
+  }, [displayedTechnicians, techSearch, techStatusFilter]);
 
   // --- Handlers: Tab 1 (Promotions CRUD & bonus_points Sync) ---
   const extractedPromoBonusPoints = useMemo(
@@ -1372,13 +1447,24 @@ export default function AdminDashboard({
       return;
     }
 
+    if (newTechPassword && newTechPassword.length < 8) {
+      setTechAlert({
+        type: 'error',
+        message: 'លេខសម្ងាត់ថ្មីត្រូវមានយ៉ាងតិច ៨ តួអក្សរ។',
+      });
+      return;
+    }
+
     setIsCreatingTech(true);
     const res = await onCreateTechnician({
       displayName: cleanName,
       phone: cleanPhone,
-      username: newTechUsername.trim() || undefined,
+      department: newTechDepartment.trim() || undefined,
+      username: newTechUsername.trim().replace(/^@+/, '') || undefined,
+      email: newTechEmail.trim() || undefined,
       tierName: newTechTier,
       initialPoints: parsePointsValue(newTechPoints, 0),
+      newPassword: newTechPassword || undefined,
     });
     setIsCreatingTech(false);
 
@@ -1390,15 +1476,27 @@ export default function AdminDashboard({
       return;
     }
 
+    if (res.data) {
+      const createdTech = res.data;
+      setLiveTechniciansSnapshot((prev) =>
+        prev ? [createdTech, ...prev.filter((t) => t.id !== createdTech.id)] : [createdTech]
+      );
+    } else {
+      void fetchAuthoritativeTechnicians();
+    }
+
     setTechAlert({
       type: 'success',
       message: `បានបន្ថែមគណនីជាង "${cleanName}" ទៅក្នុង Supabase ដោយជោគជ័យ!`,
     });
     setNewTechName('');
     setNewTechPhone('');
+    setNewTechDepartment('');
     setNewTechUsername('');
+    setNewTechEmail('');
     setNewTechTier('Silver');
     setNewTechPoints('0');
+    setNewTechPassword('');
     setShowAddTechForm(false);
   };
 
@@ -1423,6 +1521,7 @@ export default function AdminDashboard({
       return;
     }
 
+    void fetchAuthoritativeTechnicians();
     setTechAlert({
       type: 'success',
       message:
@@ -3687,34 +3786,38 @@ export default function AdminDashboard({
                   </section>
                 )}
 
-                {/* Approved Technicians Directory */}
-                <section className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-5 sm:p-6 space-y-4">
+                {/* Technicians Directory */}
+                <section className="rounded-2xl bg-white border border-zinc-200 shadow-sm p-5 sm:p-6 space-y-5">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-4">
                     <div>
-                      <h2 className="text-sm font-bold text-slate-900">
-                        បញ្ជីគណនីជាងបច្ចេកទេស ({filteredTechnicians.length})
+                      <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                        គណនីជាងបច្ចេកទេស ({filteredTechnicians.length})
                       </h2>
-                      <p className="text-xs text-slate-500">
-                        កែប្រែពិន្ទុ និង Tier របស់ជាងបច្ចេកទេស
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        ពិនិត្យព័ត៌មានលម្អិត កែប្រែពិន្ទុ កំណត់លេខសម្ងាត់ថ្មី និងគ្រប់គ្រងស្ថានភាពគណនី
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <div className="relative w-48 sm:w-56">
-                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                        <input
-                          type="text"
-                          value={techSearch}
-                          onChange={(e) => setTechSearch(e.target.value)}
-                          placeholder="ស្វែងរកឈ្មោះ ឬ លេខ..."
-                          className="w-full min-h-[38px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#9E0B32] focus:outline-none pl-8 pr-3 py-1.5 text-xs text-slate-900"
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isLoadingTechnicians}
+                        onClick={() => void fetchAuthoritativeTechnicians()}
+                        title="ផ្ទុកទិន្នន័យជាងឡើងវិញ"
+                        className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 ${
+                            isLoadingTechnicians ? 'animate-spin' : ''
+                          }`}
                         />
-                      </div>
+                        <span className="hidden sm:inline">ធ្វើបច្ចុប្បន្នភាព</span>
+                      </button>
 
                       <button
                         type="button"
                         onClick={() => setShowAddTechForm((prev) => !prev)}
-                        className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                        className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#A51438] hover:bg-[#8A0D2B] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
                       >
                         <UserPlus className="w-3.5 h-3.5" />
                         <span>បន្ថែមជាង</span>
@@ -3722,11 +3825,75 @@ export default function AdminDashboard({
                     </div>
                   </div>
 
+                  {/* Search & Status Filter Bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="relative flex-1 min-w-[230px] max-w-md">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={techSearch}
+                        onChange={(e) => setTechSearch(e.target.value)}
+                        placeholder="ស្វែងរកឈ្មោះ, លេខទូរស័ព្ទ, LGM..., ទីតាំង, @username..."
+                        className="w-full min-h-[40px] rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#A51438] focus:outline-none pl-10 pr-3 py-1.5 text-xs text-slate-900"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-zinc-200">
+                      <button
+                        type="button"
+                        onClick={() => setTechStatusFilter('all')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                          techStatusFilter === 'all'
+                            ? 'bg-[#A51438] text-white shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        ទាំងអស់ ({technicianCounts.all})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTechStatusFilter('active')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                          techStatusFilter === 'active'
+                            ? 'bg-[#A51438] text-white shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Active ({technicianCounts.active})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTechStatusFilter('suspended')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                          techStatusFilter === 'suspended'
+                            ? 'bg-[#A51438] text-white shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Suspended ({technicianCounts.suspended})
+                      </button>
+                    </div>
+                  </div>
+
                   {showAddTechForm && (
                     <form
                       onSubmit={handleCreateTechnicianSubmit}
-                      className="rounded-xl bg-[#f5f5f7] border border-zinc-200 p-4 space-y-3"
+                      className="rounded-2xl bg-[#f5f5f7] border border-zinc-200 p-4 space-y-3.5"
                     >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                          <UserPlus className="w-4 h-4 text-[#A51438]" />
+                          <span>បង្កើតគណនីជាងបច្ចេកទេសថ្មី</span>
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setShowAddTechForm(false)}
+                          className="text-xs text-slate-500 hover:text-slate-800"
+                        >
+                          បិទ
+                        </button>
+                      </div>
+
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <input
                           type="text"
@@ -3734,7 +3901,7 @@ export default function AdminDashboard({
                           onChange={(e) => setNewTechName(e.target.value)}
                           placeholder="ឈ្មោះពេញជាង *"
                           required
-                          className="w-full min-h-[38px] rounded-xl bg-white border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
+                          className="w-full min-h-[38px] rounded-xl bg-white border border-slate-300 focus:border-[#A51438] focus:outline-none px-3 py-1.5 text-xs text-slate-900"
                         />
                         <input
                           type="text"
@@ -3742,14 +3909,36 @@ export default function AdminDashboard({
                           onChange={(e) => setNewTechPhone(e.target.value)}
                           placeholder="លេខទូរស័ព្ទ *"
                           required
-                          className="w-full min-h-[38px] rounded-xl bg-white border border-slate-300 px-3 py-1.5 text-xs font-mono text-slate-900"
+                          className="w-full min-h-[38px] rounded-xl bg-white border border-slate-300 focus:border-[#A51438] focus:outline-none px-3 py-1.5 text-xs font-mono text-slate-900"
+                        />
+                        <input
+                          type="text"
+                          value={newTechDepartment}
+                          onChange={(e) => setNewTechDepartment(e.target.value)}
+                          placeholder="ទីតាំងហាង (Location)"
+                          className="w-full min-h-[38px] rounded-xl bg-white border border-slate-300 focus:border-[#A51438] focus:outline-none px-3 py-1.5 text-xs text-slate-900"
                         />
                         <input
                           type="text"
                           value={newTechUsername}
                           onChange={(e) => setNewTechUsername(e.target.value)}
-                          placeholder="Telegram username (Optional)"
-                          className="w-full min-h-[38px] rounded-xl bg-white border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
+                          placeholder="ឈ្មោះគណនេយ្យ (@username)"
+                          className="w-full min-h-[38px] rounded-xl bg-white border border-slate-300 focus:border-[#A51438] focus:outline-none px-3 py-1.5 text-xs text-slate-900"
+                        />
+                        <input
+                          type="email"
+                          value={newTechEmail}
+                          onChange={(e) => setNewTechEmail(e.target.value)}
+                          placeholder="អ៊ីមែល (Email)"
+                          className="w-full min-h-[38px] rounded-xl bg-white border border-slate-300 focus:border-[#A51438] focus:outline-none px-3 py-1.5 text-xs text-slate-900"
+                        />
+                        <input
+                          type="password"
+                          value={newTechPassword}
+                          onChange={(e) => setNewTechPassword(e.target.value)}
+                          placeholder="លេខសម្ងាត់ដំបូង (Optional, 8+)"
+                          minLength={8}
+                          className="w-full min-h-[38px] rounded-xl bg-white border border-slate-300 focus:border-[#A51438] focus:outline-none px-3 py-1.5 text-xs text-slate-900"
                         />
                       </div>
 
@@ -3780,7 +3969,7 @@ export default function AdminDashboard({
                         <button
                           type="submit"
                           disabled={isCreatingTech}
-                          className="min-h-[38px] px-4 py-1.5 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+                          className="min-h-[38px] px-4 py-1.5 rounded-xl bg-[#A51438] hover:bg-[#8A0D2B] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
                         >
                           {isCreatingTech && (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -3791,76 +3980,222 @@ export default function AdminDashboard({
                     </form>
                   )}
 
-                  <div className="divide-y divide-zinc-200">
-                    {filteredTechnicians.map((tech) => {
-                      const draftPts =
-                        pointsDrafts[tech.id] ?? String(tech.points);
+                  {filteredTechnicians.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-zinc-300 bg-slate-50/70 py-10 px-4 text-center space-y-1.5">
+                      <Users className="w-7 h-7 text-slate-400 mx-auto" />
+                      <p className="text-xs font-bold text-slate-700">
+                        មិនមានគណនីជាងបច្ចេកទេសត្រូវនឹងការស្វែងរកទេ
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        សូមសាកល្បងស្វែងរកពាក្យគន្លឹះផ្សេង ឬផ្លាស់ប្តូរតម្រងស្ថានភាព។
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {filteredTechnicians.map((tech) => {
+                        const draftPts =
+                          pointsDrafts[tech.id] ?? String(tech.points);
+                        const memberId = formatTechnicianMemberId(tech);
+                        const displayEmail = formatDisplayEmail(tech.email);
+                        const passwordUpdatedLabel = formatPasswordLastUpdated(
+                          tech.passwordUpdatedAt
+                        );
+                        const isSuspended = tech.status === 'suspended';
+                        const showPhoto = Boolean(
+                          tech.photoUrl && !failedTechAvatarUrls[tech.photoUrl]
+                        );
 
-                      return (
-                        <div
-                          key={tech.id}
-                          className="py-3.5 flex flex-wrap items-center justify-between gap-3"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <p className="text-xs font-bold text-slate-900 truncate">
-                                {tech.displayName}
-                              </p>
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[#F3C6D0] text-[10px] font-bold text-[#9E0B32]">
-                                <Award className="w-3 h-3" />
-                                {tech.tierName}
-                              </span>
-                              <span
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold ${
-                                  tech.status === 'active'
-                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                                    : 'bg-[#FDF2F4] border-[#F3C6D0] text-[#9E0B32]'
-                                }`}
+                        return (
+                          <div
+                            key={tech.id}
+                            onClick={() => setManagingTechnician(tech)}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                setManagingTechnician(tech);
+                              }
+                            }}
+                            className="group rounded-2xl bg-white hover:bg-[#FFF9FA] border border-zinc-200 hover:border-[#E8B4C1] p-4 transition-all cursor-pointer shadow-2xs"
+                          >
+                            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                              {/* Left: Avatar + Identity + Details Grid */}
+                              <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                                <div className="w-11 h-11 rounded-2xl bg-[#FDF2F4] border border-[#F3C6D0] overflow-hidden flex items-center justify-center shrink-0">
+                                  {showPhoto ? (
+                                    /* eslint-disable-next-line @next/next/no-img-element */
+                                    <img
+                                      src={tech.photoUrl}
+                                      alt={tech.displayName}
+                                      className="w-full h-full object-cover"
+                                      onError={() => {
+                                        if (tech.photoUrl) {
+                                          setFailedTechAvatarUrls((prev) => ({
+                                            ...prev,
+                                            [tech.photoUrl!]: true,
+                                          }));
+                                        }
+                                      }}
+                                    />
+                                  ) : (
+                                    <span className="text-sm font-extrabold text-[#A51438]">
+                                      {getTechnicianInitial(tech.displayName)}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="min-w-0 flex-1 space-y-2">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <p className="text-sm font-bold text-slate-900 truncate">
+                                      {tech.displayName}
+                                    </p>
+                                    <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-mono font-bold tracking-wide">
+                                      {memberId}
+                                    </span>
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FDF2F4] border border-[#F3C6D0] text-[10px] font-bold text-[#A51438]">
+                                      <Award className="w-3 h-3" />
+                                      {tech.tierName}
+                                    </span>
+                                    <span
+                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold ${
+                                        isSuspended
+                                          ? 'bg-rose-50 border-rose-200 text-rose-700'
+                                          : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                      }`}
+                                    >
+                                      {isSuspended ? 'Suspended' : 'Active'}
+                                    </span>
+                                  </div>
+
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-4 gap-y-1.5 text-[11px] text-slate-600">
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <Phone className="w-3.5 h-3.5 text-[#A51438] shrink-0" />
+                                      <span className="text-slate-400 shrink-0">
+                                        លេខទូរស័ព្ទ:
+                                      </span>
+                                      <span className="font-mono font-semibold text-slate-800 truncate">
+                                        {tech.phone || '—'}
+                                      </span>
+                                    </div>
+
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <MapPin className="w-3.5 h-3.5 text-[#A51438] shrink-0" />
+                                      <span className="text-slate-400 shrink-0">
+                                        ទីតាំងហាង:
+                                      </span>
+                                      <span className="font-medium text-slate-800 truncate">
+                                        {tech.department || 'មិនទាន់កំណត់'}
+                                      </span>
+                                    </div>
+
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <Send className="w-3.5 h-3.5 text-[#A51438] shrink-0" />
+                                      <span className="text-slate-400 shrink-0">
+                                        ឈ្មោះគណនេយ្យ:
+                                      </span>
+                                      <span className="font-medium text-slate-800 truncate">
+                                        {tech.username ? `@${tech.username}` : '—'}
+                                      </span>
+                                    </div>
+
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <Mail className="w-3.5 h-3.5 text-[#A51438] shrink-0" />
+                                      <span className="text-slate-400 shrink-0">
+                                        អ៊ីមែល:
+                                      </span>
+                                      <span className="font-medium text-slate-800 truncate">
+                                        {displayEmail || '—'}
+                                      </span>
+                                    </div>
+
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <Lock className="w-3.5 h-3.5 text-[#A51438] shrink-0" />
+                                      <span className="text-slate-400 shrink-0">
+                                        Password (last update):
+                                      </span>
+                                      <span className="font-medium text-slate-800 truncate">
+                                        {passwordUpdatedLabel}
+                                      </span>
+                                    </div>
+
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <Wrench className="w-3.5 h-3.5 text-[#A51438] shrink-0" />
+                                      <span className="text-slate-400 shrink-0">
+                                        តម្លើង / ប្តូររង្វាន់:
+                                      </span>
+                                      <span className="font-mono font-semibold text-slate-800 truncate">
+                                        {tech.totalInstallations} គ្រឿង •{' '}
+                                        {tech.totalRedeemed} រង្វាន់
+                                      </span>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Right: Points Quick Edit + Manage Action */}
+                              <div
+                                className="flex flex-wrap items-center gap-2 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-zinc-100"
+                                onClick={(e) => e.stopPropagation()}
                               >
-                                {tech.status === 'active' ? 'Active' : 'Approved'}
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-slate-500 font-mono mt-0.5">
-                              {tech.phone}
-                              {tech.username ? ` • @${tech.username}` : ''}
-                              {tech.email && !tech.email.endsWith('@partner.local')
-                                ? ` • ${tech.email}`
-                                : ''}{' '}
-                              • ដំឡើង៖ {tech.totalInstallations} គ្រឿង
-                            </p>
-                          </div>
+                                <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1">
+                                  <span className="text-[10px] font-semibold text-slate-500">
+                                    ពិន្ទុ:
+                                  </span>
+                                  <input
+                                    type="number"
+                                    step="any"
+                                    min="0"
+                                    value={draftPts}
+                                    onChange={(e) =>
+                                      setPointsDrafts((prev) => ({
+                                        ...prev,
+                                        [tech.id]: e.target.value,
+                                      }))
+                                    }
+                                    className="w-20 min-h-[30px] rounded-lg bg-white border border-slate-300 focus:border-[#A51438] focus:outline-none px-2 py-0.5 text-xs font-mono font-bold text-slate-900"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      const nextPoints = parsePointsValue(draftPts, 0);
+                                      const res = await onUpdateTechnician(tech.id, {
+                                        points: nextPoints,
+                                      });
+                                      if (res.success) {
+                                        setLiveTechniciansSnapshot((prev) =>
+                                          prev
+                                            ? prev.map((item) =>
+                                                item.id === tech.id
+                                                  ? { ...item, points: nextPoints }
+                                                  : item
+                                              )
+                                            : prev
+                                        );
+                                      }
+                                    }}
+                                    onDoubleClick={() => scrollMainViewToTop()}
+                                    className="touch-manipulation min-h-[30px] px-2.5 py-1 rounded-lg bg-[#FDF2F4] hover:bg-[#FCE7EC] border border-[#F3C6D0] text-[11px] font-bold text-[#A51438]"
+                                  >
+                                    រក្សាទុក
+                                  </button>
+                                </div>
 
-                          <div className="flex items-center gap-2 shrink-0">
-                            <input
-                              type="number"
-                              step="any"
-                              min="0"
-                              value={draftPts}
-                              onChange={(e) =>
-                                setPointsDrafts((prev) => ({
-                                  ...prev,
-                                  [tech.id]: e.target.value,
-                                }))
-                              }
-                              className="w-24 min-h-[36px] rounded-xl bg-slate-50 border border-slate-300 px-2.5 py-1 text-xs font-mono text-slate-900"
-                            />
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void onUpdateTechnician(tech.id, {
-                                  points: parsePointsValue(draftPts, 0),
-                                })
-                              }
-                              onDoubleClick={() => scrollMainViewToTop()}
-                              className="touch-manipulation min-h-[36px] px-3 py-1 rounded-xl bg-[#FDF2F4] hover:bg-[#FCE7EC] border border-[#F3C6D0] text-xs font-bold text-[#9E0B32]"
-                            >
-                              Save Pts
-                            </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setManagingTechnician(tech)}
+                                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#A51438] hover:bg-[#8A0D2B] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-2xs"
+                                >
+                                  <Settings2 className="w-3.5 h-3.5" />
+                                  <span>គ្រប់គ្រង</span>
+                                </button>
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </section>
               </div>
             )}
@@ -4053,6 +4388,58 @@ export default function AdminDashboard({
           </div>
         );
       })()}
+
+      {/* Technician Detail & Manage Modal */}
+      {managingTechnician && (
+        <AdminTechnicianManageModal
+          key={managingTechnician.id}
+          technician={managingTechnician}
+          authToken={authToken}
+          onClose={() => setManagingTechnician(null)}
+          onTechnicianUpdated={async (updated) => {
+            if (updated) {
+              setManagingTechnician(updated);
+              setLiveTechniciansSnapshot((prev) =>
+                prev
+                  ? prev.map((item) => (item.id === updated.id ? updated : item))
+                  : prev
+              );
+              setPointsDrafts((prev) => ({
+                ...prev,
+                [updated.id]: String(updated.points),
+              }));
+            }
+            await fetchAuthoritativeTechnicians();
+            await onRefreshData();
+          }}
+          onTechnicianDeleted={async (techId, action, updated) => {
+            if (action === 'deleted') {
+              setLiveTechniciansSnapshot((prev) =>
+                prev ? prev.filter((item) => item.id !== techId) : prev
+              );
+              setTechAlert({
+                type: 'success',
+                message: 'បានលុបគណនីជាងបច្ចេកទេសចេញពីប្រព័ន្ធដោយជោគជ័យ!',
+              });
+            } else {
+              if (updated) {
+                setLiveTechniciansSnapshot((prev) =>
+                  prev
+                    ? prev.map((item) => (item.id === techId ? updated : item))
+                    : prev
+                );
+              }
+              setTechAlert({
+                type: 'success',
+                message: 'បានបិទដំណើរការគណនីជាងបច្ចេកទេស (Deactivated) រួចរាល់!',
+              });
+            }
+            setManagingTechnician(null);
+            await fetchAuthoritativeTechnicians();
+            await onRefreshData();
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import type {
 import {
   getSupabaseServerConfig,
   hashPassword,
+  recordPasswordUpdatedAt,
 } from '@/lib/serverSupabase';
 
 interface RegistrationInternalRecord extends UserRegistrationRecord {
@@ -1474,6 +1475,7 @@ export async function completeSetPasswordOnServer(params: {
         );
         if (ensured.technicianId) {
           updatedRecord.technicianId = ensured.technicianId;
+          recordPasswordUpdatedAt(ensured.technicianId);
         }
         getFallbackRegistrationMap().set(updatedRecord.id, updatedRecord);
 
@@ -1520,6 +1522,7 @@ export async function completeSetPasswordOnServer(params: {
     );
     if (ensured.technicianId) {
       updatedRecord.technicianId = ensured.technicianId;
+      recordPasswordUpdatedAt(ensured.technicianId);
     }
 
     if (hasServiceRoleKey() && isUuid(record.id)) {
@@ -1531,6 +1534,7 @@ export async function completeSetPasswordOnServer(params: {
           password_set: true,
           can_set_password: false,
           password_hash: pwdHash,
+          password_updated_at: new Date().toISOString(),
           auth_user_id: verifiedAuthUserId ?? null,
         })
         .eq('id', record.id);
