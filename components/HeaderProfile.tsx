@@ -32,17 +32,13 @@ export default function HeaderProfile({
 }: HeaderProfileProps) {
   if (activeTab === 'home' || activeTab === 'rewards') {
     const monogram = getInitialMonogram(profile.displayName);
-    const subtitleText =
-      profile.email && profile.roleBadgeKm === 'Admin'
-        ? profile.email
-        : profile.tierLabelKm;
 
     return (
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md text-zinc-900 border-b border-zinc-200/70">
         <div className="flex items-center justify-between gap-3 px-4 py-3">
           {/* Left: Monogram Badge + Stacked Greeting & Name */}
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-xl bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center text-[#A51438] font-bold text-base shrink-0">
+            <div className="w-11 h-11 rounded-xl bg-[#FDF2F4] border border-[#E8BCC6] flex items-center justify-center text-[#A51438] font-bold text-[17px] shrink-0">
               {monogram ? (
                 <span aria-hidden="true">{monogram}</span>
               ) : (
@@ -57,10 +53,10 @@ export default function HeaderProfile({
               </div>
             ) : (
               <div className="min-w-0">
-                <p className="text-[11.5px] font-medium text-zinc-500 truncate leading-tight">
+                <p className="text-[12px] font-medium text-zinc-500 truncate leading-tight">
                   សួស្តី
                 </p>
-                <h1 className="text-[15.5px] font-extrabold text-zinc-950 tracking-tight truncate leading-snug">
+                <h1 className="text-[16px] font-extrabold text-zinc-950 tracking-tight truncate leading-snug">
                   {profile.displayName}
                 </h1>
               </div>
@@ -68,7 +64,7 @@ export default function HeaderProfile({
           </div>
 
           {/* Right: Clean Unboxed Action Icons */}
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-0.5 shrink-0">
             {onRefresh && (
               <button
                 type="button"
@@ -77,11 +73,11 @@ export default function HeaderProfile({
                 disabled={isSyncing}
                 aria-label="Refresh live data"
                 title="ធ្វើបច្ចុប្បន្នភាពទិន្នន័យ (Refresh)"
-                className="touch-manipulation min-w-[38px] min-h-[38px] rounded-xl hover:bg-zinc-100 text-zinc-600 hover:text-[#A51438] flex items-center justify-center transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
+                className="touch-manipulation min-w-[44px] min-h-[44px] rounded-xl hover:bg-zinc-100 text-zinc-600 hover:text-[#A51438] flex items-center justify-center transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
               >
                 <RefreshCw
-                  className={`w-[18px] h-[18px] ${isSyncing ? 'animate-spin' : ''}`}
-                  strokeWidth={1.9}
+                  className={`w-[19px] h-[19px] ${isSyncing ? 'animate-spin' : ''}`}
+                  strokeWidth={1.85}
                 />
               </button>
             )}
@@ -92,9 +88,9 @@ export default function HeaderProfile({
               onDoubleClick={() => scrollMainViewToTop()}
               aria-label="Log out or switch account"
               title="ចាកចេញ (Logout)"
-              className="touch-manipulation min-w-[38px] min-h-[38px] rounded-xl hover:bg-zinc-100 text-zinc-600 hover:text-[#A51438] flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
+              className="touch-manipulation min-w-[44px] min-h-[44px] rounded-xl hover:bg-zinc-100 text-zinc-600 hover:text-[#A51438] flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
             >
-              <LogOut className="w-[18px] h-[18px]" strokeWidth={1.9} />
+              <LogOut className="w-[19px] h-[19px]" strokeWidth={1.85} />
             </button>
           </div>
         </div>
