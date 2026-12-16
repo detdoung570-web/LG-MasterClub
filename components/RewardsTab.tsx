@@ -523,20 +523,20 @@ export default function RewardsTab({
                           className={`w-full min-h-[34px] px-2.5 py-1.5 rounded-full text-[11px] font-bold flex items-center justify-center gap-1 whitespace-nowrap transition-opacity ${
                             !inStock
                               ? 'bg-zinc-200 text-zinc-600'
-                              : 'bg-gradient-to-r from-[#2D0813] via-[#5B0B21] to-[#2D0813] text-white'
+                              : 'bg-[linear-gradient(90deg,#800827_0%,#A50034_50%,#800827_100%)] text-white'
                           }`}
                         >
                           {!inStock ? (
                             <span>អស់ស្តុក</span>
                           ) : (
                             <>
-                              <span className="font-medium text-white/90">
+                              <span className="font-medium text-white">
                                 ខ្វះ
                               </span>
                               <span className="font-extrabold font-mono tabular-nums text-white">
                                 {formatPointsValue(missingPoints)}
                               </span>
-                              <span className="font-medium text-white/90">
+                              <span className="font-medium text-white">
                                 ពិន្ទុ
                               </span>
                             </>
