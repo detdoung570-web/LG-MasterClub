@@ -45,6 +45,7 @@ export interface AuthSession {
   telegramId?: string;
   email?: string;
   displayName: string;
+  photoUrl?: string;
 }
 
 export interface AuthConfigStatus {
@@ -94,6 +95,7 @@ export interface TechnicianProfile {
   phone: string;
   displayName: string;
   username?: string;
+  department?: string;
   photoUrl?: string;
   roleBadgeKm: string;
   tierName: TechnicianTier;

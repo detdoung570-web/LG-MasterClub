@@ -17,6 +17,7 @@ const AdminDashboard = dynamic(() => import('@/components/AdminDashboard'), {
     </div>
   ),
 });
+import AccountSettingsView from '@/components/AccountSettingsView';
 import HeaderProfile from '@/components/HeaderProfile';
 import HomeTab from '@/components/HomeTab';
 import LoginForm, { type LoginSubmitOutcome } from '@/components/LoginForm';
@@ -106,6 +107,7 @@ export default function ClubApp() {
   const [isAdminPreviewingTech, setIsAdminPreviewingTech] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>('home');
   const [showAllScanHistory, setShowAllScanHistory] = useState(false);
+  const [showAccountSettings, setShowAccountSettings] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const checkedChecklistRef = useRef<Record<string, string[]>>({});
@@ -356,16 +358,20 @@ export default function ClubApp() {
     });
 
     if (found) {
-      return found;
+      return {
+        ...found,
+        photoUrl: found.photoUrl || currentUser?.photoUrl,
+      };
     }
 
     return {
       id: targetId ?? targetEmail ?? 'unlinked-technician',
       email: currentUser?.email,
       telegramId: 0,
-      phone: '',
+      phone: currentUser?.phone ?? '',
       displayName:
         currentUser?.displayName || currentUser?.email || 'Technician',
+      photoUrl: currentUser?.photoUrl,
       roleBadgeKm: 'ជាង',
       tierName: 'Silver',
       tierLabelKm: getTierLabelKm('Silver'),
@@ -509,6 +515,7 @@ export default function ClubApp() {
     }));
     setIsAdminPreviewingTech(false);
     setShowAllScanHistory(false);
+    setShowAccountSettings(false);
     setActiveTab('home');
     await logout();
   };
@@ -516,7 +523,11 @@ export default function ClubApp() {
   // --- Technician App Handlers (Live Supabase Fetch on Every Tab Switch) ---
   const handleTabChange = (nextTab: TabId) => {
     if (nextTab === activeTab) {
-      if (nextTab === 'home' && showAllScanHistory) {
+      if (showAccountSettings) {
+        hapticSelection();
+        setShowAccountSettings(false);
+        scrollMainViewToTop(mainContainerRef.current);
+      } else if (nextTab === 'home' && showAllScanHistory) {
         hapticSelection();
         setShowAllScanHistory(false);
         scrollMainViewToTop(mainContainerRef.current);
@@ -525,6 +536,7 @@ export default function ClubApp() {
       return;
     }
     hapticSelection();
+    setShowAccountSettings(false);
     setShowAllScanHistory(false);
     setActiveTab(nextTab);
     void refreshLiveData();
@@ -1031,10 +1043,16 @@ export default function ClubApp() {
         <HeaderProfile
           profile={activeTechnician}
           activeTab={activeTab}
+          isAccountSettingsOpen={showAccountSettings}
           isSyncing={isSyncing}
           isProfileLoading={
             !hasCompletedInitialSync && currentUser.role === 'technician'
           }
+          onOpenAccountSettings={() => {
+            hapticSelection();
+            setShowAccountSettings((prev) => !prev);
+            scrollMainViewToTop(mainContainerRef.current);
+          }}
           onRefresh={() => void refreshLiveData()}
           onLogout={handleLogout}
         />
@@ -1043,88 +1061,148 @@ export default function ClubApp() {
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={
-                activeTab === 'home' && showAllScanHistory
-                  ? 'home-history'
-                  : activeTab
+                showAccountSettings
+                  ? 'account-settings'
+                  : activeTab === 'home' && showAllScanHistory
+                    ? 'home-history'
+                    : activeTab
               }
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
             >
-              {activeTab === 'home' &&
-                (showAllScanHistory ? (
-                  <ScanHistoryView
-                    installations={technicianInstallations}
-                    isLoading={
-                      !hasCompletedInitialSync ||
-                      (isSyncing && technicianInstallations.length === 0)
+              {showAccountSettings ? (
+                <AccountSettingsView
+                  key={activeTechnician.id}
+                  profile={activeTechnician}
+                  authToken={authToken}
+                  onProfileSaved={async ({
+                    session,
+                    token,
+                    photoUrl,
+                    passwordChanged,
+                  }) => {
+                    hapticNotification('success');
+                    const resolvedPhoto = photoUrl || session?.photoUrl;
+                    if (session) {
+                      setAuthenticatedSession(
+                        resolvedPhoto
+                          ? { ...session, photoUrl: resolvedPhoto }
+                          : session,
+                        token ?? authToken
+                      );
                     }
-                    error={syncErrors[0] ?? null}
-                    onRetry={() => void refreshLiveData()}
-                    onBack={() => {
-                      hapticSelection();
-                      setShowAllScanHistory(false);
-                      scrollMainViewToTop(mainContainerRef.current);
-                    }}
-                    onNavigateToScan={() => handleTabChange('scan')}
-                  />
-                ) : (
-                  <HomeTab
-                    profile={activeTechnician}
-                    installations={technicianInstallations}
-                    rewards={clubState.rewards}
-                    promotions={clubState.promotions}
-                    racModels={clubState.racModels}
-                    onNavigateToScan={() => handleTabChange('scan')}
-                    onNavigateToRewards={() => handleTabChange('rewards')}
-                    onViewAllHistory={() => {
-                      hapticSelection();
-                      setShowAllScanHistory(true);
-                      scrollMainViewToTop(mainContainerRef.current);
-                    }}
-                  />
-                ))}
-
-              {activeTab === 'scan' && (
-                <ScanTab
-                  technicianId={activeTechnician.id}
-                  racModels={clubState.racModels}
-                  productSerials={clubState.productSerials}
-                  promotions={clubState.promotions}
-                  existingSerials={clubState.installations
-                    .filter((i) => i.status !== 'rejected')
-                    .map((i) => i.serialNumber)}
-                  installations={technicianInstallations}
-                  onClaimSerial={handleClaimSerial}
-                  onTriggerNativeScanner={openNativeQrScanner}
-                  onHapticImpact={hapticImpact}
-                  onNavigateHome={() => handleTabChange('home')}
+                    if (resolvedPhoto || session) {
+                      setClubState((prev) => ({
+                        ...prev,
+                        technicians: prev.technicians.map((t) =>
+                          t.id === activeTechnician.id
+                            ? {
+                                ...t,
+                                displayName:
+                                  session?.displayName || t.displayName,
+                                phone: session?.phone || t.phone,
+                                email: session?.email || t.email,
+                                photoUrl: resolvedPhoto || t.photoUrl,
+                              }
+                            : t
+                        ),
+                      }));
+                    }
+                    await refreshLiveData();
+                    pushToast(
+                      'success',
+                      'បានរក្សាទុកការកែប្រែគណនី!',
+                      passwordChanged
+                        ? 'ព័ត៌មានផ្ទាល់ខ្លួន និងលេខសម្ងាត់ថ្មីត្រូវបានធ្វើបច្ចុប្បន្នភាព'
+                        : 'ព័ត៌មានប្រវត្តិរូបត្រូវបានធ្វើបច្ចុប្បន្នភាព'
+                    );
+                  }}
+                  onClose={() => {
+                    hapticSelection();
+                    setShowAccountSettings(false);
+                    scrollMainViewToTop(mainContainerRef.current);
+                  }}
+                  onLogout={handleLogout}
                 />
-              )}
+              ) : (
+                <>
+                  {activeTab === 'home' &&
+                    (showAllScanHistory ? (
+                      <ScanHistoryView
+                        installations={technicianInstallations}
+                        isLoading={
+                          !hasCompletedInitialSync ||
+                          (isSyncing && technicianInstallations.length === 0)
+                        }
+                        error={syncErrors[0] ?? null}
+                        onRetry={() => void refreshLiveData()}
+                        onBack={() => {
+                          hapticSelection();
+                          setShowAllScanHistory(false);
+                          scrollMainViewToTop(mainContainerRef.current);
+                        }}
+                        onNavigateToScan={() => handleTabChange('scan')}
+                      />
+                    ) : (
+                      <HomeTab
+                        profile={activeTechnician}
+                        installations={technicianInstallations}
+                        rewards={clubState.rewards}
+                        promotions={clubState.promotions}
+                        racModels={clubState.racModels}
+                        onNavigateToScan={() => handleTabChange('scan')}
+                        onNavigateToRewards={() => handleTabChange('rewards')}
+                        onViewAllHistory={() => {
+                          hapticSelection();
+                          setShowAllScanHistory(true);
+                          scrollMainViewToTop(mainContainerRef.current);
+                        }}
+                      />
+                    ))}
 
-              {activeTab === 'rewards' && (
-                <RewardsTab
-                  currentPoints={activeTechnician.points}
-                  rewards={clubState.rewards}
-                  redemptions={technicianRedemptions}
-                  isSyncing={isSyncing}
-                  onRefresh={() => void refreshLiveData()}
-                  onRedeemReward={handleRedeemReward}
-                  onHapticImpact={hapticImpact}
-                />
-              )}
+                  {activeTab === 'scan' && (
+                    <ScanTab
+                      technicianId={activeTechnician.id}
+                      racModels={clubState.racModels}
+                      productSerials={clubState.productSerials}
+                      promotions={clubState.promotions}
+                      existingSerials={clubState.installations
+                        .filter((i) => i.status !== 'rejected')
+                        .map((i) => i.serialNumber)}
+                      installations={technicianInstallations}
+                      onClaimSerial={handleClaimSerial}
+                      onTriggerNativeScanner={openNativeQrScanner}
+                      onHapticImpact={hapticImpact}
+                      onNavigateHome={() => handleTabChange('home')}
+                    />
+                  )}
 
-              {activeTab === 'tech' && (
-                <TechHubTab
-                  checklistItems={clubState.checklistItems}
-                  checkedChecklistIds={checkedChecklistIds}
-                  onToggleChecklist={handleToggleChecklist}
-                  onResetChecklist={handleResetChecklist}
-                  trainingVideos={clubState.trainingVideos}
-                  isSyncing={isSyncing}
-                  onHapticSelection={hapticSelection}
-                />
+                  {activeTab === 'rewards' && (
+                    <RewardsTab
+                      currentPoints={activeTechnician.points}
+                      rewards={clubState.rewards}
+                      redemptions={technicianRedemptions}
+                      isSyncing={isSyncing}
+                      onRefresh={() => void refreshLiveData()}
+                      onRedeemReward={handleRedeemReward}
+                      onHapticImpact={hapticImpact}
+                    />
+                  )}
+
+                  {activeTab === 'tech' && (
+                    <TechHubTab
+                      checklistItems={clubState.checklistItems}
+                      checkedChecklistIds={checkedChecklistIds}
+                      onToggleChecklist={handleToggleChecklist}
+                      onResetChecklist={handleResetChecklist}
+                      trainingVideos={clubState.trainingVideos}
+                      isSyncing={isSyncing}
+                      onHapticSelection={hapticSelection}
+                    />
+                  )}
+                </>
               )}
             </motion.div>
           </AnimatePresence>
@@ -1132,10 +1210,11 @@ export default function ClubApp() {
 
         <BottomNav
           activeTab={activeTab}
-          isHistoryActive={showAllScanHistory}
+          isHistoryActive={showAllScanHistory && !showAccountSettings}
           onSelectTab={handleTabChange}
           onOpenHistory={() => {
             hapticSelection();
+            setShowAccountSettings(false);
             setActiveTab('home');
             setShowAllScanHistory(true);
             scrollMainViewToTop(mainContainerRef.current);

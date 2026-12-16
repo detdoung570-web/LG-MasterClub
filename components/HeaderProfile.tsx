@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { Award, LogOut, RefreshCw, Star, User } from 'lucide-react';
 import { motion } from 'motion/react';
 import { formatPointsValue } from '@/lib/pointsUtils';
@@ -9,8 +10,10 @@ import type { TabId, TechnicianProfile } from '@/types/club';
 interface HeaderProfileProps {
   profile: TechnicianProfile;
   activeTab?: TabId;
+  isAccountSettingsOpen?: boolean;
   isSyncing?: boolean;
   isProfileLoading?: boolean;
+  onOpenAccountSettings?: () => void;
   onRefresh?: () => void;
   onLogout: () => void;
 }
@@ -25,26 +28,49 @@ function getInitialMonogram(name: string): string {
 export default function HeaderProfile({
   profile,
   activeTab = 'home',
+  isAccountSettingsOpen = false,
   isSyncing = false,
   isProfileLoading = false,
+  onOpenAccountSettings,
   onRefresh,
   onLogout,
 }: HeaderProfileProps) {
-  if (activeTab === 'home' || activeTab === 'rewards') {
+  const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
+  const activeHeaderPhotoUrl =
+    profile.photoUrl && failedPhotoUrl !== profile.photoUrl
+      ? profile.photoUrl
+      : null;
+
+  if (isAccountSettingsOpen || activeTab === 'home' || activeTab === 'rewards') {
     const monogram = getInitialMonogram(profile.displayName);
 
     return (
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md text-zinc-900 border-b border-zinc-200/70">
-        <div className="flex items-center justify-between gap-3 px-4 py-3">
-          {/* Left: Monogram Badge + Stacked Greeting & Name */}
+        <div className="flex items-center justify-between gap-2 px-4 py-3">
+          {/* Left: Avatar / Monogram Badge + Stacked Greeting & Name */}
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-xl bg-[#FDF2F4] border border-[#E8BCC6] flex items-center justify-center text-[#A51438] font-bold text-[17px] shrink-0">
-              {monogram ? (
+            <button
+              type="button"
+              onClick={onOpenAccountSettings}
+              onDoubleClick={() => scrollMainViewToTop()}
+              aria-label="Open account settings"
+              title="ការកំណត់គណនី (Account Setting)"
+              className="touch-manipulation w-11 h-11 rounded-xl bg-[#FDF2F4] border border-[#E8BCC6] flex items-center justify-center text-[#A51438] font-bold text-[17px] shrink-0 overflow-hidden hover:border-[#A51438]/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
+            >
+              {activeHeaderPhotoUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={activeHeaderPhotoUrl}
+                  alt={profile.displayName}
+                  onError={() => setFailedPhotoUrl(activeHeaderPhotoUrl)}
+                  className="w-full h-full object-cover"
+                />
+              ) : monogram ? (
                 <span aria-hidden="true">{monogram}</span>
               ) : (
                 <User className="w-5 h-5 text-[#A51438]" strokeWidth={1.9} />
               )}
-            </div>
+            </button>
 
             {isProfileLoading ? (
               <div className="min-w-0 space-y-1.5" aria-label="Loading profile">
@@ -63,8 +89,26 @@ export default function HeaderProfile({
             )}
           </div>
 
-          {/* Right: Clean Unboxed Action Icons */}
-          <div className="flex items-center gap-0.5 shrink-0">
+          {/* Right: Clean Unboxed Action Icons (Account, Refresh, Logout) */}
+          <div className="flex items-center shrink-0">
+            {onOpenAccountSettings && (
+              <button
+                type="button"
+                onClick={onOpenAccountSettings}
+                onDoubleClick={() => scrollMainViewToTop()}
+                aria-label="Account settings"
+                aria-pressed={isAccountSettingsOpen}
+                title="ការកំណត់គណនី (Account Setting)"
+                className={`touch-manipulation min-w-[40px] min-h-[44px] rounded-xl flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438] ${
+                  isAccountSettingsOpen
+                    ? 'bg-[#FDF2F4] text-[#A51438]'
+                    : 'hover:bg-zinc-100 text-zinc-600 hover:text-[#A51438]'
+                }`}
+              >
+                <User className="w-[19px] h-[19px]" strokeWidth={1.85} />
+              </button>
+            )}
+
             {onRefresh && (
               <button
                 type="button"
@@ -73,7 +117,7 @@ export default function HeaderProfile({
                 disabled={isSyncing}
                 aria-label="Refresh live data"
                 title="ធ្វើបច្ចុប្បន្នភាពទិន្នន័យ (Refresh)"
-                className="touch-manipulation min-w-[44px] min-h-[44px] rounded-xl hover:bg-zinc-100 text-zinc-600 hover:text-[#A51438] flex items-center justify-center transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
+                className="touch-manipulation min-w-[40px] min-h-[44px] rounded-xl hover:bg-zinc-100 text-zinc-600 hover:text-[#A51438] flex items-center justify-center transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
               >
                 <RefreshCw
                   className={`w-[19px] h-[19px] ${isSyncing ? 'animate-spin' : ''}`}
@@ -88,7 +132,7 @@ export default function HeaderProfile({
               onDoubleClick={() => scrollMainViewToTop()}
               aria-label="Log out or switch account"
               title="ចាកចេញ (Logout)"
-              className="touch-manipulation min-w-[44px] min-h-[44px] rounded-xl hover:bg-zinc-100 text-zinc-600 hover:text-[#A51438] flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
+              className="touch-manipulation min-w-[40px] min-h-[44px] rounded-xl hover:bg-zinc-100 text-zinc-600 hover:text-[#A51438] flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
             >
               <LogOut className="w-[19px] h-[19px]" strokeWidth={1.85} />
             </button>
@@ -101,14 +145,29 @@ export default function HeaderProfile({
   return (
     <header className="sticky top-0 z-30 bg-white text-zinc-900 border-b border-zinc-200 shadow-xs">
       {/* Technician Identity & Points Balance Row */}
-      <div className="flex items-center justify-between gap-3 px-4 py-2.5 bg-white">
+      <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-white">
         {/* Left: Avatar + Name + Tier Subtitle */}
         <div className="flex items-center gap-3 min-w-0">
-          <div className="relative shrink-0">
-            <div className="w-10 h-10 rounded-full bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center text-[#A51438]">
+          <button
+            type="button"
+            onClick={onOpenAccountSettings}
+            onDoubleClick={() => scrollMainViewToTop()}
+            aria-label="Open account settings"
+            title="ការកំណត់គណនី (Account Setting)"
+            className="touch-manipulation relative shrink-0 w-10 h-10 rounded-full bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center text-[#A51438] overflow-hidden hover:border-[#A51438]/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
+          >
+            {activeHeaderPhotoUrl ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={activeHeaderPhotoUrl}
+                alt={profile.displayName}
+                onError={() => setFailedPhotoUrl(activeHeaderPhotoUrl)}
+                className="w-full h-full object-cover"
+              />
+            ) : (
               <User className="w-5 h-5 text-[#A51438]" strokeWidth={1.8} />
-            </div>
-          </div>
+            )}
+          </button>
 
           {isProfileLoading ? (
             <div className="min-w-0 space-y-1.5" aria-label="Loading profile">
@@ -136,7 +195,7 @@ export default function HeaderProfile({
         </div>
 
         {/* Right: Points Counter + Action Icons */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           <div className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#18181B] text-white">
             <Star
               className="w-3.5 h-3.5 text-[#F3C6D0] fill-[#F3C6D0] shrink-0"
@@ -150,6 +209,19 @@ export default function HeaderProfile({
               </span>
             )}
           </div>
+
+          {onOpenAccountSettings && (
+            <button
+              type="button"
+              onClick={onOpenAccountSettings}
+              onDoubleClick={() => scrollMainViewToTop()}
+              aria-label="Account settings"
+              title="ការកំណត់គណនី (Account Setting)"
+              className="touch-manipulation min-w-[36px] min-h-[36px] rounded-full bg-zinc-50 border border-zinc-200 hover:border-[#F3C6D0] hover:bg-[#FDF2F4] text-zinc-600 hover:text-[#A51438] flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
+            >
+              <User className="w-3.5 h-3.5" strokeWidth={2} />
+            </button>
+          )}
 
           {onRefresh && (
             <button

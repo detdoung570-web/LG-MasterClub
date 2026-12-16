@@ -146,6 +146,7 @@ interface SignedSessionPayload {
   telegramId?: string;
   email?: string;
   displayName: string;
+  photoUrl?: string;
   iat: number;
   exp: number;
 }
@@ -159,6 +160,7 @@ export function signSessionToken(session: AuthSession): string {
     telegramId: session.telegramId,
     email: session.email,
     displayName: session.displayName,
+    photoUrl: session.photoUrl,
     iat: now,
     exp: now + SESSION_TTL_SECONDS,
   };
@@ -213,6 +215,10 @@ export function verifySessionToken(token: string | null | undefined): AuthSessio
         typeof parsed.telegramId === 'string' ? parsed.telegramId : undefined,
       email: typeof parsed.email === 'string' ? parsed.email : undefined,
       displayName: parsed.displayName,
+      photoUrl:
+        typeof parsed.photoUrl === 'string' && parsed.photoUrl.trim()
+          ? parsed.photoUrl.trim()
+          : undefined,
     };
   } catch {
     return null;
@@ -310,6 +316,11 @@ async function resolveSupabaseAuthUserSession(
     if (techStatus !== 'active' && techStatus !== 'approved') {
       return null;
     }
+    const resolvedPhoto = await resolveTechnicianPhotoUrl(
+      supabase,
+      matchedTech.id ?? user.id,
+      matchedTech.photo_url
+    );
     return {
       role: 'technician',
       technicianId: matchedTech.id ?? user.id,
@@ -322,6 +333,7 @@ async function resolveSupabaseAuthUserSession(
         matchedTech.username ||
         user.email?.split('@')[0] ||
         'Technician',
+      photoUrl: resolvedPhoto,
     };
   }
 
@@ -488,6 +500,8 @@ interface SupabaseTechnicianRow {
   telegram_id?: string | number | null;
   display_name?: string;
   name?: string;
+  photo_url?: string | null;
+  avatar_url?: string | null;
   password_hash?: string;
   password?: string;
   passcode?: string;
@@ -495,6 +509,56 @@ interface SupabaseTechnicianRow {
   status?: string | null;
   tier_name?: string | null;
   points?: number | string | null;
+}
+
+async function resolveTechnicianPhotoUrl(
+  supabase: SupabaseClient,
+  technicianId?: string | null,
+  rowPhotoUrl?: string | null,
+  existingSessionPhotoUrl?: string
+): Promise<string | undefined> {
+  const direct = typeof rowPhotoUrl === 'string' ? rowPhotoUrl.trim() : '';
+  if (direct) return direct;
+
+  if (existingSessionPhotoUrl && existingSessionPhotoUrl.trim()) {
+    return existingSessionPhotoUrl.trim();
+  }
+
+  const safeId = (technicianId ?? '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!safeId) return undefined;
+
+  for (const bucket of ['cleaning-references', 'avatars', 'rewards'] as const) {
+    try {
+      const { data, error } = await supabase.storage
+        .from(bucket)
+        .list(`avatars/${safeId}`, {
+          limit: 1,
+          sortBy: { column: 'created_at', order: 'desc' },
+        });
+      if (!error && Array.isArray(data) && data.length > 0) {
+        const sorted = [...data]
+          .filter((item) => item && typeof item.name === 'string' && !item.name.startsWith('.'))
+          .sort((a, b) => b.name.localeCompare(a.name));
+        const latest = sorted[0];
+        if (latest?.name) {
+          const objectPath = `avatars/${safeId}/${latest.name}`;
+          const { data: pub } = supabase.storage
+            .from(bucket)
+            .getPublicUrl(objectPath);
+          if (pub?.publicUrl) {
+            const version = encodeURIComponent(
+              latest.updated_at || latest.created_at || latest.name
+            );
+            return `${pub.publicUrl}?v=${version}`;
+          }
+        }
+      }
+    } catch {
+      // Try next bucket
+    }
+  }
+
+  return undefined;
 }
 
 function normalizePhoneOrId(value: string): string {
@@ -616,6 +680,12 @@ export async function enrichAndLinkTechnicianSession(
         .limit(1);
       if (!error && Array.isArray(data) && data.length > 0) {
         const row = data[0] as SupabaseTechnicianRow;
+        const resolvedPhoto = await resolveTechnicianPhotoUrl(
+          supabase,
+          row.id ?? session.technicianId,
+          row.photo_url || row.avatar_url,
+          nextSession.photoUrl
+        );
         nextSession = {
           ...nextSession,
           phone: row.phone || nextSession.phone,
@@ -624,6 +694,7 @@ export async function enrichAndLinkTechnicianSession(
           email: row.email || nextSession.email,
           displayName:
             row.display_name || row.name || nextSession.displayName,
+          photoUrl: resolvedPhoto,
         };
       }
     } catch {
@@ -898,6 +969,12 @@ export async function verifyTechnicianAutoLogin(params: {
     }
   }
 
+  const resolvedPhoto = await resolveTechnicianPhotoUrl(
+    supabase,
+    matchedRow.id,
+    matchedRow.photo_url || matchedRow.avatar_url
+  );
+
   return {
     ok: true,
     session: {
@@ -912,6 +989,7 @@ export async function verifyTechnicianAutoLogin(params: {
         matchedRow.username ||
         matchedRow.phone ||
         'Technician',
+      photoUrl: resolvedPhoto,
     },
   };
 }
@@ -958,6 +1036,13 @@ export async function verifyActiveSession(
     return null;
   }
 
+  const resolvedPhoto = await resolveTechnicianPhotoUrl(
+    supabase,
+    row.id ?? session.technicianId,
+    row.photo_url || row.avatar_url,
+    session.photoUrl
+  );
+
   return {
     ...session,
     technicianId: row.id ?? session.technicianId,
@@ -965,6 +1050,7 @@ export async function verifyActiveSession(
     telegramId: extractTelegramIdString(row.telegram_id) ?? session.telegramId,
     email: row.email || session.email,
     displayName: row.display_name || row.name || session.displayName,
+    photoUrl: resolvedPhoto,
   };
 }
 

@@ -412,7 +412,8 @@ function mapTechnicianRow(row: DbRow): TechnicianProfile {
     phone: strVal(row, 'phone'),
     displayName: strVal(row, 'display_name', 'name', 'username') || 'Technician',
     username: strVal(row, 'username') || undefined,
-    photoUrl: strVal(row, 'photo_url') || undefined,
+    department: strVal(row, 'department', 'shop_location', 'location') || undefined,
+    photoUrl: strVal(row, 'photo_url', 'avatar_url') || undefined,
     roleBadgeKm: strVal(row, 'role_badge_km') || 'ជាង',
     tierName,
     tierLabelKm: strVal(row, 'tier_label_km') || getTierLabelKm(tierName),
@@ -3139,6 +3140,114 @@ export async function deletePromotionViaApi(
     return {
       success: false,
       error: err instanceof Error ? err.message : 'Network error deleting promotion.',
+    };
+  }
+}
+
+export async function uploadAccountAvatarViaApi(
+  file: File,
+  authToken?: string | null
+): Promise<{ success: boolean; photoUrl?: string; error?: string }> {
+  try {
+    const headers = await resolveAdminRequestHeaders(authToken, false);
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const res = await fetch('/api/account/avatar', {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers,
+      body: formData,
+    });
+    const data = (await res.json()) as {
+      success?: boolean;
+      photoUrl?: string;
+      error?: string;
+    };
+    if (!res.ok || !data.success || !data.photoUrl) {
+      return {
+        success: false,
+        error:
+          data.error ?? `Failed to upload profile photo (HTTP ${res.status}).`,
+      };
+    }
+    return {
+      success: true,
+      photoUrl: data.photoUrl,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Network error uploading profile photo.',
+    };
+  }
+}
+
+export async function updateAccountProfileViaApi(
+  payload: {
+    fullName: string;
+    phone: string;
+    shopLocation: string;
+    username: string;
+    email: string;
+    photoUrl?: string;
+    currentPassword?: string;
+    newPassword?: string;
+    confirmPassword?: string;
+  },
+  authToken?: string | null
+): Promise<
+  MutationResult<{
+    session?: AuthSession;
+    token?: string;
+    photoUrl?: string;
+    passwordChanged?: boolean;
+  }>
+> {
+  try {
+    const headers = await resolveAdminRequestHeaders(authToken, true);
+    const res = await fetch('/api/account/profile', {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    const data = (await res.json()) as {
+      success?: boolean;
+      session?: AuthSession;
+      token?: string;
+      photoUrl?: string;
+      passwordChanged?: boolean;
+      error?: string;
+    };
+    if (!res.ok || !data.success) {
+      return {
+        success: false,
+        error:
+          data.error ?? `Failed to update account profile (HTTP ${res.status}).`,
+      };
+    }
+    return {
+      success: true,
+      data: {
+        session: data.session,
+        token: data.token,
+        photoUrl: data.photoUrl,
+        passwordChanged: data.passwordChanged,
+      },
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Network error updating account profile.',
     };
   }
 }
