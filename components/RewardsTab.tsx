@@ -224,7 +224,7 @@ export default function RewardsTab({
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[11px] font-medium text-zinc-600 truncate leading-tight">
-            ប្តូរពិន្ទុយកផលិតផល LG
+            ប្តូរពិន្ទុយកផលិតផលពី LG Master Club
           </p>
           <h2 className="text-[22px] font-extrabold text-zinc-950 tracking-tight truncate leading-tight mt-0.5">
             រង្វាន់
