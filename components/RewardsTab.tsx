@@ -334,7 +334,7 @@ export default function RewardsTab({
                 type="text"
                 value={pointsTableQuery}
                 onChange={(e) => setPointsTableQuery(e.target.value)}
-                placeholder="ស្វែងរកម៉ូដែល ឬ ចំនួនសេស (ឧ. 1.5HP, ICE18M)..."
+                placeholder="ស្វែងរកម៉ូដែល ឬ ចំនួនសេះ (ឧ. 1.5HP, ICE18M)..."
                 className="w-full min-h-[38px] rounded-full bg-white border border-[#A51438]/35 focus:border-[#A51438] focus:outline-none focus:ring-1 focus:ring-[#A51438]/30 pl-9 pr-8 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400"
               />
               {pointsTableQuery && (
@@ -398,7 +398,7 @@ export default function RewardsTab({
                       scope="col"
                       className="py-3 px-2 border-r border-[#A51438]/55 w-[20%] whitespace-nowrap"
                     >
-                      ចំនួនសេស
+                      ចំនួនសេះ
                     </th>
                     <th
                       scope="col"
