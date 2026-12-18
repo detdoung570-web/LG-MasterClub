@@ -426,14 +426,14 @@ export default function RewardsTab({
                         <td className="py-2.5 px-2 border-r border-[#A51438]/55 font-mono font-medium tabular-nums">
                           {displayOrder}
                         </td>
-                        <td className="py-2.5 px-2.5 border-r border-[#A51438]/55 font-mono font-semibold text-zinc-950 tracking-tight break-all">
+                        <td className="py-2.5 px-2.5 border-r border-[#A51438]/55 font-mono font-semibold text-[#A50034] tracking-tight break-all">
                           {row.modelCode}
                         </td>
                         <td className="py-2.5 px-2 border-r border-[#A51438]/55 font-medium whitespace-nowrap">
                           {row.hpLabel}
                         </td>
                         <td className="py-2.5 px-2.5 font-medium whitespace-nowrap">
-                          <span className="font-mono tabular-nums font-semibold text-zinc-950">
+                          <span className="font-mono tabular-nums font-semibold text-[#A50034]">
                             {formatPointsValue(row.points)} Points
                           </span>
                           {promoBonus > 0 && (
