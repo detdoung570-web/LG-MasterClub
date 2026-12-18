@@ -334,7 +334,7 @@ export default function RewardsTab({
                 type="text"
                 value={pointsTableQuery}
                 onChange={(e) => setPointsTableQuery(e.target.value)}
-                placeholder="ស្វែងរកម៉ូដែល ឬ ចំនួនសេះ (ឧ. 1.5HP, ICE18M)..."
+                placeholder="ស្វែងរកម៉ូដែល ឬ ចំនួនសេះ (ឧ. 1.5HP, S3-Q09SJ310)..."
                 className="w-full min-h-[38px] rounded-full bg-white border border-[#A51438]/35 focus:border-[#A51438] focus:outline-none focus:ring-1 focus:ring-[#A51438]/30 pl-9 pr-8 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400"
               />
               {pointsTableQuery && (
@@ -351,16 +351,16 @@ export default function RewardsTab({
           )}
 
           {isSyncing && activePointsTableRows.length === 0 ? (
-            <div className="rounded-2xl border border-[#A51438]/65 bg-white p-4 space-y-2.5 shadow-2xs">
-              <div className="h-7 rounded-lg bg-[#FDF2F4] animate-pulse" />
-              <div className="h-8 rounded-lg bg-zinc-100 animate-pulse" />
-              <div className="h-8 rounded-lg bg-zinc-100 animate-pulse" />
-              <div className="h-8 rounded-lg bg-zinc-100 animate-pulse" />
+            <div className="rounded-2xl border border-[#A50034] bg-white p-4 space-y-2.5 shadow-2xs">
+              <div className="h-9 rounded-lg bg-[#FBECEF] animate-pulse" />
+              <div className="h-9 rounded-lg bg-zinc-100 animate-pulse" />
+              <div className="h-9 rounded-lg bg-[#FBECEF] animate-pulse" />
+              <div className="h-9 rounded-lg bg-zinc-100 animate-pulse" />
             </div>
           ) : filteredPointsTableRows.length === 0 ? (
-            <div className="rounded-2xl bg-white border border-[#A51438]/55 shadow-2xs p-6 text-center space-y-2.5">
-              <div className="w-11 h-11 rounded-2xl bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center mx-auto">
-                <Award className="w-5 h-5 text-[#A51438]" />
+            <div className="rounded-2xl bg-white border border-[#A50034]/65 shadow-2xs p-6 text-center space-y-2.5">
+              <div className="w-11 h-11 rounded-2xl bg-[#FBECEF] border border-[#F3C6D0] flex items-center justify-center mx-auto">
+                <Award className="w-5 h-5 text-[#A50034]" />
               </div>
               <p className="text-xs font-bold text-zinc-900">
                 {pointsTableQuery.trim()
@@ -371,44 +371,44 @@ export default function RewardsTab({
                 <button
                   type="button"
                   onClick={() => setPointsTableQuery('')}
-                  className="touch-manipulation min-h-[36px] px-4 py-1.5 rounded-full bg-[#A51438] hover:bg-[#8A0F2E] text-white text-xs font-bold transition-colors"
+                  className="touch-manipulation min-h-[36px] px-4 py-1.5 rounded-full bg-[#A50034] hover:bg-[#8A0F2E] text-white text-xs font-bold transition-colors"
                 >
                   បង្ហាញទាំងអស់
                 </button>
               )}
             </div>
           ) : (
-            <div className="rounded-2xl border border-[#A51438]/75 bg-white overflow-hidden shadow-2xs">
-              <table className="w-full border-collapse text-center">
+            <div className="rounded-[18px] border border-[#A50034] bg-white overflow-hidden shadow-2xs">
+              <table className="w-full border-collapse text-center table-fixed">
                 <thead>
-                  <tr className="border-b border-[#A51438]/65 bg-white text-[11.5px] font-bold text-zinc-950">
+                  <tr className="border-b border-[#A50034] text-[12px] font-bold">
                     <th
                       scope="col"
-                      className="py-3 px-2 border-r border-[#A51438]/55 w-[16%] whitespace-nowrap"
+                      className="py-3.5 px-1.5 bg-white text-zinc-950 border-r border-[#A50034] w-[17%] whitespace-nowrap"
                     >
                       លេខរៀង
                     </th>
                     <th
                       scope="col"
-                      className="py-3 px-2.5 border-r border-[#A51438]/55 w-[34%] whitespace-nowrap"
+                      className="py-3.5 px-2 bg-[#A50034] text-white border-r border-[#A50034] w-[33%] whitespace-nowrap"
                     >
                       ម៉ូដែល
                     </th>
                     <th
                       scope="col"
-                      className="py-3 px-2 border-r border-[#A51438]/55 w-[20%] whitespace-nowrap"
+                      className="py-3.5 px-1.5 bg-white text-zinc-950 border-r border-[#A50034] w-[20%] whitespace-nowrap"
                     >
                       ចំនួនសេះ
                     </th>
                     <th
                       scope="col"
-                      className="py-3 px-2.5 w-[30%] whitespace-nowrap"
+                      className="py-3.5 px-2 bg-[#A50034] text-white w-[30%] whitespace-nowrap"
                     >
                       ពិន្ទុដែលទទួលបាន
                     </th>
                   </tr>
                 </thead>
-                <tbody className="text-[12.5px] text-zinc-900">
+                <tbody className="text-[13px]">
                   {filteredPointsTableRows.map((row, index) => {
                     const promoBonus =
                       typeof row.bonusPoints === 'number' && row.bonusPoints > 0
@@ -421,23 +421,23 @@ export default function RewardsTab({
                     return (
                       <tr
                         key={row.id}
-                        className="border-b last:border-b-0 border-[#A51438]/55 hover:bg-[#FFF9FA] transition-colors"
+                        className="border-b last:border-b-0 border-[#A50034]"
                       >
-                        <td className="py-2.5 px-2 border-r border-[#A51438]/55 font-mono font-medium tabular-nums">
+                        <td className="py-3 px-1.5 bg-white text-zinc-950 border-r border-[#A50034] font-medium tabular-nums">
                           {displayOrder}
                         </td>
-                        <td className="py-2.5 px-2.5 border-r border-[#A51438]/55 font-mono font-semibold text-[#A50034] tracking-tight break-all">
+                        <td className="py-3 px-2 bg-[#FBECEF] text-[#A50034] border-r border-[#A50034] font-medium tracking-tight break-all leading-snug">
                           {row.modelCode}
                         </td>
-                        <td className="py-2.5 px-2 border-r border-[#A51438]/55 font-medium whitespace-nowrap">
+                        <td className="py-3 px-1.5 bg-white text-zinc-950 border-r border-[#A50034] font-medium whitespace-nowrap">
                           {row.hpLabel}
                         </td>
-                        <td className="py-2.5 px-2.5 font-medium whitespace-nowrap">
-                          <span className="font-mono tabular-nums font-semibold text-[#A50034]">
+                        <td className="py-3 px-2 bg-[#FBECEF] text-[#A50034] font-medium whitespace-nowrap leading-snug">
+                          <span className="tabular-nums">
                             {formatPointsValue(row.points)} Points
                           </span>
                           {promoBonus > 0 && (
-                            <span className="mt-0.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#FDF2F4] border border-[#F3C6D0] text-[10px] font-bold text-[#A51438] font-mono tabular-nums ml-1">
+                            <span className="mt-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-white border border-[#A50034]/35 text-[10px] font-bold text-[#A50034] font-mono tabular-nums ml-1">
                               <Sparkles className="w-2.5 h-2.5 shrink-0" />
                               +{formatPointsValue(promoBonus)}
                             </span>
