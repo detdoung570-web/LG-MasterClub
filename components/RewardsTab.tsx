@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import {
   AlertCircle,
@@ -13,6 +13,8 @@ import {
   Gift,
   Hash,
   Phone,
+  Search,
+  Sparkles,
   Ticket,
   X,
   XCircle,
@@ -23,12 +25,17 @@ import {
   formatPositiveOptionPrice,
 } from '@/lib/pointsUtils';
 import { scrollMainViewToTop } from '@/lib/scrollUtils';
-import type { RedemptionRecord, RewardItem } from '@/types/club';
+import type {
+  PointsTableModelRecord,
+  RedemptionRecord,
+  RewardItem,
+} from '@/types/club';
 
 interface RewardsTabProps {
   currentPoints: number;
   rewards: RewardItem[];
   redemptions: RedemptionRecord[];
+  pointsTableModels?: PointsTableModelRecord[];
   isSyncing?: boolean;
   onRefresh?: () => void;
   onRedeemReward: (payload: {
@@ -42,7 +49,7 @@ interface RewardsTabProps {
   onHapticImpact: (style?: 'light' | 'medium' | 'heavy') => void;
 }
 
-type RewardsFilterTab = 'all' | 'redeemable' | 'history';
+type RewardsFilterTab = 'all' | 'redeemable' | 'history' | 'points_table';
 
 const SHIRT_SIZES = ['M', 'L', 'XL', 'XXL'];
 
@@ -76,11 +83,14 @@ export default function RewardsTab({
   currentPoints,
   rewards,
   redemptions,
+  pointsTableModels = [],
+  isSyncing = false,
   onRedeemReward,
   onHapticImpact,
 }: RewardsTabProps) {
   const [activeFilterTab, setActiveFilterTab] =
     useState<RewardsFilterTab>('all');
+  const [pointsTableQuery, setPointsTableQuery] = useState<string>('');
   const [selectedReward, setSelectedReward] = useState<RewardItem | null>(null);
   const [selectedRedemption, setSelectedRedemption] =
     useState<RedemptionRecord | null>(null);
@@ -94,6 +104,20 @@ export default function RewardsTab({
   const [failedHistoryImageIds, setFailedHistoryImageIds] = useState<
     Record<string, boolean>
   >({});
+
+  useEffect(() => {
+    if (!selectedReward && !selectedRedemption) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (selectedRedemption) {
+        setSelectedRedemption(null);
+      } else if (selectedReward && !isRedeeming) {
+        setSelectedReward(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedReward, selectedRedemption, isRedeeming]);
 
   const rewardLookup = useMemo(() => {
     const byId = new Map<string, RewardItem>();
@@ -124,6 +148,25 @@ export default function RewardsTab({
     () => (activeFilterTab === 'redeemable' ? redeemableRewards : rewards),
     [activeFilterTab, redeemableRewards, rewards]
   );
+
+  const activePointsTableRows = useMemo(
+    () =>
+      pointsTableModels
+        .filter((item) => item.isActive)
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+    [pointsTableModels]
+  );
+
+  const filteredPointsTableRows = useMemo(() => {
+    const q = pointsTableQuery.trim().toLowerCase();
+    if (!q) return activePointsTableRows;
+    return activePointsTableRows.filter(
+      (row) =>
+        row.modelCode.toLowerCase().includes(q) ||
+        row.hpLabel.toLowerCase().includes(q) ||
+        String(row.points).includes(q)
+    );
+  }, [activePointsTableRows, pointsTableQuery]);
 
   const handleSelectFilterTab = (nextTab: RewardsFilterTab) => {
     if (nextTab === activeFilterTab) return;
@@ -181,6 +224,7 @@ export default function RewardsTab({
     { id: 'all', label: 'ទាំងអស់', count: rewards.length },
     { id: 'redeemable', label: 'អាចប្តូរបាន', count: redeemableRewards.length },
     { id: 'history', label: 'ប្រវត្តិប្តូរ' },
+    { id: 'points_table', label: 'តារាងពិន្ទុ' },
   ];
 
   const selectedInStock = selectedReward ? selectedReward.stock > 0 : false;
@@ -247,11 +291,11 @@ export default function RewardsTab({
         </motion.div>
       </div>
 
-      {/* Three Crimson/White Filter Pill Tabs */}
+      {/* Four Crimson/White Filter Pill Tabs */}
       <div
         role="tablist"
         aria-label="Rewards filter tabs"
-        className="flex items-center gap-2 overflow-x-auto py-0.5"
+        className="flex items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {filterTabs.map((tab) => {
           const isActive = activeFilterTab === tab.id;
@@ -263,7 +307,7 @@ export default function RewardsTab({
               aria-selected={isActive}
               onClick={() => handleSelectFilterTab(tab.id)}
               onDoubleClick={() => scrollMainViewToTop()}
-              className={`touch-manipulation min-h-[38px] px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap inline-flex items-center gap-1 transition-all active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#A51438] ${
+              className={`touch-manipulation min-h-[36px] px-3 py-1.5 rounded-full text-[11.5px] font-bold whitespace-nowrap inline-flex items-center gap-1 transition-all active:scale-[0.97] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#A51438] ${
                 isActive
                   ? 'bg-[#A51438] text-white shadow-xs border border-[#A51438]'
                   : 'bg-white border border-[#A51438]/75 text-[#4A0B1B] hover:bg-[#FDF2F4]'
@@ -271,7 +315,7 @@ export default function RewardsTab({
             >
               <span>{tab.label}</span>
               {tab.count !== undefined && (
-                <span className="font-mono tabular-nums text-[12px]">
+                <span className="font-mono tabular-nums text-[11.5px]">
                   ({tab.count})
                 </span>
               )}
@@ -280,8 +324,134 @@ export default function RewardsTab({
         })}
       </div>
 
-      {/* Rewards Grid or Redemption History */}
-      {activeFilterTab === 'history' ? (
+      {/* Rewards Grid, Points Table, or Redemption History */}
+      {activeFilterTab === 'points_table' ? (
+        <section aria-label="Points table" className="space-y-3">
+          {activePointsTableRows.length > 6 && (
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-[#A51438]/65 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={pointsTableQuery}
+                onChange={(e) => setPointsTableQuery(e.target.value)}
+                placeholder="ស្វែងរកម៉ូដែល ឬ ចំនួនសេស (ឧ. 1.5HP, ICE18M)..."
+                className="w-full min-h-[38px] rounded-full bg-white border border-[#A51438]/35 focus:border-[#A51438] focus:outline-none focus:ring-1 focus:ring-[#A51438]/30 pl-9 pr-8 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400"
+              />
+              {pointsTableQuery && (
+                <button
+                  type="button"
+                  onClick={() => setPointsTableQuery('')}
+                  aria-label="Clear points table search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-zinc-400 hover:text-[#A51438]"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+
+          {isSyncing && activePointsTableRows.length === 0 ? (
+            <div className="rounded-2xl border border-[#A51438]/65 bg-white p-4 space-y-2.5 shadow-2xs">
+              <div className="h-7 rounded-lg bg-[#FDF2F4] animate-pulse" />
+              <div className="h-8 rounded-lg bg-zinc-100 animate-pulse" />
+              <div className="h-8 rounded-lg bg-zinc-100 animate-pulse" />
+              <div className="h-8 rounded-lg bg-zinc-100 animate-pulse" />
+            </div>
+          ) : filteredPointsTableRows.length === 0 ? (
+            <div className="rounded-2xl bg-white border border-[#A51438]/55 shadow-2xs p-6 text-center space-y-2.5">
+              <div className="w-11 h-11 rounded-2xl bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center mx-auto">
+                <Award className="w-5 h-5 text-[#A51438]" />
+              </div>
+              <p className="text-xs font-bold text-zinc-900">
+                {pointsTableQuery.trim()
+                  ? 'រកមិនឃើញម៉ូដែលដែលត្រូវនឹងការស្វែងរកទេ'
+                  : 'មិនទាន់មានទិន្នន័យតារាងពិន្ទុនៅឡើយទេ'}
+              </p>
+              {pointsTableQuery.trim() && (
+                <button
+                  type="button"
+                  onClick={() => setPointsTableQuery('')}
+                  className="touch-manipulation min-h-[36px] px-4 py-1.5 rounded-full bg-[#A51438] hover:bg-[#8A0F2E] text-white text-xs font-bold transition-colors"
+                >
+                  បង្ហាញទាំងអស់
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-[#A51438]/75 bg-white overflow-hidden shadow-2xs">
+              <table className="w-full border-collapse text-center">
+                <thead>
+                  <tr className="border-b border-[#A51438]/65 bg-white text-[11.5px] font-bold text-zinc-950">
+                    <th
+                      scope="col"
+                      className="py-3 px-2 border-r border-[#A51438]/55 w-[16%] whitespace-nowrap"
+                    >
+                      លេខរៀង
+                    </th>
+                    <th
+                      scope="col"
+                      className="py-3 px-2.5 border-r border-[#A51438]/55 w-[34%] whitespace-nowrap"
+                    >
+                      ម៉ូដែល
+                    </th>
+                    <th
+                      scope="col"
+                      className="py-3 px-2 border-r border-[#A51438]/55 w-[20%] whitespace-nowrap"
+                    >
+                      ចំនួនសេស
+                    </th>
+                    <th
+                      scope="col"
+                      className="py-3 px-2.5 w-[30%] whitespace-nowrap"
+                    >
+                      ពិន្ទុដែលទទួលបាន
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="text-[12.5px] text-zinc-900">
+                  {filteredPointsTableRows.map((row, index) => {
+                    const promoBonus =
+                      typeof row.bonusPoints === 'number' && row.bonusPoints > 0
+                        ? row.bonusPoints
+                        : 0;
+                    const displayOrder = pointsTableQuery.trim()
+                      ? row.sortOrder
+                      : index + 1;
+
+                    return (
+                      <tr
+                        key={row.id}
+                        className="border-b last:border-b-0 border-[#A51438]/55 hover:bg-[#FFF9FA] transition-colors"
+                      >
+                        <td className="py-2.5 px-2 border-r border-[#A51438]/55 font-mono font-medium tabular-nums">
+                          {displayOrder}
+                        </td>
+                        <td className="py-2.5 px-2.5 border-r border-[#A51438]/55 font-mono font-semibold text-zinc-950 tracking-tight break-all">
+                          {row.modelCode}
+                        </td>
+                        <td className="py-2.5 px-2 border-r border-[#A51438]/55 font-medium whitespace-nowrap">
+                          {row.hpLabel}
+                        </td>
+                        <td className="py-2.5 px-2.5 font-medium whitespace-nowrap">
+                          <span className="font-mono tabular-nums font-semibold text-zinc-950">
+                            {formatPointsValue(row.points)} Points
+                          </span>
+                          {promoBonus > 0 && (
+                            <span className="mt-0.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#FDF2F4] border border-[#F3C6D0] text-[10px] font-bold text-[#A51438] font-mono tabular-nums ml-1">
+                              <Sparkles className="w-2.5 h-2.5 shrink-0" />
+                              +{formatPointsValue(promoBonus)}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      ) : activeFilterTab === 'history' ? (
         <section aria-label="Redemption history" className="space-y-2.5">
           {redemptions.length === 0 ? (
             <div className="rounded-2xl bg-white border border-zinc-200/80 shadow-xs p-6 text-center space-y-3">
@@ -344,6 +514,8 @@ export default function RewardsTab({
                             alt={item.rewardTitle}
                             fill
                             sizes="48px"
+                            loading="lazy"
+                            decoding="async"
                             unoptimized
                             referrerPolicy="no-referrer"
                             onError={() =>
@@ -457,6 +629,8 @@ export default function RewardsTab({
                               alt={reward.titleEn || reward.titleKm}
                               fill
                               sizes="(max-width: 640px) 42vw, 170px"
+                              loading="lazy"
+                              decoding="async"
                               unoptimized
                               referrerPolicy="no-referrer"
                               onError={() =>

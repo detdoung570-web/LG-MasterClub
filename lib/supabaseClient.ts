@@ -16,6 +16,7 @@ import type {
   ClubState,
   InstallationRecord,
   InstallationStatus,
+  PointsTableModelRecord,
   ProductSerialRecord,
   PromoBannerConfig,
   PromotionRecord,
@@ -62,6 +63,7 @@ export const REALTIME_TABLES = [
   'promotions',
   'rewards',
   'rac_models',
+  'points_table_models',
   'product_serials',
   'checklist_items',
   'technicians',
@@ -82,6 +84,7 @@ export function createEmptyClubState(): ClubState {
     },
     promotions: [],
     racModels: [],
+    pointsTableModels: [],
     productSerials: [],
     installations: [],
     rewards: [],
@@ -249,6 +252,57 @@ function mapRacModelRow(row: DbRow): RacModel {
         ? row.is_double_promo
         : bonusPoints > 0,
   };
+}
+
+function inferHpLabelFromRacRowClient(row: DbRow): string {
+  const explicitHp = strVal(row, 'hp_label', 'hpLabel').trim();
+  if (explicitHp) return explicitHp;
+
+  const rawCapacity = strVal(row, 'capacity').trim();
+  const rawName = strVal(row, 'name', 'model_name').trim();
+  const isPlaceholder =
+    !rawCapacity || rawCapacity.replace(/\s+/g, '').toUpperCase() === '1.0HP';
+
+  if (isPlaceholder && rawName) {
+    const match = rawName.match(/(\d+(?:\.\d+)?)\s*HP/i);
+    if (match) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > 0) {
+        return `${Number.isInteger(n) ? String(n) : String(n)}HP`;
+      }
+    }
+  }
+  if (rawCapacity) return rawCapacity.replace(/\s+/g, '');
+  return '1HP';
+}
+
+function parseSortOrderFromRacRowClient(row: DbRow, fallback: number): number {
+  const explicit = row.sort_order ?? row.sortOrder;
+  if (typeof explicit === 'number' && Number.isFinite(explicit) && explicit >= 1) {
+    return Math.round(explicit);
+  }
+  if (typeof explicit === 'string' && explicit.trim() !== '') {
+    const parsed = Number(explicit);
+    if (Number.isFinite(parsed) && parsed >= 1) return Math.round(parsed);
+  }
+  const rawPrefix = strVal(row, 'prefix').trim();
+  if (rawPrefix.startsWith('PT_ORDER:')) {
+    const parsed = Number(rawPrefix.slice('PT_ORDER:'.length));
+    if (Number.isFinite(parsed) && parsed >= 1) return Math.round(parsed);
+  }
+  return fallback;
+}
+
+function sortPointsTableRecordsClient(
+  rows: PointsTableModelRecord[]
+): PointsTableModelRecord[] {
+  return [...rows].sort((a, b) => {
+    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+    const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    if (Number.isFinite(ta) && Number.isFinite(tb) && ta !== tb) return ta - tb;
+    return a.modelCode.localeCompare(b.modelCode);
+  });
 }
 
 function mapProductSerialRow(
@@ -558,6 +612,7 @@ export async function fetchLiveClubState(
     promotionsRes,
     rewardsRes,
     modelsRes,
+    pointsTableRes,
     serialsRes,
     checklistRes,
     techniciansRes,
@@ -574,7 +629,12 @@ export async function fetchLiveClubState(
       .select('*')
       .order('created_at', { ascending: false }),
     supabase.from('rewards').select('*'),
-    supabase.from('rac_models').select('*'),
+    supabase.from('rac_models').select('*').order('created_at', { ascending: true }),
+    supabase
+      .from('points_table_models')
+      .select('*')
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: true }),
     fetchAllProductSerialRowsClient(supabase),
     supabase.from('checklist_items').select('*'),
     supabase.from('technicians').select('*'),
@@ -615,6 +675,9 @@ export async function fetchLiveClubState(
   }
   if (rewardsRes.error) errors.push(`rewards: ${rewardsRes.error.message}`);
   if (modelsRes.error) errors.push(`rac_models: ${modelsRes.error.message}`);
+  if (pointsTableRes.error && !isMissingRelationError(pointsTableRes.error)) {
+    errors.push(`points_table_models: ${pointsTableRes.error.message}`);
+  }
   if (serialsRes.error) errors.push(`product_serials: ${serialsRes.error}`);
   if (checklistRes.error) {
     errors.push(`checklist_items: ${checklistRes.error.message}`);
@@ -723,6 +786,80 @@ export async function fetchLiveClubState(
       (countsByModelCode.get(model.code.trim().toUpperCase()) ?? 0),
   }));
 
+  const racBonusByCode = new Map<string, { id: string; bonusPoints: number }>();
+  for (const m of racModels) {
+    racBonusByCode.set(m.code.trim().toUpperCase(), {
+      id: m.id,
+      bonusPoints: m.bonusPoints,
+    });
+  }
+
+  const pointsTableModels: PointsTableModelRecord[] =
+    !pointsTableRes.error
+      ? sortPointsTableRecordsClient(
+          ((pointsTableRes.data ?? []) as DbRow[])
+            .map((row, idx): PointsTableModelRecord => {
+              const modelCode = strVal(
+                row,
+                'model_code',
+                'modelCode',
+                'code'
+              )
+                .trim()
+                .toUpperCase();
+              const matchedRac = racBonusByCode.get(modelCode);
+              return {
+                id: String(row.id ?? ''),
+                sortOrder: Math.max(
+                  1,
+                  Math.round(numVal(row, idx + 1, 'sort_order', 'sortOrder'))
+                ),
+                modelCode,
+                hpLabel:
+                  strVal(row, 'hp_label', 'hpLabel', 'capacity').trim() || '1HP',
+                points: parsePointsValue(row.points ?? row.base_points, 0),
+                bonusPoints: matchedRac?.bonusPoints ?? 0,
+                isActive:
+                  typeof row.is_active === 'boolean' ? row.is_active : true,
+                racModelId:
+                  strVal(row, 'rac_model_id', 'racModelId').trim() ||
+                  matchedRac?.id,
+                createdAt:
+                  strVal(row, 'created_at', 'createdAt').trim() || undefined,
+                updatedAt:
+                  strVal(row, 'updated_at', 'updatedAt').trim() || undefined,
+              };
+            })
+            .filter((item) => item.modelCode.length > 0 && item.isActive)
+        )
+      : sortPointsTableRecordsClient(
+          rawModelRows
+            .map((row, idx): PointsTableModelRecord => {
+              const modelCode = strVal(row, 'code', 'model_code')
+                .trim()
+                .toUpperCase();
+              return {
+                id: String(row.id ?? ''),
+                sortOrder: parseSortOrderFromRacRowClient(row, idx + 1),
+                modelCode,
+                hpLabel: inferHpLabelFromRacRowClient(row),
+                points: parsePointsValue(row.base_points ?? row.basePoints, 0),
+                bonusPoints: parsePointsValue(
+                  row.bonus_points ?? row.bonusPoints,
+                  0
+                ),
+                isActive:
+                  typeof row.is_active === 'boolean' ? row.is_active : true,
+                racModelId: String(row.id ?? '') || undefined,
+                createdAt:
+                  strVal(row, 'created_at', 'createdAt').trim() || undefined,
+                updatedAt:
+                  strVal(row, 'updated_at', 'updatedAt').trim() || undefined,
+              };
+            })
+            .filter((item) => item.modelCode.length > 0 && item.isActive)
+        );
+
   const rewards = ((rewardsRes.data ?? []) as DbRow[]).map(mapRewardRow);
   const checklistItems = ((checklistRes.data ?? []) as DbRow[]).map(
     mapChecklistItemRow
@@ -739,6 +876,7 @@ export async function fetchLiveClubState(
       promoBanner,
       promotions,
       racModels,
+      pointsTableModels,
       productSerials,
       installations,
       rewards,
@@ -1221,6 +1359,8 @@ const VERIFICATION_PHOTO_BUCKETS = [
   'verification-photos',
 ] as const;
 
+export const MAX_UPLOAD_PHOTO_BYTES = 5 * 1024 * 1024; // 5MB
+
 export async function uploadVerificationPhotoToSupabase(
   file: File,
   options: {
@@ -1231,6 +1371,16 @@ export async function uploadVerificationPhotoToSupabase(
 ): Promise<string> {
   if (!supabase) {
     throw new Error(MISSING_SUPABASE_KEYS_ERROR);
+  }
+  if (!file || !(file instanceof File) || file.size <= 0) {
+    throw new Error('សូមថតរូបភាពយោងជាមុនសិន (Invalid photo file).');
+  }
+  if (file.size > MAX_UPLOAD_PHOTO_BYTES) {
+    throw new Error('ទំហំរូបភាពត្រូវតែតិចជាង ឬស្មើ 5MB (Photo exceeds 5MB limit).');
+  }
+  const normalizedMime = (file.type || 'image/jpeg').toLowerCase();
+  if (!normalizedMime.startsWith('image/')) {
+    throw new Error('ប្រភេទឯកសាររូបភាពមិនត្រឹមត្រូវទេ (Invalid image MIME type).');
   }
 
   const safeTechId =
@@ -1245,9 +1395,9 @@ export async function uploadVerificationPhotoToSupabase(
   const timestamp = Date.now();
   const kindSuffix = options.kind === 'serial' ? '_serial' : '';
   const ext =
-    file.type === 'image/png'
+    normalizedMime === 'image/png'
       ? 'png'
-      : file.type === 'image/webp'
+      : normalizedMime === 'image/webp'
         ? 'webp'
         : 'jpg';
   const storagePath = `${safeTechId}/${safeSerial}_${timestamp}${kindSuffix}.${ext}`;
@@ -1541,13 +1691,22 @@ export async function redeemReward(
     };
   }
 
+  const cleanTechnicianId = payload.technicianId.trim();
+  const cleanRewardId = payload.rewardId.trim();
+  if (!cleanTechnicianId || !cleanRewardId) {
+    return {
+      success: false,
+      error: 'ព័ត៌មានគណនី ឬ រង្វាន់មិនត្រឹមត្រូវទេ (Missing technician or reward ID).',
+    };
+  }
+
   const referenceCode = `GGEAR-${Math.floor(10000 + Math.random() * 90000)}`;
 
   const { data: insertedRow, error: insertErr } = await supabase
     .from('redemptions')
     .insert({
-      technician_id: payload.technicianId,
-      reward_id: payload.rewardId,
+      technician_id: cleanTechnicianId,
+      reward_id: cleanRewardId,
       reward_title: rewardTitleKm,
       points_cost: livePointsCost,
       reference_code: referenceCode,
@@ -1555,12 +1714,12 @@ export async function redeemReward(
       status: 'pending',
     })
     .select()
-    .single();
+    .maybeSingle();
 
   if (insertErr || !insertedRow) {
     return {
       success: false,
-      error: `មិនអាចផ្ញើសំណើដោះដូរទៅ Supabase បានទេ: ${insertErr?.message ?? 'Unknown error'}`,
+      error: `មិនអាចផ្ញើសំណើដោះដូរទៅ Supabase បានទេ: ${insertErr?.message ?? 'No record returned'}`,
     };
   }
 
@@ -1631,6 +1790,13 @@ export async function saveTrainingVideoToSupabase(payload: {
     return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
   }
 
+  if (!payload.title.trim() || !payload.youtubeUrl.trim()) {
+    return {
+      success: false,
+      error: 'សូមបញ្ចូលចំណងជើង និងតំណភ្ជាប់វីដេអូជាមុនសិន។',
+    };
+  }
+
   const recordPayload = {
     episode: Math.max(1, Math.round(payload.episode)),
     title: payload.title.trim(),
@@ -1639,20 +1805,27 @@ export async function saveTrainingVideoToSupabase(payload: {
     summary: payload.summary.trim(),
   };
 
-  if (payload.id) {
+  const cleanId = payload.id?.trim();
+  if (cleanId) {
     const { data, error } = await supabase
       .from('training_videos')
       .update(recordPayload)
-      .eq('id', payload.id)
+      .eq('id', cleanId)
       .select()
-      .single();
+      .maybeSingle();
 
     if (error) {
       return { success: false, error: `Supabase update error: ${error.message}` };
     }
+    if (!data) {
+      return {
+        success: false,
+        error: 'Supabase update error: Video record not found or blocked by RLS policy.',
+      };
+    }
     return {
       success: true,
-      data: data ? mapTrainingVideoRow(data as DbRow) : undefined,
+      data: mapTrainingVideoRow(data as DbRow),
     };
   }
 
@@ -1660,7 +1833,7 @@ export async function saveTrainingVideoToSupabase(payload: {
     .from('training_videos')
     .insert(recordPayload)
     .select()
-    .single();
+    .maybeSingle();
 
   if (error) {
     return { success: false, error: `Supabase insert error: ${error.message}` };
@@ -1677,11 +1850,15 @@ export async function deleteTrainingVideoFromSupabase(
   if (!supabase) {
     return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
   }
+  const cleanId = videoId.trim();
+  if (!cleanId) {
+    return { success: false, error: 'Supabase delete error: Video ID is required.' };
+  }
 
   const { error } = await supabase
     .from('training_videos')
     .delete()
-    .eq('id', videoId);
+    .eq('id', cleanId);
 
   if (error) {
     return { success: false, error: `Supabase delete error: ${error.message}` };
@@ -1704,20 +1881,27 @@ export async function savePromoBannerToSupabase(
     multiplier_badge_km: banner.multiplierBadgeKm.trim(),
   };
 
-  if (banner.id) {
+  const cleanId = banner.id?.trim();
+  if (cleanId) {
     const { data, error } = await supabase
       .from('promo_banners')
       .update(payload)
-      .eq('id', banner.id)
+      .eq('id', cleanId)
       .select()
-      .single();
+      .maybeSingle();
 
     if (error) {
       return { success: false, error: `Supabase update error: ${error.message}` };
     }
+    if (!data) {
+      return {
+        success: false,
+        error: 'Supabase update error: Promo banner record not found or blocked by RLS policy.',
+      };
+    }
     return {
       success: true,
-      data: data ? mapPromoBannerRow(data as DbRow) : undefined,
+      data: mapPromoBannerRow(data as DbRow),
     };
   }
 
@@ -1725,7 +1909,7 @@ export async function savePromoBannerToSupabase(
     .from('promo_banners')
     .insert(payload)
     .select()
-    .single();
+    .maybeSingle();
 
   if (error) {
     return { success: false, error: `Supabase insert error: ${error.message}` };
@@ -1833,7 +2017,11 @@ export async function deleteRacModelFromSupabase(
   if (!supabase) {
     return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
   }
-  const { error } = await supabase.from('rac_models').delete().eq('id', modelId);
+  const cleanId = modelId.trim();
+  if (!cleanId) {
+    return { success: false, error: 'Supabase delete error: RAC model ID is required.' };
+  }
+  const { error } = await supabase.from('rac_models').delete().eq('id', cleanId);
   if (error) {
     return { success: false, error: `Supabase delete error: ${error.message}` };
   }
@@ -2524,40 +2712,51 @@ export async function saveRewardToSupabase(
     );
   };
 
-  if (reward.id) {
+  if (!reward.titleKm.trim()) {
+    return { success: false, error: 'សូមបញ្ចូលឈ្មោះរង្វាន់ជាមុនសិន។' };
+  }
+
+  const cleanRewardId = reward.id?.trim();
+  if (cleanRewardId) {
     let { data, error } = await supabase
       .from('rewards')
       .update(payloadWithPrice)
-      .eq('id', reward.id)
+      .eq('id', cleanRewardId)
       .select()
-      .single();
+      .maybeSingle();
     if (error && isMissingOptionPriceColumn(error.message)) {
       const retry = await supabase
         .from('rewards')
         .update(basePayload)
-        .eq('id', reward.id)
+        .eq('id', cleanRewardId)
         .select()
-        .single();
+        .maybeSingle();
       data = retry.data;
       error = retry.error;
     }
     if (error) {
       return { success: false, error: `Supabase update error: ${error.message}` };
     }
-    return { success: true, data: data ? mapRewardRow(data as DbRow) : undefined };
+    if (!data) {
+      return {
+        success: false,
+        error: 'Supabase update error: Reward record not found or blocked by RLS policy.',
+      };
+    }
+    return { success: true, data: mapRewardRow(data as DbRow) };
   }
 
   let { data, error } = await supabase
     .from('rewards')
     .insert(payloadWithPrice)
     .select()
-    .single();
+    .maybeSingle();
   if (error && isMissingOptionPriceColumn(error.message)) {
     const retry = await supabase
       .from('rewards')
       .insert(basePayload)
       .select()
-      .single();
+      .maybeSingle();
     data = retry.data;
     error = retry.error;
   }
@@ -2573,7 +2772,11 @@ export async function deleteRewardFromSupabase(
   if (!supabase) {
     return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
   }
-  const { error } = await supabase.from('rewards').delete().eq('id', rewardId);
+  const cleanId = rewardId.trim();
+  if (!cleanId) {
+    return { success: false, error: 'Supabase delete error: Reward ID is required.' };
+  }
+  const { error } = await supabase.from('rewards').delete().eq('id', cleanId);
   if (error) {
     return { success: false, error: `Supabase delete error: ${error.message}` };
   }
@@ -2691,24 +2894,35 @@ export async function saveChecklistItemToSupabase(
     return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
   }
 
+  if (!item.textKm.trim()) {
+    return { success: false, error: 'សូមបញ្ចូលខ្លឹមសារត្រួតពិនិត្យជាមុនសិន។' };
+  }
+
   const payload = {
     text_km: item.textKm.trim(),
     spec_note: item.specNote.trim(),
   };
 
-  if (item.id) {
+  const cleanItemId = item.id?.trim();
+  if (cleanItemId) {
     const { data, error } = await supabase
       .from('checklist_items')
       .update(payload)
-      .eq('id', item.id)
+      .eq('id', cleanItemId)
       .select()
-      .single();
+      .maybeSingle();
     if (error) {
       return { success: false, error: `Supabase update error: ${error.message}` };
     }
+    if (!data) {
+      return {
+        success: false,
+        error: 'Supabase update error: Checklist item not found or blocked by RLS policy.',
+      };
+    }
     return {
       success: true,
-      data: data ? mapChecklistItemRow(data as DbRow) : undefined,
+      data: mapChecklistItemRow(data as DbRow),
     };
   }
 
@@ -2716,7 +2930,7 @@ export async function saveChecklistItemToSupabase(
     .from('checklist_items')
     .insert(payload)
     .select()
-    .single();
+    .maybeSingle();
   if (error) {
     return { success: false, error: `Supabase insert error: ${error.message}` };
   }
@@ -2732,10 +2946,14 @@ export async function deleteChecklistItemFromSupabase(
   if (!supabase) {
     return { success: false, error: MISSING_SUPABASE_KEYS_ERROR };
   }
+  const cleanId = itemId.trim();
+  if (!cleanId) {
+    return { success: false, error: 'Supabase delete error: Checklist ID is required.' };
+  }
   const { error } = await supabase
     .from('checklist_items')
     .delete()
-    .eq('id', itemId);
+    .eq('id', cleanId);
   if (error) {
     return { success: false, error: `Supabase delete error: ${error.message}` };
   }
@@ -2757,6 +2975,12 @@ export async function createTechnicianInSupabase(payload: {
 
   const cleanPhone = payload.phone.trim();
   const cleanName = payload.displayName.trim();
+  if (cleanName.length < 2 || cleanPhone.replace(/\D/g, '').length < 8) {
+    return {
+      success: false,
+      error: 'សូមបញ្ចូលឈ្មោះ និងលេខទូរស័ព្ទឱ្យបានត្រឹមត្រូវ (Valid name and phone required).',
+    };
+  }
   const tierName: TechnicianTier = payload.tierName ?? 'Silver';
   const status: TechnicianStatus = payload.status ?? 'approved';
 
@@ -2797,7 +3021,7 @@ export async function createTechnicianInSupabase(payload: {
     .from('technicians')
     .insert(baseRecord)
     .select()
-    .single();
+    .maybeSingle();
 
   if (error && error.message.toLowerCase().includes('status')) {
     const withoutStatus = { ...baseRecord };
@@ -2806,7 +3030,7 @@ export async function createTechnicianInSupabase(payload: {
       .from('technicians')
       .insert(withoutStatus)
       .select()
-      .single();
+      .maybeSingle();
     data = retry.data;
     error = retry.error;
   }
@@ -2825,7 +3049,7 @@ export async function createTechnicianInSupabase(payload: {
       .from('technicians')
       .insert(withUniquePlaceholder)
       .select()
-      .single();
+      .maybeSingle();
     data = retryTg.data;
     error = retryTg.error;
   }
@@ -3493,12 +3717,232 @@ export async function deleteAdminTechnicianViaApi(
       },
     };
   } catch (err) {
+      return {
+        success: false,
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Network error removing technician.',
+      };
+  }
+}
+
+// ============================================================================
+// Points Table Models CMS (Admin Server-Side CRUD & Reorder)
+// ============================================================================
+
+export async function fetchAdminPointsTableViaApi(
+  authToken?: string | null
+): Promise<{
+  success: boolean;
+  rows: PointsTableModelRecord[];
+  source?: 'points_table_models' | 'rac_models';
+  migrationMissing?: boolean;
+  error?: string;
+}> {
+  try {
+    const res = await fetchAdminWithRetry(
+      '/api/admin/points-table',
+      {
+        method: 'GET',
+        cache: 'no-store',
+      },
+      authToken,
+      false
+    );
+    const data = (await res.json()) as {
+      success?: boolean;
+      rows?: PointsTableModelRecord[];
+      source?: 'points_table_models' | 'rac_models';
+      migrationMissing?: boolean;
+      error?: string;
+    };
+    if (!res.ok || !data.success) {
+      return {
+        success: false,
+        rows: [],
+        error: data.error ?? `Failed to load points table (HTTP ${res.status}).`,
+      };
+    }
+    return {
+      success: true,
+      rows: data.rows ?? [],
+      source: data.source,
+      migrationMissing: data.migrationMissing,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      rows: [],
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Network error loading points table.',
+    };
+  }
+}
+
+export async function saveAdminPointsTableRowViaApi(
+  payload: {
+    id?: string | null;
+    sortOrder?: number;
+    modelCode: string;
+    hpLabel: string;
+    points: number;
+    isActive?: boolean;
+  },
+  authToken?: string | null
+): Promise<
+  MutationResult<{
+    row?: PointsTableModelRecord;
+    rows: PointsTableModelRecord[];
+    source?: 'points_table_models' | 'rac_models';
+  }>
+> {
+  try {
+    const isUpdate = Boolean(payload.id && payload.id.trim());
+    const res = await fetchAdminWithRetry(
+      '/api/admin/points-table',
+      {
+        method: isUpdate ? 'PATCH' : 'POST',
+        cache: 'no-store',
+        body: JSON.stringify(payload),
+      },
+      authToken,
+      true
+    );
+    const data = (await res.json()) as {
+      success?: boolean;
+      row?: PointsTableModelRecord;
+      rows?: PointsTableModelRecord[];
+      source?: 'points_table_models' | 'rac_models';
+      error?: string;
+    };
+    if (!res.ok || !data.success) {
+      return {
+        success: false,
+        error:
+          data.error ?? `Failed to save points table row (HTTP ${res.status}).`,
+      };
+    }
+    return {
+      success: true,
+      data: {
+        row: data.row,
+        rows: data.rows ?? [],
+        source: data.source,
+      },
+    };
+  } catch (err) {
     return {
       success: false,
       error:
         err instanceof Error
           ? err.message
-          : 'Network error removing technician.',
+          : 'Network error saving points table row.',
+    };
+  }
+}
+
+export async function reorderAdminPointsTableViaApi(
+  orderedIds: string[],
+  authToken?: string | null
+): Promise<
+  MutationResult<{
+    rows: PointsTableModelRecord[];
+    source?: 'points_table_models' | 'rac_models';
+  }>
+> {
+  try {
+    const res = await fetchAdminWithRetry(
+      '/api/admin/points-table',
+      {
+        method: 'PATCH',
+        cache: 'no-store',
+        body: JSON.stringify({ action: 'reorder', orderedIds }),
+      },
+      authToken,
+      true
+    );
+    const data = (await res.json()) as {
+      success?: boolean;
+      rows?: PointsTableModelRecord[];
+      source?: 'points_table_models' | 'rac_models';
+      error?: string;
+    };
+    if (!res.ok || !data.success) {
+      return {
+        success: false,
+        error:
+          data.error ?? `Failed to reorder points table (HTTP ${res.status}).`,
+      };
+    }
+    return {
+      success: true,
+      data: {
+        rows: data.rows ?? [],
+        source: data.source,
+      },
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Network error reordering points table.',
+    };
+  }
+}
+
+export async function deleteAdminPointsTableRowViaApi(
+  id: string,
+  authToken?: string | null
+): Promise<
+  MutationResult<{
+    rows: PointsTableModelRecord[];
+    source?: 'points_table_models' | 'rac_models';
+  }>
+> {
+  try {
+    const res = await fetchAdminWithRetry(
+      `/api/admin/points-table?id=${encodeURIComponent(id)}`,
+      {
+        method: 'DELETE',
+        cache: 'no-store',
+        body: JSON.stringify({ id }),
+      },
+      authToken,
+      true
+    );
+    const data = (await res.json()) as {
+      success?: boolean;
+      rows?: PointsTableModelRecord[];
+      source?: 'points_table_models' | 'rac_models';
+      error?: string;
+    };
+    if (!res.ok || !data.success) {
+      return {
+        success: false,
+        error:
+          data.error ??
+          `Failed to delete points table row (HTTP ${res.status}).`,
+      };
+    }
+    return {
+      success: true,
+      data: {
+        rows: data.rows ?? [],
+        source: data.source,
+      },
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Network error deleting points table row.',
     };
   }
 }

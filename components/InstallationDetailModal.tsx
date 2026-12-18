@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import {
   AirVent,
@@ -57,6 +57,18 @@ export default function InstallationDetailModal({
   const [copiedSerial, setCopiedSerial] = useState(false);
   const [failedPhotoId, setFailedPhotoId] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!installation) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setCopiedSerial(false);
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [installation, onClose]);
+
   const handleCopySerial = async (serialNumber: string) => {
     try {
       await navigator.clipboard.writeText(serialNumber);
@@ -104,7 +116,7 @@ export default function InstallationDetailModal({
             <div className="px-4 py-3.5 border-b border-zinc-200 flex items-center justify-between gap-3 bg-white">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center shrink-0">
-                  <AirVent className="w-4.5 h-4.5 text-[#9E0B32]" />
+                  <AirVent className="w-4.5 h-4.5 text-[#A51438]" />
                 </div>
                 <div className="min-w-0">
                   <h4
@@ -141,7 +153,7 @@ export default function InstallationDetailModal({
                   <p className="text-[11px] font-medium text-zinc-500">
                     ពិន្ទុទទួលបានសរុប
                   </p>
-                  <p className="text-xl font-bold text-[#9E0B32] font-mono tabular-nums mt-0.5">
+                  <p className="text-xl font-bold text-[#A51438] font-mono tabular-nums mt-0.5">
                     +{formatPointsValue(installation.totalPoints)} Pts
                   </p>
                   {installation.bonusPoints > 0 && (
@@ -207,7 +219,7 @@ export default function InstallationDetailModal({
                 {/* Model Code */}
                 <div className="p-3 space-y-1">
                   <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-500">
-                    <Layers className="w-3.5 h-3.5 text-[#9E0B32]" />
+                    <Layers className="w-3.5 h-3.5 text-[#A51438]" />
                     <span>លេខកូដម៉ូដែល (Model Code)</span>
                   </div>
                   <p className="text-sm font-bold text-zinc-900 font-mono break-all">
@@ -224,7 +236,7 @@ export default function InstallationDetailModal({
                 <div className="p-3 space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-500">
-                      <Hash className="w-3.5 h-3.5 text-[#9E0B32]" />
+                      <Hash className="w-3.5 h-3.5 text-[#A51438]" />
                       <span>លេខស៊េរីម៉ាស៊ីន (Serial Number)</span>
                     </div>
                     <button
@@ -233,7 +245,7 @@ export default function InstallationDetailModal({
                         void handleCopySerial(installation.serialNumber)
                       }
                       onDoubleClick={() => scrollMainViewToTop()}
-                      className="touch-manipulation inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-zinc-300 hover:border-[#9E0B32] text-[10.5px] font-semibold text-[#9E0B32] transition-colors"
+                      className="touch-manipulation inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-zinc-300 hover:border-[#A51438] text-[10.5px] font-semibold text-[#A51438] transition-colors"
                     >
                       {copiedSerial ? (
                         <>
@@ -256,7 +268,7 @@ export default function InstallationDetailModal({
                 {/* Installed Date */}
                 <div className="p-3 space-y-1">
                   <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-500">
-                    <Calendar className="w-3.5 h-3.5 text-[#9E0B32]" />
+                    <Calendar className="w-3.5 h-3.5 text-[#A51438]" />
                     <span>ថ្ងៃខែឆ្នាំដែលបានដំឡើង (Installed Date)</span>
                   </div>
                   <p className="text-sm font-bold text-zinc-900 font-mono">
@@ -275,7 +287,7 @@ export default function InstallationDetailModal({
                   onClose();
                 }}
                 onDoubleClick={() => scrollMainViewToTop()}
-                className="touch-manipulation w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold transition-colors"
+                className="touch-manipulation w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#A51438] hover:bg-[#8A0F2E] text-white text-xs font-bold transition-colors"
               >
                 បិទ (Close)
               </button>

@@ -5,6 +5,7 @@ export type TabId = 'home' | 'scan' | 'rewards' | 'tech';
 export type AdminTabId =
   | 'promo'
   | 'models'
+  | 'points_table'
   | 'verifications'
   | 'rewards'
   | 'tech'
@@ -127,6 +128,19 @@ export interface RacModel {
   serialCount?: number;
 }
 
+export interface PointsTableModelRecord {
+  id: string;
+  sortOrder: number;
+  modelCode: string;
+  hpLabel: string;
+  points: number;
+  bonusPoints?: number;
+  isActive: boolean;
+  racModelId?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface ProductSerialRecord {
   id: string;
   serialNumber: string;
@@ -213,6 +227,7 @@ export interface ClubState {
   promoBanner: PromoBannerConfig;
   promotions: PromotionRecord[];
   racModels: RacModel[];
+  pointsTableModels: PointsTableModelRecord[];
   productSerials: ProductSerialRecord[];
   installations: InstallationRecord[];
   rewards: RewardItem[];

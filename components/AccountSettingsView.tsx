@@ -36,6 +36,72 @@ const ALLOWED_AVATAR_TYPES = new Set([
   'image/gif',
 ]);
 
+async function compressAvatarImage(file: File): Promise<File> {
+  if (
+    typeof window === 'undefined' ||
+    !file.type.startsWith('image/') ||
+    file.type === 'image/gif'
+  ) {
+    return file;
+  }
+
+  const maxDim = 512;
+  const quality = 0.85;
+  const objectUrl = URL.createObjectURL(file);
+
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const element = new window.Image();
+      element.onload = () => resolve(element);
+      element.onerror = () => reject(new Error('Image decode failed'));
+      element.src = objectUrl;
+    });
+
+    let width = img.naturalWidth || img.width;
+    let height = img.naturalHeight || img.height;
+    if (width <= 0 || height <= 0) {
+      return file;
+    }
+
+    if (width > maxDim || height > maxDim) {
+      if (width >= height) {
+        height = Math.round((height * maxDim) / width);
+        width = maxDim;
+      } else {
+        width = Math.round((width * maxDim) / height);
+        height = maxDim;
+      }
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, width);
+    canvas.height = Math.max(1, height);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    const compressedBlob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob((blob) => resolve(blob), 'image/jpeg', quality);
+    });
+
+    if (!compressedBlob) return file;
+    if (compressedBlob.size >= file.size && file.type === 'image/jpeg') {
+      return file;
+    }
+
+    const baseName = file.name.replace(/\.[^.]+$/, '') || 'avatar';
+    return new File([compressedBlob], `${baseName}.jpg`, {
+      type: 'image/jpeg',
+      lastModified: Date.now(),
+    });
+  } catch {
+    return file;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 interface AccountSettingsViewProps {
   profile: TechnicianProfile;
   authToken?: string | null;
@@ -130,7 +196,13 @@ export default function AccountSettingsView({
     fileInputRef.current?.click();
   };
 
-  const handleAvatarFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+  const resetFileInput = () => {
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleAvatarFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -139,7 +211,7 @@ export default function AccountSettingsView({
     setFormSuccess(null);
 
     if (!ALLOWED_AVATAR_TYPES.has(file.type)) {
-      e.target.value = '';
+      resetFileInput();
       setPhotoError(
         'ប្រភេទរូបភាពមិនត្រឹមត្រូវទេ — សូមជ្រើសរើស JPG, PNG, WEBP ឬ GIF។'
       );
@@ -147,13 +219,20 @@ export default function AccountSettingsView({
     }
 
     if (file.size > MAX_AVATAR_FILE_BYTES) {
-      e.target.value = '';
+      resetFileInput();
       setPhotoError('ទំហំរូបភាពត្រូវតែតិចជាង ឬស្មើ 5MB');
       return;
     }
 
-    const nextObjectUrl = URL.createObjectURL(file);
-    setStagedAvatarFile(file);
+    const processedFile = await compressAvatarImage(file);
+    if (processedFile.size > MAX_AVATAR_FILE_BYTES) {
+      resetFileInput();
+      setPhotoError('ទំហំរូបភាពត្រូវតែតិចជាង ឬស្មើ 5MB');
+      return;
+    }
+
+    const nextObjectUrl = URL.createObjectURL(processedFile);
+    setStagedAvatarFile(processedFile);
     setFailedAvatarUrl(null);
     setPreviewUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
@@ -345,6 +424,7 @@ export default function AccountSettingsView({
               {activeAvatarSrc ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
+                  key={activeAvatarSrc}
                   src={activeAvatarSrc}
                   alt={displayNameUpper}
                   onError={() => {

@@ -321,6 +321,8 @@ export default function ScanHistoryView({
                         alt={`${item.modelCode} · ${item.serialNumber}`}
                         fill
                         sizes="56px"
+                        loading="lazy"
+                        decoding="async"
                         unoptimized
                         referrerPolicy="no-referrer"
                         onError={() =>

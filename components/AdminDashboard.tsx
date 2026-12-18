@@ -20,6 +20,7 @@ import {
   ImagePlus,
   LayoutDashboard,
   Link2,
+  ListOrdered,
   Loader2,
   Lock,
   LogOut,
@@ -47,6 +48,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import Image from 'next/image';
+import AdminPointsTablePanel from '@/components/AdminPointsTablePanel';
 import AdminSubmissionReview from '@/components/AdminSubmissionReview';
 import AdminTechnicianManageModal from '@/components/AdminTechnicianManageModal';
 import AdminUserApprovals from '@/components/AdminUserApprovals';
@@ -197,6 +199,12 @@ const ADMIN_TABS: {
     labelKm: 'ម៉ូដែល & លេខស៊េរី',
     labelEn: 'RAC Models & Serials',
     icon: AirVent,
+  },
+  {
+    id: 'points_table',
+    labelKm: 'តារាងពិន្ទុ (Points)',
+    labelEn: 'Points Table Models',
+    icon: ListOrdered,
   },
   {
     id: 'verifications',
@@ -3155,6 +3163,15 @@ export default function AdminDashboard({
                   </div>
                 </section>
               </div>
+            )}
+
+            {/* TAB 2.2: POINTS TABLE MODELS CMS */}
+            {activeTab === 'points_table' && (
+              <AdminPointsTablePanel
+                authToken={authToken}
+                initialRows={state.pointsTableModels}
+                onRefreshData={onRefreshData}
+              />
             )}
 
             {/* TAB 2.5: PHOTO PROOF AUDIT & VERIFIED HISTORY */}

@@ -68,7 +68,7 @@ export default function TechHubTab({
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Video className="w-4 h-4 text-[#9E0B32]" />
+            <Video className="w-4 h-4 text-[#A51438]" />
             <h3 className="text-[15px] font-bold text-zinc-900">
               LG RAC Video Training Season 1
             </h3>
@@ -99,7 +99,7 @@ export default function TechHubTab({
                 <article
                   key={video.id}
                   className={`rounded-2xl bg-white border shadow-sm overflow-hidden transition-colors ${
-                    isOpen ? 'border-[#9E0B32]' : 'border-zinc-200'
+                    isOpen ? 'border-[#A51438]' : 'border-zinc-200'
                   }`}
                 >
                   {/* Embedded Responsive Player inside Active Card */}
@@ -165,7 +165,7 @@ export default function TechHubTab({
                           }}
                           onDoubleClick={() => scrollMainViewToTop()}
                           aria-label={`Play ${video.titleKm}`}
-                          className="touch-manipulation relative w-24 h-16 rounded-xl overflow-hidden border border-zinc-200 bg-zinc-900 shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E0B32]"
+                          className="touch-manipulation relative w-24 h-16 rounded-xl overflow-hidden border border-zinc-200 bg-zinc-900 shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
                         >
                           {thumbnailSrc ? (
                             <Image
@@ -173,6 +173,8 @@ export default function TechHubTab({
                               alt={video.titleKm}
                               fill
                               sizes="96px"
+                              loading="lazy"
+                              decoding="async"
                               unoptimized
                               referrerPolicy="no-referrer"
                               className="object-cover group-hover:scale-105 transition-transform"
@@ -183,7 +185,7 @@ export default function TechHubTab({
                             </div>
                           )}
                           <div className="absolute inset-0 bg-zinc-950/30 flex items-center justify-center">
-                            <span className="w-8 h-8 rounded-full bg-[#9E0B32] text-white flex items-center justify-center shadow-md">
+                            <span className="w-8 h-8 rounded-full bg-[#A51438] text-white flex items-center justify-center shadow-md">
                               <Play className="w-3.5 h-3.5 fill-white ml-0.5" />
                             </span>
                           </div>
@@ -199,7 +201,7 @@ export default function TechHubTab({
                               setPlayingVideoId(isOpen ? null : video.id);
                             }}
                             onDoubleClick={() => scrollMainViewToTop()}
-                            className="touch-manipulation text-left text-[13.5px] font-bold text-zinc-900 hover:text-[#9E0B32] leading-snug transition-colors"
+                            className="touch-manipulation text-left text-[13.5px] font-bold text-zinc-900 hover:text-[#A51438] leading-snug transition-colors"
                           >
                             {video.titleKm}
                           </button>
@@ -219,7 +221,7 @@ export default function TechHubTab({
 
                         <div className="mt-1 flex items-center gap-2 text-[11.5px] text-zinc-500">
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-700 font-semibold text-[10.5px]">
-                            <Clock className="w-3 h-3 text-[#9E0B32]" />
+                            <Clock className="w-3 h-3 text-[#A51438]" />
                             <span>{video.durationLabel}</span>
                           </span>
                         </div>

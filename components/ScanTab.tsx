@@ -282,6 +282,20 @@ export default function ScanTab({
     ReturnType<typeof import('tesseract.js')['createWorker']>
   > | null>(null);
 
+  useEffect(() => {
+    if (!lightboxImageUrl && !confirmedClaim) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (lightboxImageUrl) {
+        setLightboxImageUrl(null);
+      } else if (confirmedClaim) {
+        setConfirmedClaim(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [lightboxImageUrl, confirmedClaim]);
+
   const normalizedSerial = useMemo(
     () => extractSerialNumber(serialNumber),
     [serialNumber]
@@ -853,6 +867,13 @@ export default function ScanTab({
         });
         if (!isMountedRef.current) return;
 
+        if (compressed.size > 5 * 1024 * 1024) {
+          setReferencePhotoError(
+            'ទំហំរូបភាពយោងលើសពី 5MB — សូមថតម្តងទៀត (Photo exceeds 5MB limit).'
+          );
+          return;
+        }
+
         const nextPreviewUrl = URL.createObjectURL(compressed);
         setReferencePreviewUrl((prev) => {
           if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
@@ -1245,7 +1266,7 @@ export default function ScanTab({
               ? 'ចុចដើម្បីបិទកាមេរ៉ាស្កេន (Tap to stop camera)'
               : 'ចុចដើម្បីស្កេន Barcode'
           }
-          className="touch-manipulation relative h-52 rounded-xl bg-zinc-950 border border-zinc-800 overflow-hidden flex flex-col items-center justify-center text-center cursor-pointer hover:border-[#E11D48]/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E0B32]"
+          className="touch-manipulation relative h-52 rounded-xl bg-zinc-950 border border-zinc-800 overflow-hidden flex flex-col items-center justify-center text-center cursor-pointer hover:border-[#E11D48]/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A51438]"
         >
           <div
             id={READER_ELEMENT_ID}
@@ -1275,7 +1296,7 @@ export default function ScanTab({
               <div
                 className={`w-12 h-12 rounded-2xl flex items-center justify-center border transition-colors ${
                   isStartingCamera
-                    ? 'bg-[#9E0B32]/30 border-[#FB7185]/60 text-[#FDA4AF]'
+                    ? 'bg-[#A51438]/30 border-[#FB7185]/60 text-[#FDA4AF]'
                     : 'bg-zinc-800 border-zinc-700 text-zinc-200'
                 }`}
               >
@@ -1329,7 +1350,7 @@ export default function ScanTab({
             {serialInputStatus.kind === 'success' ? (
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
             ) : serialInputStatus.kind === 'info' ? (
-              <Loader2 className="w-4 h-4 text-[#9E0B32] animate-spin shrink-0 mt-0.5" />
+              <Loader2 className="w-4 h-4 text-[#A51438] animate-spin shrink-0 mt-0.5" />
             ) : (
               <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
             )}
@@ -1643,6 +1664,8 @@ export default function ScanTab({
                           alt={item.serialNumber}
                           fill
                           sizes="48px"
+                          loading="lazy"
+                          decoding="async"
                           unoptimized
                           referrerPolicy="no-referrer"
                           className="object-cover"
@@ -1651,7 +1674,7 @@ export default function ScanTab({
                     ) : (
                       <div className="w-12 h-12 rounded-xl bg-[#FDF2F4] border border-[#F3C6D0] flex items-center justify-center shrink-0">
                         <AirVent
-                          className="w-5 h-5 text-[#9E0B32]"
+                          className="w-5 h-5 text-[#A51438]"
                           strokeWidth={1.8}
                         />
                       </div>
@@ -1673,7 +1696,7 @@ export default function ScanTab({
                   </div>
 
                   <div className="text-right shrink-0 flex flex-col items-end">
-                    <p className="text-xs font-bold font-mono text-[#9E0B32] tabular-nums">
+                    <p className="text-xs font-bold font-mono text-[#A51438] tabular-nums">
                       {isRejected ? '0 Pts' : `+${formatPointsValue(displayPts)} Pts`}
                     </p>
                     {isCompleted ? (
@@ -1830,7 +1853,7 @@ export default function ScanTab({
                     onNavigateHome();
                   }}
                   onDoubleClick={() => scrollMainViewToTop()}
-                  className="touch-manipulation min-h-[44px] px-3 py-2.5 rounded-xl bg-[#9E0B32] hover:bg-[#7F0827] text-white text-xs font-bold shadow-sm transition-all"
+                  className="touch-manipulation min-h-[44px] px-3 py-2.5 rounded-xl bg-[#A51438] hover:bg-[#8A0F2E] text-white text-xs font-bold shadow-sm transition-all"
                 >
                   ទៅទំព័រដើម
                 </button>

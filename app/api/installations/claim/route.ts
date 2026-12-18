@@ -438,7 +438,7 @@ export async function POST(req: NextRequest) {
       .from('installations')
       .insert(insertPayload)
       .select()
-      .single();
+      .maybeSingle();
 
     if (insertErr) {
       const errLower = insertErr.message.toLowerCase();
@@ -473,7 +473,7 @@ export async function POST(req: NextRequest) {
           .from('installations')
           .insert(fallbackPayload)
           .select()
-          .single();
+          .maybeSingle();
         insertedRow = retry.data;
         insertErr = retry.error;
       }

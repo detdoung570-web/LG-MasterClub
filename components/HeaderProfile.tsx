@@ -65,6 +65,7 @@ export default function HeaderProfile({
               {activeHeaderPhotoUrl ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
+                  key={activeHeaderPhotoUrl}
                   src={activeHeaderPhotoUrl}
                   alt={profile.displayName}
                   onError={() => setFailedPhotoUrl(activeHeaderPhotoUrl)}
@@ -164,6 +165,7 @@ export default function HeaderProfile({
             {activeHeaderPhotoUrl ? (
               /* eslint-disable-next-line @next/next/no-img-element */
               <img
+                key={activeHeaderPhotoUrl}
                 src={activeHeaderPhotoUrl}
                 alt={profile.displayName}
                 onError={() => setFailedPhotoUrl(activeHeaderPhotoUrl)}

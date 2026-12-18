@@ -112,8 +112,14 @@ export default function ClubApp() {
   const [showAccountSettings, setShowAccountSettings] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
+  const [freshAvatarByTechId, setFreshAvatarByTechId] = useState<
+    Record<string, string>
+  >({});
+
   const checkedChecklistRef = useRef<Record<string, string[]>>({});
   const realtimeDebounceRef = useRef<number | null>(null);
+  const refreshInFlightRef = useRef<Promise<void> | null>(null);
+  const lastSyncAtRef = useRef<number>(0);
   const mainContainerRef = useRef<HTMLDivElement | null>(null);
   const lastButtonTapRef = useRef<{
     time: number;
@@ -192,18 +198,38 @@ export default function ClubApp() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Fetch fresh live data directly from Supabase tables
+  // Fetch fresh live data directly from Supabase tables (coalesces concurrent calls)
   const refreshLiveData = useCallback(async () => {
-    setIsSyncing(true);
-    try {
-      const result = await fetchLiveClubState(checkedChecklistRef.current);
-      setClubState(result.state);
-      setSyncErrors(result.errors);
-    } finally {
-      setIsSyncing(false);
-      setHasCompletedInitialSync(true);
+    if (refreshInFlightRef.current) {
+      return refreshInFlightRef.current;
     }
+
+    const syncPromise = (async () => {
+      setIsSyncing(true);
+      try {
+        const result = await fetchLiveClubState(checkedChecklistRef.current);
+        setClubState(result.state);
+        setSyncErrors(result.errors);
+        lastSyncAtRef.current = Date.now();
+      } finally {
+        setIsSyncing(false);
+        setHasCompletedInitialSync(true);
+        refreshInFlightRef.current = null;
+      }
+    })();
+
+    refreshInFlightRef.current = syncPromise;
+    return syncPromise;
   }, []);
+
+  const refreshIfStale = useCallback(
+    (maxAgeMs: number) => {
+      if (Date.now() - lastSyncAtRef.current > maxAgeMs) {
+        void refreshLiveData();
+      }
+    },
+    [refreshLiveData]
+  );
 
   // Fetch live Supabase data on mount and whenever authenticated user restores
   useEffect(() => {
@@ -213,6 +239,7 @@ export default function ClubApp() {
       if (!isMounted) return;
       setClubState(result.state);
       setSyncErrors(result.errors);
+      lastSyncAtRef.current = Date.now();
       setHasCompletedInitialSync(true);
     });
 
@@ -242,18 +269,18 @@ export default function ClubApp() {
     };
   }, [refreshLiveData]);
 
-  // Refresh live club data when returning to foreground so expired/ended promotions disappear immediately
+  // Refresh live club data when returning to foreground if data is >10s old
   useEffect(() => {
     const handleVisibilityRefresh = () => {
       if (document.visibilityState === 'visible') {
-        void refreshLiveData();
+        refreshIfStale(10_000);
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityRefresh);
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityRefresh);
     };
-  }, [refreshLiveData]);
+  }, [refreshIfStale]);
 
   // Schedule an automatic promotion expiration/activation sync when a promotion boundary approaches
   useEffect(() => {
@@ -360,20 +387,23 @@ export default function ClubApp() {
     });
 
     if (found) {
+      const sessionFreshPhoto = freshAvatarByTechId[found.id];
       return {
         ...found,
-        photoUrl: found.photoUrl || currentUser?.photoUrl,
+        photoUrl: sessionFreshPhoto || found.photoUrl || currentUser?.photoUrl,
       };
     }
 
+    const fallbackId = targetId ?? targetEmail ?? 'unlinked-technician';
     return {
-      id: targetId ?? targetEmail ?? 'unlinked-technician',
+      id: fallbackId,
       email: currentUser?.email,
       telegramId: 0,
       phone: currentUser?.phone ?? '',
       displayName:
         currentUser?.displayName || currentUser?.email || 'Technician',
-      photoUrl: currentUser?.photoUrl,
+      photoUrl:
+        freshAvatarByTechId[fallbackId] || currentUser?.photoUrl,
       roleBadgeKm: 'ជាង',
       tierName: 'Silver',
       tierLabelKm: getTierLabelKm('Silver'),
@@ -381,7 +411,7 @@ export default function ClubApp() {
       totalInstallations: 0,
       totalRedeemed: 0,
     };
-  }, [clubState.technicians, currentUser]);
+  }, [clubState.technicians, currentUser, freshAvatarByTechId]);
 
   const technicianInstallations = useMemo(
     () =>
@@ -522,7 +552,7 @@ export default function ClubApp() {
     await logout();
   };
 
-  // --- Technician App Handlers (Live Supabase Fetch on Every Tab Switch) ---
+  // --- Technician App Handlers (Instant Tab Switch; sync only when stale > 30s) ---
   const handleTabChange = (nextTab: TabId) => {
     if (nextTab === activeTab) {
       if (showAccountSettings) {
@@ -534,14 +564,14 @@ export default function ClubApp() {
         setShowAllScanHistory(false);
         scrollMainViewToTop(mainContainerRef.current);
       }
-      void refreshLiveData();
+      refreshIfStale(30_000);
       return;
     }
     hapticSelection();
     setShowAccountSettings(false);
     setShowAllScanHistory(false);
     setActiveTab(nextTab);
-    void refreshLiveData();
+    refreshIfStale(30_000);
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -1032,7 +1062,7 @@ export default function ClubApp() {
         {currentUser.role === 'admin' && isAdminPreviewingTech && (
           <div className="px-4 py-2 bg-[#FDF2F4] border-b border-[#F3C6D0] flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-900">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#9E0B32] shrink-0" />
+              <ShieldCheck className="w-3.5 h-3.5 text-[#A51438] shrink-0" />
               <span>Admin Preview Mode</span>
             </div>
             <button
@@ -1042,7 +1072,7 @@ export default function ClubApp() {
                 void refreshLiveData();
               }}
               onDoubleClick={() => scrollMainViewToTop(mainContainerRef.current)}
-              className="touch-manipulation px-2.5 py-1 rounded-lg bg-[#9E0B32] hover:bg-[#7F0827] text-[11px] font-bold text-white shadow-xs transition-all"
+              className="touch-manipulation px-2.5 py-1 rounded-lg bg-[#A51438] hover:bg-[#8A0F2E] text-[11px] font-bold text-white shadow-xs transition-all"
             >
               ត្រឡប់ទៅ Admin CMS
             </button>
@@ -1076,10 +1106,9 @@ export default function ClubApp() {
                     ? 'home-history'
                     : activeTab
               }
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: 0.12, ease: [0.16, 1, 0.3, 1] }}
             >
               {showAccountSettings ? (
                 <AccountSettingsView
@@ -1094,6 +1123,13 @@ export default function ClubApp() {
                   }) => {
                     hapticNotification('success');
                     const resolvedPhoto = photoUrl || session?.photoUrl;
+                    if (resolvedPhoto && activeTechnician.id) {
+                      const savedTechId = activeTechnician.id;
+                      setFreshAvatarByTechId((prev) => ({
+                        ...prev,
+                        [savedTechId]: resolvedPhoto,
+                      }));
+                    }
                     if (session) {
                       setAuthenticatedSession(
                         resolvedPhoto
@@ -1193,6 +1229,7 @@ export default function ClubApp() {
                       currentPoints={activeTechnician.points}
                       rewards={clubState.rewards}
                       redemptions={technicianRedemptions}
+                      pointsTableModels={clubState.pointsTableModels}
                       isSyncing={isSyncing}
                       onRefresh={() => void refreshLiveData()}
                       onRedeemReward={handleRedeemReward}
@@ -1227,7 +1264,7 @@ export default function ClubApp() {
             setActiveTab('home');
             setShowAllScanHistory(true);
             scrollMainViewToTop(mainContainerRef.current);
-            void refreshLiveData();
+            refreshIfStale(30_000);
           }}
         />
       </div>

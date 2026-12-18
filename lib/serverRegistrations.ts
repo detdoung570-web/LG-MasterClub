@@ -270,7 +270,7 @@ async function insertTechnicianRowResilient(
       .from('technicians')
       .insert(payload)
       .select('id')
-      .single();
+      .maybeSingle();
 
     if (!error && data && typeof (data as { id?: unknown }).id === 'string') {
       return { ok: true, technicianId: String((data as { id: string }).id) };
