@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { type TouchEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import {
   AlertCircle,
@@ -49,7 +49,16 @@ interface RewardsTabProps {
   onHapticImpact: (style?: 'light' | 'medium' | 'heavy') => void;
 }
 
-type RewardsFilterTab = 'all' | 'redeemable' | 'history' | 'points_table';
+type RewardsFilterTab = 'all' | 'redeemable' | 'history' | 'points';
+
+const TAB_ORDER: readonly RewardsFilterTab[] = [
+  'all',
+  'redeemable',
+  'history',
+  'points',
+];
+
+const SWIPE_THRESHOLD_PX = 50;
 
 const SHIRT_SIZES = ['M', 'L', 'XL', 'XXL'];
 
@@ -104,6 +113,30 @@ export default function RewardsTab({
   const [failedHistoryImageIds, setFailedHistoryImageIds] = useState<
     Record<string, boolean>
   >({});
+
+  // Refs for native swipe gesture tracking & active tab pill auto-scrolling
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const tabButtonRefs = useRef<Record<RewardsFilterTab, HTMLButtonElement | null>>({
+    all: null,
+    redeemable: null,
+    history: null,
+    points: null,
+  });
+  const hasMountedTabScrollRef = useRef(false);
+
+  // Smoothly center the active pill button whenever the active tab changes
+  useEffect(() => {
+    if (!hasMountedTabScrollRef.current) {
+      hasMountedTabScrollRef.current = true;
+      return;
+    }
+    const activeButton = tabButtonRefs.current[activeFilterTab];
+    activeButton?.scrollIntoView({
+      behavior: 'smooth',
+      inline: 'center',
+      block: 'nearest',
+    });
+  }, [activeFilterTab]);
 
   useEffect(() => {
     if (!selectedReward && !selectedRedemption) return;
@@ -168,11 +201,66 @@ export default function RewardsTab({
     );
   }, [activePointsTableRows, pointsTableQuery]);
 
-  const handleSelectFilterTab = (nextTab: RewardsFilterTab) => {
-    if (nextTab === activeFilterTab) return;
-    onHapticImpact('light');
-    setActiveFilterTab(nextTab);
-  };
+  const handleSelectFilterTab = useCallback(
+    (nextTab: RewardsFilterTab) => {
+      if (nextTab === activeFilterTab) return;
+      onHapticImpact('light');
+      setActiveFilterTab(nextTab);
+    },
+    [activeFilterTab, onHapticImpact]
+  );
+
+  const handleTouchStart = useCallback((e: TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) {
+      touchStartRef.current = null;
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT')
+    ) {
+      touchStartRef.current = null;
+      return;
+    }
+    const touch = e.touches[0];
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  }, []);
+
+  const handleTouchEnd = useCallback(
+    (e: TouchEvent<HTMLDivElement>) => {
+      const start = touchStartRef.current;
+      touchStartRef.current = null;
+      if (!start || e.changedTouches.length !== 1) return;
+
+      const touch = e.changedTouches[0];
+      const diffX = touch.clientX - start.x;
+      const diffY = touch.clientY - start.y;
+
+      // Guard against accidental tab switches during vertical scrolling
+      if (Math.abs(diffX) <= Math.abs(diffY) || Math.abs(diffX) <= SWIPE_THRESHOLD_PX) {
+        return;
+      }
+
+      const currentIndex = TAB_ORDER.indexOf(activeFilterTab);
+      if (currentIndex === -1) return;
+
+      if (diffX < 0 && currentIndex < TAB_ORDER.length - 1) {
+        // Swipe left -> next tab
+        handleSelectFilterTab(TAB_ORDER[currentIndex + 1]);
+      } else if (diffX > 0 && currentIndex > 0) {
+        // Swipe right -> previous tab
+        handleSelectFilterTab(TAB_ORDER[currentIndex - 1]);
+      }
+    },
+    [activeFilterTab, handleSelectFilterTab]
+  );
+
+  const handleTouchCancel = useCallback(() => {
+    touchStartRef.current = null;
+  }, []);
 
   const openRewardModal = (reward: RewardItem) => {
     onHapticImpact('light');
@@ -222,9 +310,9 @@ export default function RewardsTab({
 
   const filterTabs: { id: RewardsFilterTab; label: string; count?: number }[] = [
     { id: 'all', label: 'ទាំងអស់', count: rewards.length },
-    { id: 'redeemable', label: 'អាចប្តូរបាន', count: redeemableRewards.length },
+    { id: 'redeemable', label: 'អាចប្ដូរបាន', count: redeemableRewards.length },
     { id: 'history', label: 'ប្រវត្តិប្តូរ' },
-    { id: 'points_table', label: 'តារាងពិន្ទុ' },
+    { id: 'points', label: 'តារាងពិន្ទុ' },
   ];
 
   const selectedInStock = selectedReward ? selectedReward.stock > 0 : false;
@@ -302,15 +390,18 @@ export default function RewardsTab({
           return (
             <button
               key={tab.id}
+              ref={(el) => {
+                tabButtonRefs.current[tab.id] = el;
+              }}
               type="button"
               role="tab"
               aria-selected={isActive}
               onClick={() => handleSelectFilterTab(tab.id)}
               onDoubleClick={() => scrollMainViewToTop()}
-              className={`touch-manipulation min-h-[36px] px-3 py-1.5 rounded-full text-[11.5px] font-bold whitespace-nowrap inline-flex items-center gap-1 transition-all active:scale-[0.97] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#A51438] ${
+              className={`touch-manipulation min-h-[36px] px-3 py-1.5 rounded-full text-[11.5px] font-bold whitespace-nowrap inline-flex items-center gap-1 transition-all active:scale-[0.97] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#8A0B2B] ${
                 isActive
-                  ? 'bg-[#A51438] text-white shadow-xs border border-[#A51438]'
-                  : 'bg-white border border-[#A51438]/75 text-[#4A0B1B] hover:bg-[#FDF2F4]'
+                  ? 'bg-[#8A0B2B] text-white shadow-xs border border-[#8A0B2B]'
+                  : 'bg-white border border-[#8A0B2B]/75 text-[#4A0B1B] hover:bg-[#FDF2F4]'
               }`}
             >
               <span>{tab.label}</span>
@@ -324,8 +415,15 @@ export default function RewardsTab({
         })}
       </div>
 
+      {/* Swipeable Tab Content Area (touch-pan-y preserves smooth vertical scrolling) */}
+      <div
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchCancel}
+        className="touch-pan-y min-h-[240px]"
+      >
       {/* Rewards Grid, Points Table, or Redemption History */}
-      {activeFilterTab === 'points_table' ? (
+      {activeFilterTab === 'points' ? (
         <section aria-label="Points table" className="space-y-3">
           {activePointsTableRows.length > 6 && (
             <div className="relative">
@@ -733,6 +831,7 @@ export default function RewardsTab({
           </div>
         </section>
       )}
+      </div>
 
       {/* Reward Detail & Confirmation Modal */}
       <AnimatePresence>
