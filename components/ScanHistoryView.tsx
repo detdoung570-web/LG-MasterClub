@@ -1,6 +1,13 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import {
+  type TouchEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import Image from 'next/image';
 import {
   AirVent,
@@ -16,7 +23,6 @@ import {
 } from 'lucide-react';
 import InstallationDetailModal, {
   getInstallationStatusKind,
-  type InstallationStatusKind,
 } from '@/components/InstallationDetailModal';
 import { formatPointsValue, parsePointsValue, sumPointsValue } from '@/lib/pointsUtils';
 import { scrollMainViewToTop } from '@/lib/scrollUtils';
@@ -31,7 +37,16 @@ interface ScanHistoryViewProps {
   onNavigateToScan: () => void;
 }
 
-type HistoryFilter = 'all' | InstallationStatusKind;
+type HistoryFilter = 'all' | 'approved' | 'rejected';
+
+const TAB_ORDER: readonly HistoryFilter[] = ['all', 'approved', 'rejected'];
+const SWIPE_THRESHOLD_PX = 50;
+
+const FILTER_OPTIONS: readonly { id: HistoryFilter; labelKm: string }[] = [
+  { id: 'all', labelKm: 'ទាំងអស់' },
+  { id: 'approved', labelKm: 'បានអនុម័ត' },
+  { id: 'rejected', labelKm: 'បដិសេធ' },
+];
 
 export default function ScanHistoryView({
   installations,
@@ -49,30 +64,90 @@ export default function ScanHistoryView({
     {}
   );
 
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const tabButtonRefs = useRef<Partial<Record<HistoryFilter, HTMLButtonElement | null>>>({});
+  const hasMountedTabScrollRef = useRef(false);
+
+  useEffect(() => {
+    if (!hasMountedTabScrollRef.current) {
+      hasMountedTabScrollRef.current = true;
+      return;
+    }
+    const activeTabEl = tabButtonRefs.current[statusFilter];
+    if (activeTabEl) {
+      activeTabEl.scrollIntoView({
+        behavior: 'smooth',
+        inline: 'center',
+        block: 'nearest',
+      });
+    }
+  }, [statusFilter]);
+
+  const handleTouchStart = useCallback((e: TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) {
+      touchStartRef.current = null;
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT')
+    ) {
+      touchStartRef.current = null;
+      return;
+    }
+    const touch = e.touches[0];
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  }, []);
+
+  const handleTouchCancel = useCallback(() => {
+    touchStartRef.current = null;
+  }, []);
+
+  const handleTouchEnd = useCallback(
+    (e: TouchEvent<HTMLDivElement>) => {
+      const start = touchStartRef.current;
+      touchStartRef.current = null;
+      if (!start || e.changedTouches.length === 0) return;
+
+      const touch = e.changedTouches[0];
+      const diffX = touch.clientX - start.x;
+      const diffY = touch.clientY - start.y;
+
+      if (
+        Math.abs(diffX) <= Math.abs(diffY) ||
+        Math.abs(diffX) <= SWIPE_THRESHOLD_PX
+      ) {
+        return;
+      }
+
+      const currentIndex = TAB_ORDER.indexOf(statusFilter);
+      if (currentIndex === -1) return;
+
+      if (diffX < 0 && currentIndex < TAB_ORDER.length - 1) {
+        setStatusFilter(TAB_ORDER[currentIndex + 1]);
+      } else if (diffX > 0 && currentIndex > 0) {
+        setStatusFilter(TAB_ORDER[currentIndex - 1]);
+      }
+    },
+    [statusFilter]
+  );
+
   const statusCounts = useMemo(() => {
     const counts: Record<HistoryFilter, number> = {
       all: installations.length,
       approved: 0,
-      pending: 0,
       rejected: 0,
     };
     for (const item of installations) {
-      counts[getInstallationStatusKind(item.status)] += 1;
+      const kind = getInstallationStatusKind(item.status);
+      if (kind === 'approved') counts.approved += 1;
+      else if (kind === 'rejected') counts.rejected += 1;
     }
     return counts;
   }, [installations]);
-
-  const filterOptions = useMemo(() => {
-    const base: { id: HistoryFilter; labelKm: string }[] = [
-      { id: 'all', labelKm: 'ទាំងអស់' },
-      { id: 'approved', labelKm: 'បានអនុម័ត' },
-    ];
-    if (statusCounts.pending > 0) {
-      base.push({ id: 'pending', labelKm: 'កំពុងពិនិត្យ' });
-    }
-    base.push({ id: 'rejected', labelKm: 'បានបដិសេធ' });
-    return base;
-  }, [statusCounts.pending]);
 
   const filteredInstallations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -147,21 +222,24 @@ export default function ScanHistoryView({
           <div
             role="tablist"
             aria-label="Filter scan history by status"
-            className="flex items-center gap-2 overflow-x-auto py-0.5"
+            className="flex items-center gap-2 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
-            {filterOptions.map((option) => {
+            {FILTER_OPTIONS.map((option) => {
               const isActive = statusFilter === option.id;
               return (
                 <button
                   key={option.id}
+                  ref={(el) => {
+                    tabButtonRefs.current[option.id] = el;
+                  }}
                   type="button"
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => setStatusFilter(option.id)}
                   onDoubleClick={() => scrollMainViewToTop()}
-                  className={`touch-manipulation min-h-[38px] px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap inline-flex items-center gap-1.5 transition-all active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-[#A51438] ${
+                  className={`touch-manipulation min-h-[38px] px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap inline-flex items-center gap-1.5 transition-all active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-[#8A0B2B] ${
                     isActive
-                      ? 'bg-[#A51438] text-white shadow-xs'
+                      ? 'bg-[#8A0B2B] text-white shadow-xs'
                       : 'bg-white border border-zinc-200/90 text-zinc-700 hover:border-zinc-300'
                   }`}
                 >
@@ -180,6 +258,13 @@ export default function ScanHistoryView({
         </div>
       )}
 
+      {/* Swipeable History Content Area */}
+      <div
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchCancel}
+        className="touch-pan-y min-h-[240px] space-y-2.5"
+      >
       {/* Error State */}
       {error && (
         <div
@@ -408,6 +493,7 @@ export default function ScanHistoryView({
           })}
         </section>
       )}
+      </div>
 
       <InstallationDetailModal
         installation={selectedInstallation}
