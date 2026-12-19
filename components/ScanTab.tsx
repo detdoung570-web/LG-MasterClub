@@ -1634,15 +1634,23 @@ export default function ScanTab({
           <div className="divide-y divide-zinc-200">
             {installations.slice(0, 8).map((item) => {
               const isCompleted =
-                item.status === 'successed' || item.status === 'verified';
+                item.status === 'approved' ||
+                item.status === 'successed' ||
+                item.status === 'verified';
               const isRejected = item.status === 'rejected';
               const fallbackCombined = sumPointsValue(
                 item.basePoints,
                 item.bonusPoints
               );
-              const displayPts = isRejected
-                ? 0
-                : item.totalPoints || fallbackCombined;
+              const awardedPts =
+                item.pointsAwarded && item.pointsAwarded > 0
+                  ? item.pointsAwarded
+                  : item.totalPoints > 0
+                    ? item.totalPoints
+                    : item.pendingPoints && item.pendingPoints > 0
+                      ? item.pendingPoints
+                      : fallbackCombined;
+              const rejectReason = item.rejectReason || item.rejectionReason;
               const thumbUrl = item.referenceImageUrl || item.referencePhotoUrl;
 
               return (
@@ -1687,32 +1695,38 @@ export default function ScanTab({
                       <p className="text-[11px] text-zinc-500 truncate mt-0.5">
                         {item.modelCode} · {item.installedAt}
                       </p>
-                      {isRejected && item.rejectionReason && (
-                        <p className="text-[10.5px] text-rose-600 truncate mt-0.5">
-                          មូលហេតុ៖ {item.rejectionReason}
+                      {isRejected && rejectReason && (
+                        <p className="text-[10.5px] text-[#A51438] truncate mt-0.5">
+                          មូលហេតុ៖ {rejectReason}
                         </p>
                       )}
                     </div>
                   </div>
 
                   <div className="text-right shrink-0 flex flex-col items-end">
-                    <p className="text-xs font-bold font-mono text-[#A51438] tabular-nums">
-                      {isRejected ? '0 Pts' : `+${formatPointsValue(displayPts)} Pts`}
+                    <p
+                      className={`text-xs font-bold font-mono tabular-nums ${
+                        isRejected ? 'text-[#A51438]' : 'text-emerald-700'
+                      }`}
+                    >
+                      {isRejected
+                        ? `-${formatPointsValue(awardedPts)} Pts`
+                        : `+${formatPointsValue(awardedPts)} Pts`}
                     </p>
                     {isCompleted ? (
                       <span className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-bold text-emerald-700">
                         <CheckCircle2 className="w-3 h-3" />
-                        <span>Successed</span>
+                        <span>បានអនុម័ត</span>
                       </span>
                     ) : isRejected ? (
-                      <span className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-bold text-rose-700">
+                      <span className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-bold text-[#A51438]">
                         <XCircle className="w-3 h-3" />
-                        <span>Rejected</span>
+                        <span>បានបដិសេធ</span>
                       </span>
                     ) : (
                       <span className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-bold text-amber-700">
                         <Clock className="w-3 h-3" />
-                        <span>Pending</span>
+                        <span>កំពុងពិនិត្យ</span>
                       </span>
                     )}
                   </div>

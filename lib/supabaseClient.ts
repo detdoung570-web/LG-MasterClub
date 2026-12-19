@@ -488,11 +488,11 @@ function mapInstallationRow(
   const technicianId = strVal(row, 'technician_id');
   const rawStatus = strVal(row, 'status').toLowerCase().trim();
   const status: InstallationStatus =
+    rawStatus === 'approved' ||
     rawStatus === 'successed' ||
     rawStatus === 'succeeded' ||
-    rawStatus === 'approved' ||
     rawStatus === 'verified'
-      ? 'verified'
+      ? 'approved'
       : rawStatus === 'rejected'
         ? 'rejected'
         : 'pending';
@@ -501,15 +501,35 @@ function mapInstallationRow(
   const bonusPoints = parsePointsValue(numVal(row, 0, 'bonus_points'), 0);
   const combinedPoints = sumPointsValue(basePoints, bonusPoints);
   const rawPending = parsePointsValue(
-    numVal(row, combinedPoints, 'pending_points', 'total_points', 'points_earned', 'points'),
+    numVal(
+      row,
+      combinedPoints,
+      'points_awarded',
+      'pending_points',
+      'total_points',
+      'points_earned',
+      'points'
+    ),
     combinedPoints
   );
   const pendingPoints =
     rawPending > 0 || combinedPoints === 0 ? rawPending : combinedPoints;
+  const rawAwarded = parsePointsValue(
+    numVal(row, 0, 'points_awarded'),
+    0
+  );
   const rawTotal = parsePointsValue(
     numVal(row, 0, 'total_points', 'points_earned', 'points'),
     0
   );
+  const pointsAwarded =
+    rawAwarded > 0
+      ? rawAwarded
+      : rawTotal > 0
+        ? rawTotal
+        : pendingPoints > 0
+          ? pendingPoints
+          : combinedPoints;
   const totalPoints =
     status === 'rejected'
       ? 0
@@ -517,7 +537,9 @@ function mapInstallationRow(
         ? rawTotal
         : rawTotal > 0
           ? rawTotal
-          : pendingPoints;
+          : pointsAwarded;
+  const resolvedRejectReason =
+    strVal(row, 'reject_reason', 'rejection_reason') || undefined;
 
   return {
     id: String(row.id ?? ''),
@@ -533,6 +555,7 @@ function mapInstallationRow(
     basePoints,
     bonusPoints,
     totalPoints,
+    pointsAwarded,
     pendingPoints,
     referenceImageUrl:
       strVal(row, 'reference_image_url', 'reference_photo_url', 'photo_url') ||
@@ -542,7 +565,9 @@ function mapInstallationRow(
       undefined,
     serialPhotoUrl: strVal(row, 'serial_photo_url') || undefined,
     reviewedAt: row.reviewed_at ? formatRowDate(row.reviewed_at) : undefined,
-    rejectionReason: strVal(row, 'rejection_reason') || undefined,
+    reviewedBy: strVal(row, 'reviewed_by') || undefined,
+    rejectReason: resolvedRejectReason,
+    rejectionReason: resolvedRejectReason,
     status,
   };
 }
@@ -2390,7 +2415,74 @@ export async function importSerialsFromExcelFile(
 }
 
 function isApprovedInstallationStatus(status: InstallationStatus): boolean {
-  return status === 'successed' || status === 'verified';
+  return (
+    status === 'approved' || status === 'successed' || status === 'verified'
+  );
+}
+
+export interface ReviewInstallationApiResult {
+  installationId: string;
+  previousStatus: string;
+  newStatus: 'approved' | 'rejected';
+  pointsAwarded: number;
+  pointsDelta: number;
+  newTechnicianBalance: number;
+  serialNumber: string;
+  rejectReason?: string | null;
+  reviewedAt: string;
+  reviewedBy?: string | null;
+  mode: 'rpc' | 'fallback';
+}
+
+export async function reviewInstallationViaApi(
+  payload: {
+    installationId: string;
+    decision: 'approved' | 'rejected';
+    reason?: string;
+  },
+  authToken?: string | null
+): Promise<MutationResult<ReviewInstallationApiResult>> {
+  try {
+    const headers = await resolveAdminRequestHeaders(authToken, true);
+    const res = await fetch('/api/admin/installations/review', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers,
+      body: JSON.stringify({
+        installationId: payload.installationId,
+        decision: payload.decision,
+        reason: payload.reason?.trim() || undefined,
+      }),
+    });
+
+    const data = (await res.json()) as {
+      success?: boolean;
+      error?: string;
+      result?: ReviewInstallationApiResult;
+    };
+
+    if (!res.ok || !data.success || !data.result) {
+      return {
+        success: false,
+        error:
+          data.error ??
+          `មិនអាចអនុម័ត ឬបដិសេធកំណត់ត្រាបានទេ (HTTP ${res.status}).`,
+      };
+    }
+
+    return {
+      success: true,
+      data: data.result,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : 'មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ (Network error).',
+    };
+  }
 }
 
 export async function updateInstallationStatusInSupabase(

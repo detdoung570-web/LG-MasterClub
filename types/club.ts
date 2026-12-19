@@ -152,7 +152,12 @@ export interface ProductSerialRecord {
   createdAt?: string;
 }
 
-export type InstallationStatus = 'pending' | 'successed' | 'verified' | 'rejected';
+export type InstallationStatus =
+  | 'pending'
+  | 'approved'
+  | 'successed'
+  | 'verified'
+  | 'rejected';
 
 export interface InstallationRecord {
   id: string;
@@ -165,11 +170,14 @@ export interface InstallationRecord {
   basePoints: number;
   bonusPoints: number;
   totalPoints: number;
+  pointsAwarded?: number;
   pendingPoints?: number;
   referenceImageUrl?: string;
   referencePhotoUrl?: string;
   serialPhotoUrl?: string;
   reviewedAt?: string;
+  reviewedBy?: string;
+  rejectReason?: string;
   rejectionReason?: string;
   status: InstallationStatus;
 }

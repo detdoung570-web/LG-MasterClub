@@ -3179,6 +3179,7 @@ export default function AdminDashboard({
               <AdminSubmissionReview
                 installations={state.installations}
                 technicians={state.technicians}
+                onUpdateInstallationStatus={onUpdateInstallationStatus}
                 onDeleteInstallation={onDeleteInstallation}
               />
             )}

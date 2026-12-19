@@ -48,6 +48,7 @@ import {
   redeemReward,
   resetChecklistForTechnicianState,
   resolveAdminRequestHeaders,
+  reviewInstallationViaApi,
   saveChecklistItemToSupabase,
   saveRacModelToSupabase,
   saveRewardToSupabase,
@@ -58,7 +59,6 @@ import {
   syncPromotionsViaApi,
   toggleChecklistForTechnicianState,
   updateAdminTechnicianViaApi,
-  updateInstallationStatusInSupabase,
   updateRedemptionStatusInSupabase,
   updateTechnicianAccountInSupabase,
   type MutationResult,
@@ -713,39 +713,38 @@ export default function ClubApp() {
     status: InstallationStatus,
     rejectionReason?: string
   ): Promise<MutationResult> => {
-    const res = await updateInstallationStatusInSupabase(
-      clubState,
-      installationId,
-      status,
-      rejectionReason
+    const decision: 'approved' | 'rejected' =
+      status === 'rejected' ? 'rejected' : 'approved';
+    const res = await reviewInstallationViaApi(
+      {
+        installationId,
+        decision,
+        reason: rejectionReason,
+      },
+      authToken
     );
-    if (!res.success) {
-      pushToast('error', 'មិនអាចធ្វើបច្ចុប្បន្នភាពលេខស៊េរីបានទេ', res.error);
+    if (!res.success || !res.data) {
+      pushToast(
+        'error',
+        'មិនអាចធ្វើបច្ចុប្បន្នភាពស្ថានភាពបានទេ',
+        res.error
+      );
       return { success: false, error: res.error };
     }
     await refreshLiveData();
-    const targetInst = clubState.installations.find(
-      (i) => i.id === installationId
-    );
-    const combinedPts = targetInst
-      ? sumPointsValue(targetInst.basePoints, targetInst.bonusPoints)
-      : 0;
-    const creditedPts = targetInst
-      ? targetInst.pendingPoints !== undefined &&
-        Number.isFinite(targetInst.pendingPoints) &&
-        (targetInst.pendingPoints > 0 || combinedPts === 0)
-        ? targetInst.pendingPoints
-        : combinedPts
-      : 0;
+    const { pointsAwarded, pointsDelta, newTechnicianBalance, serialNumber } =
+      res.data;
     const statusLabel =
-      status === 'successed' || status === 'verified'
-        ? `Successed (+${formatPointsValue(creditedPts)} Pts Credited)`
-        : status === 'rejected'
-          ? 'Rejected (0 Pts)'
-          : 'Pending';
+      decision === 'approved'
+        ? `Approved (+${formatPointsValue(pointsAwarded)} Pts · Balance: ${formatPointsValue(newTechnicianBalance)} Pts)`
+        : pointsDelta < 0
+          ? `Rejected (${formatPointsValue(pointsDelta)} Pts · Serial ${serialNumber} released)`
+          : `Rejected (Serial ${serialNumber} released)`;
     pushToast(
-      status === 'rejected' ? 'info' : 'success',
-      'បានធ្វើបច្ចុប្បន្នភាពស្ថានភាពសំណើ',
+      decision === 'rejected' ? 'info' : 'success',
+      decision === 'approved'
+        ? 'បានអនុម័តកំណត់ត្រាដំឡើង!'
+        : 'បានបដិសេធ និងដកពិន្ទុវិញរួចរាល់',
       statusLabel
     );
     return { success: true };

@@ -18,7 +18,7 @@ import InstallationDetailModal, {
   getInstallationStatusKind,
   type InstallationStatusKind,
 } from '@/components/InstallationDetailModal';
-import { formatPointsValue } from '@/lib/pointsUtils';
+import { formatPointsValue, parsePointsValue, sumPointsValue } from '@/lib/pointsUtils';
 import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import type { InstallationRecord } from '@/types/club';
 
@@ -70,7 +70,7 @@ export default function ScanHistoryView({
     if (statusCounts.pending > 0) {
       base.push({ id: 'pending', labelKm: 'កំពុងពិនិត្យ' });
     }
-    base.push({ id: 'rejected', labelKm: 'បដិសេធ' });
+    base.push({ id: 'rejected', labelKm: 'បានបដិសេធ' });
     return base;
   }, [statusCounts.pending]);
 
@@ -299,10 +299,23 @@ export default function ScanHistoryView({
               item.referencePhotoUrl ||
               item.serialPhotoUrl;
             const hasPhoto = Boolean(photoUrl) && !failedThumbIds[item.id];
+            const awardedFallback = sumPointsValue(
+              item.basePoints,
+              item.bonusPoints
+            );
+            const awardedPts =
+              parsePointsValue(item.pointsAwarded, 0) > 0
+                ? parsePointsValue(item.pointsAwarded, 0)
+                : parsePointsValue(item.totalPoints, 0) > 0
+                  ? parsePointsValue(item.totalPoints, 0)
+                  : parsePointsValue(item.pendingPoints, 0) > 0
+                    ? parsePointsValue(item.pendingPoints, 0)
+                    : awardedFallback;
             const pointsDisplay =
               statusKind === 'rejected'
-                ? '0 Pts'
-                : `+${formatPointsValue(item.totalPoints)} Pts`;
+                ? `-${formatPointsValue(awardedPts)} Pts`
+                : `+${formatPointsValue(awardedPts)} Pts`;
+            const rejectReason = item.rejectReason || item.rejectionReason;
 
             return (
               <button
@@ -354,6 +367,11 @@ export default function ScanHistoryView({
                     <p className="text-[11px] text-zinc-500 font-mono truncate mt-0.5">
                       {item.serialNumber} · {item.installedAt}
                     </p>
+                    {statusKind === 'rejected' && rejectReason && (
+                      <p className="text-[11px] font-medium text-[#A51438] mt-1 line-clamp-2 leading-snug">
+                        មូលហេតុ៖ {rejectReason}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -362,8 +380,8 @@ export default function ScanHistoryView({
                   <p
                     className={`text-[14px] font-extrabold font-mono tabular-nums leading-none ${
                       statusKind === 'rejected'
-                        ? 'text-zinc-500'
-                        : 'text-[#A51438]'
+                        ? 'text-[#A51438]'
+                        : 'text-emerald-700'
                     }`}
                   >
                     {pointsDisplay}
@@ -379,9 +397,9 @@ export default function ScanHistoryView({
                       <span>កំពុងពិនិត្យ</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[10.5px] font-semibold text-rose-700 whitespace-nowrap">
-                      <XCircle className="w-3 h-3 shrink-0" />
-                      <span>បដិសេធ</span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FDF2F4] border border-[#A51438]/35 text-[10.5px] font-semibold text-[#A51438] whitespace-nowrap">
+                      <XCircle className="w-3 h-3 shrink-0 text-[#A51438]" />
+                      <span>បានបដិសេធ</span>
                     </span>
                   )}
                 </div>

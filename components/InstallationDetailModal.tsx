@@ -15,7 +15,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { formatPointsValue } from '@/lib/pointsUtils';
+import { formatPointsValue, parsePointsValue, sumPointsValue } from '@/lib/pointsUtils';
 import { scrollMainViewToTop } from '@/lib/scrollUtils';
 import type { InstallationRecord } from '@/types/club';
 
@@ -148,48 +148,79 @@ export default function InstallationDetailModal({
             {/* Modal Body */}
             <div className="p-4 space-y-3.5 bg-white">
               {/* Points & Status Highlight Box */}
-              <div className="rounded-xl bg-zinc-50 border border-zinc-200 p-3.5 flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-[11px] font-medium text-zinc-500">
-                    ពិន្ទុទទួលបានសរុប
-                  </p>
-                  <p className="text-xl font-bold text-[#A51438] font-mono tabular-nums mt-0.5">
-                    +{formatPointsValue(installation.totalPoints)} Pts
-                  </p>
-                  {installation.bonusPoints > 0 && (
-                    <p className="text-[11px] text-zinc-500 font-mono mt-0.5">
-                      ({formatPointsValue(installation.basePoints)} Base +{' '}
-                      {formatPointsValue(installation.bonusPoints)} Bonus)
-                    </p>
-                  )}
-                </div>
+              {(() => {
+                const awardedFallback = sumPointsValue(
+                  installation.basePoints,
+                  installation.bonusPoints
+                );
+                const awardedPts =
+                  parsePointsValue(installation.pointsAwarded, 0) > 0
+                    ? parsePointsValue(installation.pointsAwarded, 0)
+                    : parsePointsValue(installation.totalPoints, 0) > 0
+                      ? parsePointsValue(installation.totalPoints, 0)
+                      : parsePointsValue(installation.pendingPoints, 0) > 0
+                        ? parsePointsValue(installation.pendingPoints, 0)
+                        : awardedFallback;
+                const rejectReason =
+                  installation.rejectReason || installation.rejectionReason;
 
-                <div>
-                  {statusKind === 'approved' ? (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-700">
-                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                      <span>ត្រូវបានអនុម័ត</span>
-                    </span>
-                  ) : statusKind === 'pending' ? (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-800">
-                      <Clock className="w-3.5 h-3.5 shrink-0" />
-                      <span>កំពុងពិនិត្យ</span>
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
-                      <XCircle className="w-3.5 h-3.5 shrink-0" />
-                      <span>បដិសេធ</span>
-                    </span>
-                  )}
-                </div>
-              </div>
+                return (
+                  <>
+                    <div className="rounded-xl bg-zinc-50 border border-zinc-200 p-3.5 flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[11px] font-medium text-zinc-500">
+                          {statusKind === 'rejected'
+                            ? 'ពិន្ទុដែលបានដកវិញ'
+                            : 'ពិន្ទុទទួលបានសរុប'}
+                        </p>
+                        <p
+                          className={`text-xl font-bold font-mono tabular-nums mt-0.5 ${
+                            statusKind === 'rejected'
+                              ? 'text-[#A51438]'
+                              : 'text-emerald-700'
+                          }`}
+                        >
+                          {statusKind === 'rejected'
+                            ? `-${formatPointsValue(awardedPts)} Pts`
+                            : `+${formatPointsValue(awardedPts)} Pts`}
+                        </p>
+                        {installation.bonusPoints > 0 && (
+                          <p className="text-[11px] text-zinc-500 font-mono mt-0.5">
+                            ({formatPointsValue(installation.basePoints)} Base +{' '}
+                            {formatPointsValue(installation.bonusPoints)} Bonus)
+                          </p>
+                        )}
+                      </div>
 
-              {statusKind === 'rejected' && installation.rejectionReason && (
-                <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2.5 text-xs text-rose-800">
-                  <span className="font-semibold">មូលហេតុ៖ </span>
-                  <span>{installation.rejectionReason}</span>
-                </div>
-              )}
+                      <div>
+                        {statusKind === 'approved' ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-700">
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>បានអនុម័ត</span>
+                          </span>
+                        ) : statusKind === 'pending' ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-800">
+                            <Clock className="w-3.5 h-3.5 shrink-0" />
+                            <span>កំពុងពិនិត្យ</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FDF2F4] border border-[#A51438]/35 text-xs font-semibold text-[#A51438]">
+                            <XCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>បានបដិសេធ</span>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {statusKind === 'rejected' && rejectReason && (
+                      <div className="rounded-xl bg-[#FDF2F4] border border-[#A51438]/30 px-3 py-2.5 text-xs text-[#4A0B1B]">
+                        <span className="font-bold">មូលហេតុ៖ </span>
+                        <span>{rejectReason}</span>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
 
               {(installation.referenceImageUrl ||
                 installation.referencePhotoUrl ||
